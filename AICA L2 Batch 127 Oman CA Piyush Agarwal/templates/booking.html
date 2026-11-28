@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}New Booking - Truck Booking Notifier{% endblock %}
+{% macro field_error(name) -%}
+  {% if errors.get(name) %}<p class="field-error" role="alert">{{ errors[name] }}</p>{% endif %}
+{%- endmacro %}
+{% block content %}
+<h1>New Booking</h1>
+
+{% for message in messages %}<p class="notice success">{{ message }}</p>{% endfor %}
+{% if errors.get('dos') %}<p class="notice error" role="alert">{{ errors['dos'] }}</p>{% endif %}
+
+<form method="post" action="{{ url_for('booking') }}" novalidate>
+  {# Pressing Enter in any text box triggers this first button: it saves what was typed
+     and, if a manual DO number was typed, adds it. #}
+  <button type="submit" name="action" value="refresh" class="visually-hidden" tabindex="-1" aria-hidden="true">Update</button>
+
+  <section class="card">
+    <h2>Step A &middot; Pickup and DOs</h2>
+
+    <div class="field">
+      <label for="pickup_location">Pickup warehouse <span class="req">*</span></label>
+      <div class="inline">
+        <select id="pickup_location" name="pickup_location" onchange="this.form.submit()">
+          <option value="">Choose a warehouse</option>
+          {% for wh in warehouses %}
+            <option value="{{ wh.name }}" {{ 'selected' if draft.pickup_location == wh.name }}>{{ wh.name }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" name="action" value="refresh" class="button">Show suggestions</button>
+      </div>
+      {{ field_error('pickup_location') }}
+    </div>
+
+    {% if draft.pickup_location %}
+      <h3>Suggested DOs &middot; {{ corridor }} corridor, nearest first</h3>
+      {{ field_error('suggested_do') }}
+      {% if suggestions %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>DO number</th><th>Customer</th><th>City</th><th>Material and quantity</th>
+                <th>Salesperson</th><th class="num">Distance (km)</th><th></th></tr>
+          </thead>
+          <tbody>
+          {% for d in suggestions %}
+            <tr>
+              <td>{{ d.do_number }}</td>
+              <td>{{ d.customer_name }}</td>
+              <td>{{ d.customer_city }}</td>
+              <td>{{ d.material_description }}, {{ d.quantity }} {{ d.uom }}</td>
+              <td>{{ d.salesperson_name }}</td>
+              <td class="num">{{ d.distance_km }}</td>
+              <td>
+                {% if d.do_number in added_numbers %}
+                  <span class="tag">Added</span>
+                {% else %}
+                  <button type="submit" name="add_do" value="{{ d.do_number }}" class="button small">Add</button>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <p class="muted">No open DOs on this corridor.</p>
+      {% endif %}
+    {% endif %}
+
+    <div class="field">
+      <label for="manual_do">Add a DO by number</label>
+      <div class="inline">
+        <input id="manual_do" name="manual_do" type="text" placeholder="DO-2026-0001"
+               value="{{ values.get('manual_do', '') }}" autocomplete="off">
+        <button type="submit" name="action" value="add_manual" class="button">Add DO</button>
+      </div>
+      {{ field_error('manual_do') }}
+    </div>
+
+    <h3>DOs on this trailer ({{ added|length }})</h3>
+    {% if warning %}<p class="notice warning" role="alert">{{ warning }}</p>{% endif %}
+    {% if added %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>DO number</th><th>Invoice</th><th>Customer</th><th>Delivery city</th>
+              <th>Material and quantity</th><th>Salesperson</th><th></th></tr>
+        </thead>
+        <tbody>
+        {% for d in added %}
+          <tr>
+            <td>{{ d.do_number }}</td>
+            <td class="nowrap">{{ d.invoice_number }}<br><span class="muted small">{{ d.invoice_date|display_date }}</span></td>
+            <td>{{ d.customer_name }}</td>
+            <td>{{ d.customer_city }}{% if d.corridor %} <span class="muted small">({{ d.corridor }})</span>{% endif %}</td>
+            <td>{{ d.material_description }}, {{ d.quantity }} {{ d.uom }}</td>
+            <td>{{ d.salesperson_name }}<br><span class="muted small">{{ d.salesperson_email }}</span></td>
+            <td><button type="submit" name="remove_do" value="{{ d.do_number }}" class="button small danger">Remove</button></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if route_url %}
+      <p><a href="{{ route_url }}" target="_blank" rel="noopener noreferrer" class="button">View Route</a></p>
+    {% endif %}
+    {% else %}
+      <p class="muted">No DOs added yet. Add at least one DO to submit the booking.</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Step B &middot; Transport details</h2>
+    <div class="grid">
+      <div class="field">
+        <label for="transporter_name">Transporter name <span class="req">*</span></label>
+        <input id="transporter_name" name="transporter_name" type="text" value="{{ draft.transport.transporter_name }}">
+        {{ field_error('transporter_name') }}
+      </div>
+      <div class="field">
+        <label for="truck_number">Truck number <span class="req">*</span></label>
+        <input id="truck_number" name="truck_number" type="text" maxlength="15" value="{{ draft.transport.truck_number }}">
+        {{ field_error('truck_number') }}
+      </div>
+      <div class="field">
+        <label for="trailer_number">Trailer number <span class="muted small">(optional)</span></label>
+        <input id="trailer_number" name="trailer_number" type="text" value="{{ draft.transport.trailer_number }}">
+        {{ field_error('trailer_number') }}
+      </div>
+      <div class="field">
+        <label for="driver_name">Driver name <span class="req">*</span></label>
+        <input id="driver_name" name="driver_name" type="text" value="{{ draft.transport.driver_name }}">
+        {{ field_error('driver_name') }}
+      </div>
+      <div class="field">
+        <label for="driver_phone">Driver phone <span class="req">*</span></label>
+        <input id="driver_phone" name="driver_phone" type="tel" placeholder="+96890000000" value="{{ draft.transport.driver_phone }}">
+        {{ field_error('driver_phone') }}
+      </div>
+      <div class="field">
+        <label for="driver_licence">Driver licence number <span class="req">*</span></label>
+        <input id="driver_licence" name="driver_licence" type="text" value="{{ draft.transport.driver_licence }}">
+        {{ field_error('driver_licence') }}
+      </div>
+      <div class="field">
+        <label for="expected_arrival">Expected arrival date <span class="req">*</span></label>
+        <input id="expected_arrival" name="expected_arrival" type="date" min="{{ today }}" value="{{ draft.transport.expected_arrival }}">
+        {{ field_error('expected_arrival') }}
+      </div>
+    </div>
+  </section>
+
+  <div class="actions">
+    <button type="submit" name="action" value="submit" class="button primary" {{ 'disabled' if not added }}>Submit Booking</button>
+    <button type="submit" name="action" value="clear" class="button">Clear form</button>
+    {% if not added %}<span class="muted small">Submit is enabled once at least one DO is added.</span>{% endif %}
+  </div>
+</form>
+{% endblock %}

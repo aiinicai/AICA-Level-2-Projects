@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ booking.booking_ref }} - Truck Booking Notifier{% endblock %}
+{% block content %}
+{% if request.args.get('new') %}<p class="notice success">Booking saved. One preview email was created for each DO.</p>{% endif %}
+<h1>Booking {{ booking.booking_ref }}</h1>
+{% if warning %}<p class="notice warning">{{ warning }}</p>{% endif %}
+
+<section class="card">
+  <h2>Transport details</h2>
+  <dl class="details">
+    <dt>Booking reference</dt><dd>{{ booking.booking_ref }}</dd>
+    <dt>Pickup warehouse</dt><dd>{{ booking.pickup_location }}</dd>
+    <dt>Transporter</dt><dd>{{ booking.transporter_name }}</dd>
+    <dt>Truck / trailer</dt><dd>{{ booking.truck_number }} / {{ booking.trailer_number|dash }}</dd>
+    <dt>Driver</dt><dd>{{ booking.driver_name }}, {{ booking.driver_phone }}</dd>
+    <dt>Driver licence</dt><dd>{{ booking.driver_licence }}</dd>
+    <dt>Expected arrival</dt><dd>{{ booking.expected_arrival|display_date }}</dd>
+    <dt>Booking date</dt><dd>{{ booking.created_at|display_datetime }}</dd>
+  </dl>
+  {% if booking.route_url %}
+    <p><a href="{{ booking.route_url }}" target="_blank" rel="noopener noreferrer" class="button">View Route</a></p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>DOs on this trailer ({{ booking.dos|length }})</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>DO number</th><th>Invoice</th><th>Customer and city</th><th>Material and quantity</th>
+            <th>Salesperson</th><th>Email status</th><th>Email</th></tr>
+      </thead>
+      <tbody>
+      {% for d in booking.dos %}
+        <tr>
+          <td>{{ d.do_number }}</td>
+          <td>{{ d.invoice_number }}, {{ d.invoice_date|display_date }}</td>
+          <td>{{ d.customer_name }}, {{ d.customer_city }}</td>
+          <td>{{ d.material_description }}, {{ d.quantity }} {{ d.uom }}</td>
+          <td>{{ d.salesperson_name }}<br><span class="muted small">{{ d.salesperson_email }}</span></td>
+          <td><span class="status status-{{ d.email_status|lower }}">{{ d.email_status }}</span></td>
+          <td>{% if d.email_file %}<a href="{{ url_for('outbox_file', filename=d.email_file) }}" target="_blank" rel="noopener">Open preview</a>{% else %}-{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="actions">
+  <a class="button primary" href="{{ url_for('booking') }}">New booking</a>
+  <a class="button" href="{{ url_for('history') }}">Bookings History</a>
+</div>
+{% endblock %}
