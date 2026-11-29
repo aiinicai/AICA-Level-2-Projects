@@ -1,0 +1,100 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import icon, badge, type_bar %}
+{% block title %}Today{% endblock %}
+{% block heading %}Today{% endblock %}
+{% block content %}
+<section class="hello">
+  <div>
+    <p class="eyebrow">{{ today|dmy }}</p>
+    <h1>{{ greeting }}, {{ user.name.split(' ')[0] }}</h1>
+    <p class="muted">{% if is_off %}It's your weekly off — no check-in today. See you on {{ next_workday.strftime('%A, %d %b') }}.{% elif rec %}You're marked as <strong style="color: {{ meta(rec.type).color }}">{{ meta(rec.type).label }}</strong> today{% if rec.marked_by == 'admin' %} (set by admin){% endif %}. You can change it until midnight.{% else %}Where are you working today? Pick one to check in.{% endif %}</p>
+  </div>
+</section>
+
+{% if notice %}
+<section class="card notice-card sev-{{ notice.severity }}">
+  <div class="notice-head">
+    <span class="notice-ic">{{ icon('alert', 22) }}</span>
+    <div><p class="eyebrow">Month-end attendance notice · {{ notice.month }}</p><h3>{{ notice.subject }}</h3></div>
+  </div>
+  <details{% if notice.severity != 'low' %} open{% endif %}>
+    <summary>Read the full notice</summary>
+    <div class="notice-body">{{ notice.body }}</div>
+  </details>
+  <div class="hello-actions"><a class="btn primary" href="{{ url_for('my_planner') }}">{{ icon('plan', 16) }} Open my WFO planner</a></div>
+</section>
+{% endif %}
+
+{% if is_off %}
+<section class="card off-card">
+  <span class="off-ic">{{ icon('moon', 30) }}</span>
+  <div>
+    <h2>Weekly off</h2>
+    <p class="muted">We work Monday to Friday. Saturday and Sunday are weekly offs and aren't counted in attendance or the office-day goal.</p>
+  </div>
+</section>
+{% else %}
+<section class="card">
+  <form method="post" action="{{ url_for('mark') }}" class="mark-form" id="markForm">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <div class="type-tiles">
+      {% for code, label, color, ic in TYPES %}
+      <button type="submit" name="type" value="{{ code }}" class="type-tile{{ ' selected' if rec and rec.type == code }}" style="--c: {{ color }}">
+        <span class="tile-ic">{{ icon(ic, 26) }}</span>
+        <span class="tile-label">{{ label }}</span>
+        {% if rec and rec.type == code %}<span class="tile-check">{{ icon('check', 16) }}</span>{% endif %}
+      </button>
+      {% endfor %}
+    </div>
+    <details class="note-box"{% if rec and rec.note %} open{% endif %}>
+      <summary>Add a note (optional)</summary>
+      <input name="note" maxlength="200" placeholder="e.g. Client visit in the afternoon" value="{{ rec.note if rec and rec.note else '' }}">
+    </details>
+  </form>
+</section>
+{% endif %}
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head">
+      <h3>This week</h3>
+      {% set ok = week.wfo >= week.required %}
+      <span class="pill {{ 'ok' if ok else ('warn' if not week.complete else 'bad') }}">{{ week.wfo }} / {{ week.required }} office days</span>
+    </div>
+    <div class="week-strip">
+      {% for d in week.days %}
+      {% set m = meta(d.type) %}
+      <div class="wday{{ ' is-today' if d.day == today }}{{ ' weekend' if d.type == 'OFF' }}{{ ' future' if d.day > today }}">
+        <small>{{ d.day.strftime('%a') }}</small>
+        <span class="dot{{ ' off' if d.type == 'OFF' }}" style="--c: {{ m.color if d.type != 'NM' else 'transparent' }}" title="{{ m.label }}">{% if d.type != 'NM' %}{{ icon(m.icon, 16) }}{% endif %}</span>
+        <small class="muted">{{ 'Off' if d.type == 'OFF' else d.day.day }}</small>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="progress" aria-label="Office days this week"><span style="width: {{ [100, (100 * week.wfo / (week.required or 1))]|min }}%"></span></div>
+    <p class="muted small">
+      {% if week.required == 0 %}No office days required this week thanks to leave/holidays.
+      {% elif ok %}Nice — you've met this week's office goal.
+      {% else %}{{ week.required - week.wfo }} more office day{{ 's' if week.required - week.wfo > 1 }} needed this week to meet the {{ MIN_WFO }}-day goal.{% endif %}
+    </p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h3>{{ month_label(ym) }} so far</h3>
+      <a class="link" href="{{ url_for('my_history') }}">See history {{ icon('right', 14) }}</a>
+    </div>
+    {{ type_bar(month.counts, month.not_marked) }}
+    <div class="mini-stats">
+      {% for code, label, color, ic in TYPES %}
+      <div><span class="sw" style="background: {{ color }}"></span><strong>{{ month.counts[code] }}</strong><small>{{ label }}</small></div>
+      {% endfor %}
+      <div><span class="sw" style="background: var(--nm)"></span><strong>{{ month.not_marked }}</strong><small>Not marked</small></div>
+    </div>
+    <div class="kv-row">
+      <div><small>Office share</small><strong>{{ month.wfo_pct }}%</strong></div>
+      <div><small>Weeks below goal</small><strong class="{{ 'text-bad' if month_defaults }}">{{ month_defaults }}</strong></div>
+    </div>
+  </section>
+</div>
+{% endblock %}

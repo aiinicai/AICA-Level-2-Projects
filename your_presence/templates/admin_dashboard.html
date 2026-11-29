@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import icon, badge, type_bar %}
+{% block title %}{{ team ~ ' · ' if team }}Dashboard{% endblock %}
+{% block heading %}{{ team ~ ' team dashboard' if team else 'Dashboard' }}{% endblock %}
+{% block content %}
+{% set tq = '&team=' ~ team if team else '' %}
+<section class="hello">
+  <div>
+    <p class="eyebrow">{{ 'Team overview' if team else 'Organisation overview' }} · 5-day week (Sat–Sun off)</p>
+    <h1>{% if team %}<span class="team-dot" style="background: {{ TEAM_COLORS.get(team, '#64748b') }}"></span>{{ team }} · {% endif %}{{ headcount }} people · {{ month_label(ym) }}</h1>
+  </div>
+  <div class="hello-actions">
+    <a class="btn ghost" href="{{ url_for('admin_teams') }}">{{ icon('users', 16) }} Compare teams</a>
+    <a class="btn primary" href="{{ url_for('admin_defaulters', dept=team or '') }}">{{ icon('alert', 16) }} Defaulters</a>
+  </div>
+</section>
+
+<nav class="team-tabs" aria-label="Choose team">
+  <a class="{{ 'active' if not team }}" href="{{ url_for('admin_dashboard', day=day.isoformat()) }}">All teams</a>
+  {% for t in teams %}
+  <a class="{{ 'active' if team == t }}" style="--c: {{ TEAM_COLORS.get(t, '#64748b') }}" href="{{ url_for('admin_dashboard', team=t, day=day.isoformat()) }}"><i></i>{{ t }}</a>
+  {% endfor %}
+</nav>
+
+<section class="card">
+  <div class="card-head">
+    <h3>Daily snapshot{{ ' · ' ~ team if team }}</h3>
+    <div class="month-nav">
+      <a class="btn icon-btn ghost" href="?day={{ prev_day.isoformat() }}{{ tq }}" aria-label="Previous working day">{{ icon('left') }}</a>
+      <span class="month-label">{{ day|dmy }}</span>
+      <a class="btn icon-btn ghost" href="?day={{ next_day.isoformat() }}{{ tq }}" aria-label="Next working day">{{ icon('right') }}</a>
+    </div>
+  </div>
+  {% if snap.off %}<p class="muted">{{ day.strftime('%A') }} is a weekly off — no attendance is recorded.</p>{% endif %}
+  {{ type_bar(snap.counts, snap.not_marked) }}
+  <div class="snap-grid">
+    {% for code, label, color, ic in TYPES %}
+    <a class="snap" style="--c: {{ color }}" href="{{ url_for('admin_today', day=day.isoformat(), status=code, dept=team or '') }}">
+      <span class="kpi-ic">{{ icon(ic, 18) }}</span><strong>{{ snap.counts[code] }}</strong><small>{{ label }}</small>
+      <em>{{ (100 * snap.counts[code] / snap.total)|round|int if snap.total else 0 }}%</em>
+    </a>
+    {% endfor %}
+    <a class="snap" style="--c: var(--nm)" href="{{ url_for('admin_today', day=day.isoformat(), status='NM', dept=team or '') }}">
+      <span class="kpi-ic">{{ icon('dash', 18) }}</span><strong>{{ snap.not_marked }}</strong><small>Not marked</small>
+      <em>{{ (100 * snap.not_marked / snap.total)|round|int if snap.total else 0 }}%</em>
+    </a>
+  </div>
+</section>
+
+<section class="kpis four">
+  <div class="kpi big" style="--c: #4f46e5"><small>Office share · {{ month_label(ym) }}</small><strong>{{ mtot.wfo_pct }}%</strong><span class="muted small">of worked days were in office</span></div>
+  <div class="kpi big" style="--c: #16a34a"><small>Weekly compliance · {{ month_label(focus_ym) }}</small><strong>{{ comp_rate if comp_rate is not none else '—' }}{{ '%' if comp_rate is not none }}</strong><span class="muted small">of employee-weeks met the {{ MIN_WFO }}-day goal</span></div>
+  <div class="kpi big" style="--c: #e11d48"><small>Defaulters · {{ month_label(focus_ym) }}</small><strong>{{ def_people }}</strong><span class="muted small">people with at least one week below goal</span></div>
+  <div class="kpi big" style="--c: #f59e0b"><small>Leave & sick · {{ month_label(ym) }}</small><strong>{{ mtot.LV + mtot.SL }}</strong><span class="muted small">days ({{ mtot.SL }} sick, {{ mtot.LV }} leave)</span></div>
+</section>
+
+<div class="grid-2 wide-left">
+  <section class="card">
+    <div class="card-head"><h3>Weekly trend · last 16 weeks{{ ' · ' ~ team if team }}</h3><a class="link" href="{{ url_for('admin_trends') }}">Explore trends {{ icon('right', 14) }}</a></div>
+    <div class="chart-box tall"><canvas id="dashTrend"></canvas></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h3>Top defaulters · {{ month_label(focus_ym) }}</h3><a class="link" href="{{ url_for('admin_defaulters', month=focus_ym, dept=team or '') }}">All {{ icon('right', 14) }}</a></div>
+    <ul class="people">
+      {% for r in def_rows %}
+      <li><a href="{{ url_for('admin_employee', emp_id=r.emp.id, view='weekly', month=focus_ym) }}">
+        <span class="avatar">{{ r.emp.name|initials }}</span>
+        <div><strong>{{ r.emp.name }}</strong><small>{{ r.emp.department }}</small></div>
+        <span class="count-badge" title="Weeks below goal">{{ r.current }}</span>
+      </a></li>
+      {% else %}<li class="empty">No defaulters — everyone met the goal. 🎉</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head"><h3>{{ team ~ ' members' if team else 'Teams' }} · {{ month_label(ym) }}</h3>
+    <a class="link" href="{{ url_for('admin_teams') if not team else url_for('admin_employees', dept=team, month=ym) }}">{{ 'Team comparison' if not team else 'Member table' }} {{ icon('right', 14) }}</a></div>
+  <div class="dept-list">
+    {% for b in breakdown %}
+    <a class="dept-row" href="{{ b.href }}">
+      <div class="dept-name"><strong>{{ b.label }}</strong><small>{{ b.sub }}</small></div>
+      {{ type_bar(b.totals, b.totals.NM) }}
+      <div class="dept-pct"><strong>{{ b.totals.wfo_pct }}%</strong><small>in office</small></div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>YP.stackedChart('dashTrend', {{ trend|tojson }}, {showPct: true});</script>
+{% endblock %}

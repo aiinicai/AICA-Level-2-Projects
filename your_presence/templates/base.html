@@ -1,0 +1,95 @@
+{% from 'macros.html' import icon %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4338ca">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Your Presence">
+  <title>{% block title %}Your Presence{% endblock %} · Your Presence</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+{% if user %}
+{% set ep = request.endpoint %}
+{% if user.role == 'admin' %}
+  {% set nav = [
+    ('admin_dashboard', 'Dashboard', 'grid'),
+    ('admin_teams', 'Teams', 'team'),
+    ('admin_today', 'Daily status', 'today'),
+    ('admin_employees', 'Employees', 'users'),
+    ('admin_monthly', 'Monthly', 'calendar'),
+    ('admin_trends', 'Trends', 'chart'),
+    ('admin_defaulters', 'Defaulters', 'alert'),
+    ('admin_planner', 'WFO planner', 'plan'),
+    ('admin_holiday', 'Holidays', 'flag'),
+  ] %}
+  {% set mobile_nav = ['admin_dashboard', 'admin_teams', 'admin_today', 'admin_employees', 'admin_defaulters'] %}
+{% else %}
+  {% set nav = [('me', 'Today', 'today'), ('my_history', 'My attendance', 'calendar'), ('my_planner', 'WFO planner', 'plan'), ('change_password', 'Password', 'key')] %}
+  {% set mobile_nav = ['me', 'my_history', 'my_planner', 'change_password'] %}
+{% endif %}
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('home') }}">
+      <img src="{{ url_for('static', filename='icon.svg') }}" alt="" width="34" height="34">
+      <span>Your Presence</span>
+    </a>
+    <nav>
+      {% for endpoint, label, ic in nav %}
+      <a href="{{ url_for(endpoint) }}" class="{{ 'active' if ep == endpoint or (endpoint == 'admin_employees' and ep in ('admin_employee', 'admin_employee_form')) or (endpoint == 'admin_planner' and ep == 'admin_employee_planner') }}">{{ icon(ic) }}<span>{{ label }}</span></a>
+      {% endfor %}
+    </nav>
+    <div class="sidebar-foot">
+      <div class="me-chip">
+        <span class="avatar">{{ user.name|initials }}</span>
+        <div><strong>{{ user.name }}</strong><small>{{ user.emp_code }} · {{ user.department }}</small></div>
+      </div>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="btn ghost full">{{ icon('logout', 18) }} Sign out</button>
+      </form>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <a class="brand mobile-only" href="{{ url_for('home') }}"><img src="{{ url_for('static', filename='icon.svg') }}" alt="" width="28" height="28"><span>Your Presence</span></a>
+      <div class="topbar-title desktop-only">{% block heading %}{% endblock %}</div>
+      <div class="topbar-right">
+        <span class="date-chip desktop-only">{{ icon('calendar', 16) }} {{ today|dmy }}</span>
+        <button class="btn ghost sm install-btn" id="installBtn" hidden>{{ icon('phone', 16) }} Install app</button>
+        <form method="post" action="{{ url_for('logout') }}" class="mobile-only">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="btn icon-btn ghost" aria-label="Sign out">{{ icon('logout') }}</button>
+        </form>
+      </div>
+    </header>
+    <main class="content">
+      {% with msgs = get_flashed_messages(with_categories=true) %}
+        {% for cat, m in msgs %}<div class="toast {{ cat }}" role="status">{{ icon('check' if cat == 'success' else 'alert', 18) }}<span>{{ m }}</span><button type="button" onclick="this.parentElement.remove()" aria-label="Dismiss">{{ icon('x', 16) }}</button></div>{% endfor %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <nav class="bottom-nav">
+    {% for endpoint, label, ic in nav if endpoint in mobile_nav %}
+    <a href="{{ url_for(endpoint) }}" class="{{ 'active' if ep == endpoint or (endpoint == 'admin_employees' and ep in ('admin_employee', 'admin_employee_form')) }}">{{ icon(ic, 22) }}<span>{{ {'My attendance': 'History', 'WFO planner': 'Planner'}.get(label, label.split(' ')[0]) }}</span></a>
+    {% endfor %}
+  </nav>
+</div>
+{% else %}
+  {% block bare %}{% endblock %}
+{% endif %}
+{% if user %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>{% endif %}
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
