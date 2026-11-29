@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import icon, month_nav, type_bar %}
+{% block title %}Teams{% endblock %}
+{% block heading %}Teams{% endblock %}
+{% block content %}
+<section class="hello">
+  <div>
+    <p class="eyebrow">Team comparison</p>
+    <h1>How each team shows up · {{ month_label(ym) }}</h1>
+  </div>
+  {{ month_nav(url_for('admin_teams'), ym, prev, next, '&gran=' ~ gran) }}
+</section>
+
+<section class="team-grid">
+  {% for c in cards %}
+  <a class="team-card" style="--c: {{ c.color }}" href="{{ url_for('admin_dashboard', team=c.team) }}">
+    <div class="team-card-head">
+      <span class="team-badge">{{ icon('users', 18) }}</span>
+      <div><strong>{{ c.team }}</strong><small>{{ c.headcount }} people</small></div>
+      <span class="team-open">Dashboard {{ icon('right', 14) }}</span>
+    </div>
+    <div class="team-stats">
+      <div><small>Office share</small><strong>{{ c.totals.wfo_pct }}%</strong></div>
+      <div><small>Compliance</small><strong>{{ c.compliance if c.compliance is not none else '—' }}{{ '%' if c.compliance is not none }}</strong></div>
+      <div><small>Defaulters</small><strong class="{{ 'text-bad' if c.defaulters }}">{{ c.defaulters }}</strong></div>
+    </div>
+    {{ type_bar(c.totals, c.totals.NM) }}
+  </a>
+  {% endfor %}
+</section>
+
+<section class="card">
+  <div class="card-head"><h3>Office share by team</h3>
+    <div class="seg" role="radiogroup" aria-label="Period">
+      {% for g, l in [('day', 'Daily'), ('week', 'Weekly'), ('month', 'Monthly')] %}
+      <label><input type="radio" name="gran" value="{{ g }}" {{ 'checked' if gran == g }} onchange="location.search='?month={{ ym }}&gran={{ g }}'"><span>{{ l }}</span></label>
+      {% endfor %}
+    </div>
+  </div>
+  <p class="muted small">WFO ÷ (WFO + WFH) for each team. Dashed line = 40% target (2 of 5 working days).</p>
+  <div class="chart-box tall"><canvas id="teamChart"></canvas></div>
+</section>
+
+<section class="card flush">
+  <div class="card-head padded"><h3>Attendance by team · {{ month_label(ym) }}</h3><a class="link" href="{{ url_for('admin_monthly', month=ym) }}">Monthly report {{ icon('right', 14) }}</a></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Team</th><th class="num">People</th>
+        {% for code, label, color, ic in TYPES %}<th class="num" title="{{ label }}"><span class="th-dot" style="background: {{ color }}"></span>{{ code }}</th>{% endfor %}
+        <th class="num">NM</th><th class="num">WFO %</th><th class="num">Compliance</th><th class="num">Defaulters</th></tr></thead>
+      <tbody>
+      {% for c in cards %}
+      <tr><td><a class="person" href="{{ url_for('admin_dashboard', team=c.team) }}"><span class="team-dot" style="background: {{ c.color }}"></span><strong>{{ c.team }}</strong></a></td>
+        <td class="num">{{ c.headcount }}</td>
+        {% for code, label, color, ic in TYPES %}<td class="num">{{ c.totals[code] }}</td>{% endfor %}
+        <td class="num muted">{{ c.totals.NM }}</td><td class="num"><strong>{{ c.totals.wfo_pct }}%</strong></td>
+        <td class="num">{{ c.compliance if c.compliance is not none else '—' }}{{ '%' if c.compliance is not none }}</td>
+        <td class="num">{% if c.defaulters %}<span class="count-badge">{{ c.defaulters }}</span>{% else %}0{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>YP.teamChart('teamChart', {{ comparison|tojson }});</script>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import icon %}
+{% block title %}WFO planner{{ ' · ' ~ emp.name if admin_view }}{% endblock %}
+{% block heading %}{{ 'WFO planner · ' ~ emp.name if admin_view else 'My WFO planner' }}{% endblock %}
+{% block content %}
+{% if admin_view %}<a class="back" href="{{ url_for('admin_planner') }}">{{ icon('left', 16) }} Team planner</a>{% endif %}
+<section class="hello">
+  <div>
+    <p class="eyebrow">Suggested office days · next 3 months</p>
+    <h1>{{ 'Plan for ' ~ emp.name if admin_view else 'Your 2-days-a-week plan' }}</h1>
+    <p class="muted">{{ start.strftime('%d %b %Y') }} – {{ end.strftime('%d %b %Y') }} · {{ plan.total }} office days across {{ weeks_count }} weeks.
+      Days are spread so every weekday has a similar number of colleagues in the office.</p>
+  </div>
+  <div class="hello-actions">
+    <a class="btn primary" href="{{ url_for('planner_ics', emp_id=emp.id) if admin_view else url_for('planner_ics') }}">{{ icon('calendar', 16) }} Add to my calendar (.ics)</a>
+  </div>
+</section>
+
+<section class="pattern-strip">
+  {% for b in plan.blocks %}
+  <div class="pattern-card">
+    <small>{{ b['from'].strftime('%d %b') }} – {{ b['to'].strftime('%d %b') }}</small>
+    <strong>{{ icon('building', 18) }} {{ b.pattern }}</strong>
+  </div>
+  {% endfor %}
+</section>
+
+<div class="planner-months">
+  {% for m in plan.months %}
+  <section class="card">
+    <div class="card-head"><h3>{{ month_label(m.ym) }}</h3>
+      <div class="legend"><span><i style="background:#4f46e5"></i>Office</span><span><i style="background:#ccfbf1"></i>Home</span><span><i style="background:#8b5cf6"></i>Holiday</span></div></div>
+    <div class="calendar plan-cal">
+      {% for wd in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<div class="cal-h">{{ wd }}</div>{% endfor %}
+      {% for c in m.cells %}
+      {% set cls = 'out' if not c.in_month else ('off' if c.weekend else ('na' if not c.in_plan else ('hol' if c.holiday else ('wfo' if c.office else 'wfh')))) %}
+      <div class="pcell {{ cls }}" title="{{ c.day|dmy }}{% if c.in_month and c.in_plan and not c.weekend %} — {{ c.holiday or ('Work from Office' if c.office else 'Work from Home') }}{% endif %}">
+        <span>{{ c.day.day }}</span>
+        {% if c.in_month and c.in_plan and not c.weekend %}<b>{{ 'HOL' if c.holiday else ('Office' if c.office else '') }}</b>{% elif c.in_month and c.weekend %}<b>Off</b>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+
+<section class="card">
+  <div class="card-head"><h3>Week by week</h3><span class="muted small">Can't make a suggested day? Swap it for another day in the same week — the 2-day goal is per week.</span></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Week</th><th>Office days</th><th class="hide-sm">Holidays</th></tr></thead>
+      <tbody>
+      {% for w in plan.weeks %}
+      <tr><td><strong>{{ w.start.strftime('%d %b') }} – {{ w.workdays[-1].strftime('%d %b') }}</strong></td>
+        <td>{% for d in w.office %}<span class="badge sm" style="--c:#4f46e5">{{ icon('building', 14) }}<span>{{ d.strftime('%a %d %b') }}</span></span> {% endfor %}</td>
+        <td class="hide-sm muted">{% for d, name in w.holidays.items() %}{{ d.strftime('%a %d %b') }} ({{ name }}) {% else %}—{% endfor %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

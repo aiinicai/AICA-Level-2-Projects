@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import icon %}
+{% block title %}WFO planner{% endblock %}
+{% block heading %}WFO planner{% endblock %}
+{% block content %}
+<section class="hello">
+  <div>
+    <p class="eyebrow">Balanced 2-days-a-week office plan · next 3 months</p>
+    <h1>{{ full.start.strftime('%d %b %Y') }} – {{ full.end.strftime('%d %b %Y') }}</h1>
+    <p class="muted">Every employee gets 2 office days per Mon–Fri week. Weekday pairs are spread evenly across people and teams so every working day is used about equally; pairs rotate every 4 weeks, and days hit by a company holiday move to the least-busy day that week.</p>
+  </div>
+  <div class="hello-actions">
+    <a class="btn ghost" href="?format=csv{{ '&team=' ~ team if team }}">{{ icon('download', 16) }} Plan CSV</a>
+  </div>
+</section>
+
+<nav class="team-tabs" aria-label="Choose team">
+  <a class="{{ 'active' if not team }}" href="{{ url_for('admin_planner') }}">All teams</a>
+  {% for t in teams %}<a class="{{ 'active' if team == t }}" style="--c: {{ TEAM_COLORS.get(t, '#64748b') }}" href="{{ url_for('admin_planner', team=t) }}"><i></i>{{ t }}</a>{% endfor %}
+</nav>
+
+<section class="kpis four">
+  <div class="kpi big" style="--c: #4f46e5"><small>People planned</small><strong>{{ summary.headcount }}</strong><span class="muted small">{{ team or 'all teams' }}</span></div>
+  <div class="kpi big" style="--c: #0d9488"><small>Avg in office per day</small><strong>{{ summary.avg }}</strong><span class="muted small">≈ {{ (100 * summary.avg / summary.headcount)|round|int if summary.headcount else 0 }}% of headcount (seats needed)</span></div>
+  <div class="kpi big" style="--c: #16a34a"><small>Busiest vs quietest day</small><strong>{{ summary.max }} / {{ summary.min }}</strong><span class="muted small">people — spread of {{ summary.max - summary.min }}</span></div>
+  <div class="kpi big" style="--c: #8b5cf6"><small>Company holidays in plan</small><strong>{{ full.holidays|length }}</strong><span class="muted small">{% for d, n in full.holidays.items() %}{{ d[8:] }}/{{ d[5:7] }} {{ n }}{{ ', ' if not loop.last }}{% else %}none declared yet{% endfor %}</span></div>
+</section>
+
+<div class="grid-2 wide-left">
+  <section class="card">
+    <div class="card-head"><h3>Planned office headcount per working day</h3><span class="muted small">Flat bars = evenly used office</span></div>
+    <div class="chart-box tall"><canvas id="loadChart"></canvas></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h3>Average per weekday</h3></div>
+    <div class="weekday-bars">
+      {% set peak = (summary.weekday_avg.values()|max) if summary.weekday_avg else 1 %}
+      {% for wd, v in summary.weekday_avg.items() %}
+      <div class="wd-row"><span>{{ wd }}</span><div class="wd-bar"><i style="width: {{ (100 * v / peak)|round }}%"></i></div><strong>{{ v }}</strong></div>
+      {% endfor %}
+    </div>
+    <h3 style="margin-top:8px">By team (avg people per weekday)</h3>
+    <div class="table-wrap">
+      <table class="table compact">
+        <thead><tr><th>Team</th>{% for wd in ['Mon','Tue','Wed','Thu','Fri'] %}<th class="num">{{ wd }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for t, row in team_summary.items() %}
+        <tr class="{{ 'row-current' if t == team }}"><td><span class="team-dot" style="background: {{ TEAM_COLORS.get(t) }}"></span>{{ t }}</td>{% for wd in ['Mon','Tue','Wed','Thu','Fri'] %}<td class="num">{{ row.get(wd, 0) }}</td>{% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<section class="card flush">
+  <div class="card-head padded"><h3>Employee plans{{ ' · ' ~ team if team }}</h3><span class="muted small">Each employee also sees their own plan under “WFO planner”.</span></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Employee</th><th class="hide-sm">Team</th><th>Suggested office days (by 4-week block)</th><th></th></tr></thead>
+      <tbody>
+      {% for p in people %}
+      <tr>
+        <td><a class="person" href="{{ url_for('admin_employee_planner', emp_id=p.emp.id) }}"><span class="avatar sm">{{ p.emp.name|initials }}</span><span><strong>{{ p.emp.name }}</strong><small>{{ p.emp.emp_code }}</small></span></a></td>
+        <td class="hide-sm">{{ p.emp.department }}</td>
+        <td><div class="week-pills">{% for b in p.blocks %}<span class="wk plan" title="{{ b['from'].strftime('%d %b') }} – {{ b['to'].strftime('%d %b') }}">{{ b['from'].strftime('%d %b') }}: {{ b.short }}</span>{% endfor %}</div></td>
+        <td><a class="link" href="{{ url_for('admin_employee_planner', emp_id=p.emp.id) }}">View {{ icon('right', 14) }}</a></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  const per = {{ summary.per_day|tojson }};
+  YP.loadChart('loadChart', per);
+</script>
+{% endblock %}
