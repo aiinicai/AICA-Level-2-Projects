@@ -23,11 +23,15 @@ A small web app that tells each salesperson, straight away, when a truck has bee
 
 When logistics books a truck or trailer against a DO, the salesperson often finds out only when the truck arrives or the customer calls. That leaves no time to prepare the customer.
 
+There is also a quieter cost. Without a route view, DOs for different routes can end up on the same truck, and the driver works out the stop order alone. That means extra kilometres, extra fuel and a slower turnaround for the truck.
+
 ## The objective and the solution
 
 **One entry by logistics, and the right salesperson is told immediately.**
 
 With this app, logistics enters the booking once. The app pulls the DO, invoice and customer details. It then creates a separate email for the salesperson of each DO, with the truck, driver and expected arrival details, so every customer can be prepared for the delivery.
+
+The app also supports route-aware planning. It suggests DOs on the same route as the pickup warehouse, nearest first, warns when routes are mixed, and gives every booking a one-click Google Maps route in that stop order. Planning one route per truck means fewer kilometres and less fuel per delivery (a cost saving) and a shorter round trip, so the truck is back sooner for its next load (a turnaround saving). These benefits will be measured in a pilot before any figures are claimed.
 
 ## Features
 
@@ -115,9 +119,12 @@ AICA L2 Batch 127 Oman CA Piyush Agarwal/
 
 ## Quickest start (Windows): double-click
 
-Double-click **`Start App.bat`** (or `app.py`) in this project folder.
+**Recommended for evaluators.** You need Windows with Python 3.10 or later installed (from python.org). Nothing else needs to be installed by hand.
 
-- **First time:** the app creates its own environment in `C:\Users\<you>\.truck-booking-notifier\venv` and installs Flask. This needs internet access, takes about a minute, and happens only once.
+Double-click **`Start App.bat`** in this project folder. Running `python app.py` from a command prompt in this folder does the same, on Windows, macOS or Linux.
+
+- **First time:** the app creates its own environment in `C:\Users\<you>\.truck-booking-notifier\venv` and installs Flask. This needs internet access, takes under a minute, and happens only once. Because the environment is kept in that short folder, it works wherever this project folder is saved, even in a long folder path.
+- **Windows security prompt:** because the file was downloaded from the internet, Windows may show *"Windows protected your PC"* the first time. Click **More info**, then **Run anyway**.
 - **Every time:** a console window opens with the message *Truck Booking Notifier is running*, and your browser opens at http://localhost:5000.
 - **To stop the app,** close the console window. If the app is already running, double-clicking again just opens the browser.
 - **Fresh start every time:** each start wipes all bookings and preview emails, then reloads the 50 sample DOs and the two sample bookings (TB-0001 and TB-0002). So closing and reopening the app always gives the same clean demo. To keep bookings between runs instead, set the environment variable `TBN_RESET_ON_START=0`.
@@ -126,37 +133,43 @@ Double-click **`Start App.bat`** (or `app.py`) in this project folder.
 
 The demo database (`truck_booking.db`) and the preview emails are saved **outside the project folder**, in `C:\Users\<you>\.truck-booking-notifier\demo-data` (on macOS or Linux, `~/.truck-booking-notifier/demo-data`). The app also writes no Python cache folders. So running the app never adds files to the project folder, and the folder can be shared or uploaded exactly as it is. To use another location, set the environment variable `TBN_HOME`.
 
-## Setup (three commands)
+## Manual setup (three commands)
 
-You need Python 3.10 or later. Run these from this project folder.
+Only needed if you prefer to set things up yourself instead of double-clicking. You need Python 3.10 or later. Run these from this project folder.
+
+The environment is created in a short folder in your home directory, not inside this project folder. This avoids Windows' 260-character path limit, which can break the setup when the project sits in a deep folder (for example after extracting a GitHub ZIP).
 
 **Windows (PowerShell)**
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python app.py
+python -m venv "$env:USERPROFILE\.truck-booking-notifier\venv"
+& "$env:USERPROFILE\.truck-booking-notifier\venv\Scripts\python.exe" -m pip install -r requirements.txt
+& "$env:USERPROFILE\.truck-booking-notifier\venv\Scripts\python.exe" app.py
 ```
 
 **macOS / Linux**
 
 ```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python app.py
+python3 -m venv ~/.truck-booking-notifier/venv
+~/.truck-booking-notifier/venv/bin/python -m pip install -r requirements.txt
+~/.truck-booking-notifier/venv/bin/python app.py
 ```
 
 Then open **http://localhost:5000** in a browser. To stop the app, press `Ctrl+C`.
+
+**Port 5000 must be free.** On a Mac, the AirPlay Receiver uses port 5000. Turn it off under System Settings → General → AirDrop & Handoff → AirPlay Receiver before starting the app.
 
 On every start, the app creates `truck_booking.db` in its data folder and loads the three mock CSV files. It also builds the preview emails for the two existing bookings. You never need to delete anything by hand: the next start always begins from the clean sample data.
 
 ## Running the tests
 
+Run this from the project folder, after the app has started once (or after the manual setup above):
+
 ```powershell
-.venv\Scripts\python -m pytest -v
+& "$env:USERPROFILE\.truck-booking-notifier\venv\Scripts\python.exe" -m pytest -v
 ```
 
-(On macOS or Linux, use `.venv/bin/python -m pytest -v`.)
+(On macOS or Linux, use `~/.truck-booking-notifier/venv/bin/python -m pytest -v`.)
 
 There are 59 automated tests, and all of them pass. Each test uses its own temporary database and outbox, so your demo data is never touched. The tests cover:
 
@@ -206,7 +219,7 @@ There are 50 DOs (`DO-2026-0001` to `DO-2026-0050`). They are shared by four sal
 - **SAP integration.** Replace the SQL in `services/do_lookup.py` with an SAP OData or RFC call, keeping the same function names. No other module reads DO data.
 - **Real authentication.** Company sign-in with roles for logistics, sales and management.
 - **Real email sending.** Add an SMTP (or Microsoft 365 / Gmail) branch inside `email_service.deliver()`, configured through environment variables. Statuses become *Sent* or *Failed*.
-- **Embedded Google Maps route.** Use the Maps API with real route optimisation in place of the plain link in `services/route_service.py`.
+- **Optimised routes with Google Maps.** Use the Maps API with real route optimisation in place of the plain link in `services/route_service.py`: the best stop order, and the kilometres and estimated cost of each trip compared with sending the DOs separately.
 - **Trailer load capacity.** Check weight and volume before more DOs are added.
 - **Amendments.** Change the truck, driver or date on an existing booking, and notify the salespeople.
 - **Arrival confirmation and delay alerts.** Confirm delivery, and send an automatic update when the expected date slips.
