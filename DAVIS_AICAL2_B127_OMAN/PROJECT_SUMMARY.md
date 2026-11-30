@@ -1,7 +1,7 @@
 # Project Summary: Journal Entry Testing Tool
 
 **Course:** AICA Level 2, Capstone Project
-**Name / Membership No. / Batch:** ______________________
+CA Davis George Roy / 278723 / Batch Number 127 Muscat Chapter (Oman)
 
 ## Problem
 Auditors must test journal entries for signs of management override and error. Manual sampling
