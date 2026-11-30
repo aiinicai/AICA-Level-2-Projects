@@ -2,7 +2,7 @@
 
 **Risk-directed forensic analytics: the risk register decides how deep the forensic tests go, the findings flow back into the register, and the audit programme refreshes.**
 
-AICA Level 2 capstone project · Author:CA Sarita Shinde, Membership No. 123592, Batch 127
+AICA Level 2 capstone project · Author: CA Sarita Shinde, Membership No. 123952, Batch 127
 
 > All companies, people and figures in this repository are **fictional demo data**. Findings are indicators for a Chartered Accountant to inquire into. They are not conclusions about any person.
 
