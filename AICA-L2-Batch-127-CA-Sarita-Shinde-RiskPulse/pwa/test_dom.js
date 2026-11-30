@@ -1,0 +1,50 @@
+// Clicks through the pocket app in a simulated browser (needs: npm install jsdom).   node pwa/test_dom.js
+let JSDOM; try { ({ JSDOM } = require('jsdom')); } catch (e) { console.log('SKIPPED: install jsdom first (npm install jsdom)'); process.exit(0); }
+const path = require('path');
+const root = __dirname;
+JSDOM.fromFile(path.join(root, 'index.html'), { runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true }).then(dom => {
+  const w = dom.window, d = w.document;
+  w.scrollTo = () => {}; w.URL.createObjectURL = () => 'blob:x'; w.URL.revokeObjectURL = () => {};
+  const downloads = []; w.HTMLAnchorElement.prototype.click = function () { downloads.push(this.download); };
+  setTimeout(() => {
+    const out = [];
+    const ok = (name, cond) => { out.push((cond ? 'PASS ' : 'FAIL ') + name); if (!cond) process.exitCode = 1; };
+    const click = (sel) => { const el = d.querySelector(sel); if (!el) throw new Error('missing ' + sel); el.dispatchEvent(new w.MouseEvent('click', { bubbles: true })); };
+    const main = () => d.getElementById('main').innerHTML;
+    ok('loads on the last cycle with KPIs', main().includes('Tests that ran') && main().includes('32 of 32'));
+    click('[data-act="cycle"][data-n="1"]');
+    ok('cycle 1 shows 24 of 32 tests and 12 cases', main().includes('24 of 32') && main().includes('>12<'));
+    ok('heat map is drawn (SVG with 10 risk labels or more)', (main().match(/<svg/g) || []).length >= 1 && main().includes('R11'));
+    click('nav [data-tab="cases"]');
+    ok('cases tab lists 12 cases with pattern tags', (main().match(/class="case/g) || []).length === 12 && main().includes('Control gap with evidence of misuse'));
+    click('[data-act="case"][data-id="CASE-01"]');
+    ok('case detail has evidence, network and timeline', main().includes('What the evidence says') && main().includes('Who and what is connected') && main().includes('Timeline'));
+    ok('case detail tags control signals and forensic indicators', main().includes('control signal') && main().includes('forensic indicator'));
+    click('[data-act="back"]');
+    click('nav [data-tab="register"]');
+    const before = main();
+    ok('register shows proposals pending', before.includes('Pending') && before.includes('Approve all 10 proposed changes'));
+    click('[data-act="regall"]');
+    ok('approve all moves risks (arrows drawn)', main().includes('marker-end="url(#ah)"') && !before.includes('marker-end="url(#ah)"'));
+    d.getElementById('approver').value = 'Head of Internal Audit'; d.getElementById('approver').dispatchEvent(new w.Event('change', { bubbles: true }));
+    click('nav [data-tab="programme"]');
+    ok('programme reflects approved ratings (hours rise)', main().includes('Hours after approved changes'));
+    const hrsBefore = main().match(/Hours after approved changes<\/small><b>([\d,]+)/)[1];
+    click('[data-act="audall"]');
+    const hrsAfter = main().match(/Hours after approved changes<\/small><b>([\d,]+)/)[1];
+    ok('approving programme changes raises the hours (' + hrsBefore + ' to ' + hrsAfter + ')', parseInt(hrsAfter.replace(/,/g, '')) > parseInt(hrsBefore.replace(/,/g, '')));
+    click('nav [data-tab="alerts"]');
+    ok('alerts tab lists alerts', main().includes('CRITICAL'));
+    click('nav [data-tab="export"]');
+    ok('export tab counts the saved decisions', main().includes('10 risk decision(s)'));
+    click('[data-act="dl-json"]'); click('[data-act="dl-csv"]');
+    ok('JSON and CSV downloads fire', downloads.includes('riskpulse_decisions_cycle1.json') && downloads.includes('riskpulse_decisions_cycle1.csv'));
+    click('[data-act="reset"]');
+    ok('reset clears the decisions', main().includes('0 risk decision(s)'));
+    click('[data-act="cycle"][data-n="2"]'); click('nav [data-tab="cases"]');
+    ok('cycle 2 has 10 cases', (main().match(/class="case/g) || []).length === 10);
+    const errs = []; 
+    console.log(out.join('\n'));
+    process.exit(process.exitCode || 0);
+  }, 800);
+}).catch(e => { console.error(e); process.exit(1); });
