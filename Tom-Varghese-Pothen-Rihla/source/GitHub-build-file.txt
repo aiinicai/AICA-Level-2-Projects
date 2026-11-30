@@ -1,0 +1,115 @@
+# Copy ALL of this text (Ctrl+A, then Ctrl+C) into the new GitHub file  .github/workflows/build.yml
+
+# Builds the Android app (APK) and publishes the web application - free, on GitHub's servers.
+# It runs by itself every time files are uploaded, or when you press "Run workflow".
+name: Build Location Diary
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build-location-diary
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Get the files
+        uses: actions/checkout@v4
+
+      - name: Check the secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::error::The secrets SUPABASE_URL and SUPABASE_KEY are missing. Add them (User Guide, Part C) and press Run workflow again."
+            exit 1
+          fi
+
+      - name: Write the web settings
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          url = os.environ["SUPABASE_URL"].strip().split("/rest/")[0].rstrip("/")
+          key = os.environ["SUPABASE_KEY"].strip()
+          with open("web/config.js", "w") as f:
+              f.write("window.APP_CONFIG = " + json.dumps({"supabaseUrl": url, "supabaseKey": key}) + ";\n")
+          PY
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Prepare the signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          else
+            echo "::warning::Secret KEYSTORE_B64 not found - a temporary key is used. Later updates will then need the app to be uninstalled first."
+            keytool -genkeypair -keystore "$RUNNER_TEMP/release.keystore" -alias locationdiary -keyalg RSA \
+              -keysize 2048 -validity 10000 -storepass temporary -keypass temporary -dname "CN=Location Diary"
+          fi
+
+      - name: Build the Android app (APK)
+        working-directory: android
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_B64 != '' && secrets.KEYSTORE_PASSWORD || 'temporary' }}
+        run: |
+          OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          REPO="${GITHUB_REPOSITORY#*/}"
+          WEB_URL="https://${OWNER}.github.io/${REPO}/"
+          echo "Web application address: $WEB_URL"
+          gradle assembleRelease --no-daemon -PwebUrl="$WEB_URL" -PversionCode="$GITHUB_RUN_NUMBER"
+          cp app/build/outputs/apk/release/app-release.apk ../web/LocationDiary.apk
+
+      - name: Keep a copy of the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocationDiary-APK
+          path: web/LocationDiary.apk
+
+      - name: Publish the APK on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest web/LocationDiary.apk \
+            --title "Location Diary - build $GITHUB_RUN_NUMBER" \
+            --notes "Download LocationDiary.apk on the Android phone and install it."
+
+      - name: Prepare the website
+        uses: actions/configure-pages@v5
+
+      - name: Upload the website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+      - name: Publish the website
+        id: deploy
+        uses: actions/deploy-pages@v4
