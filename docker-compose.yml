@@ -1,0 +1,27 @@
+# docker compose up --build
+#   UI:  http://localhost:8501      API docs: http://localhost:8000/docs
+# The Gemini key is read from .env (GEMINI_API_KEY=...), never baked into the image.
+services:
+  api:
+    build: .
+    env_file: .env
+    environment:
+      FINSTAT_DATA_DIR: /data
+    volumes:
+      - ./data:/data                 # audit trail, approved results, knowledge index
+      - ./knowledge:/app/knowledge:ro
+    ports:
+      - "8000:8000"
+
+  ui:
+    build: .
+    command: ["streamlit", "run", "ui/app.py", "--server.address=0.0.0.0", "--server.port=8501",
+              "--server.maxUploadSize=50", "--browser.gatherUsageStats=false"]
+    environment:
+      FINSTAT_API_URL: http://api:8000
+    depends_on:
+      - api
+    ports:
+      - "8501:8501"
+    healthcheck:
+      disable: true
