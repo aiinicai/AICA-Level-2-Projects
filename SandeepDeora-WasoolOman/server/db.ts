@@ -1260,7 +1260,7 @@ function ensureAdminAccount(): void {
       email: 'sandeep25@wasool.om',
       name: 'Sandeep25',
       nameAr: 'سانديب ٢٥',
-      password: process.env.SANDEEP_BOOTSTRAP_PASSWORD || 'Sandy@2589',
+      password: process.env.SANDEEP_BOOTSTRAP_PASSWORD || '',
       role: 'owner',
       phone: '+968 9100 0025',
     },
@@ -1269,13 +1269,14 @@ function ensureAdminAccount(): void {
       email: 'admin@wasool.om',
       name: 'System Administrator',
       nameAr: 'مدير النظام',
-      password: process.env.ADMIN_BOOTSTRAP_PASSWORD || 'WasoolAdmin@2026',
+      password: process.env.ADMIN_BOOTSTRAP_PASSWORD || '',
       role: 'admin',
       phone: '+968 9100 0001',
     },
   ];
 
   for (const acct of bootstrapAccounts) {
+    if (!acct.password) continue;
     const existingUser = db
       .prepare(`SELECT id, password_hash FROM users WHERE lower(id) = lower(?) OR lower(email) = lower(?)`)
       .get(acct.id, acct.email) as { id: string; password_hash: string } | undefined;
