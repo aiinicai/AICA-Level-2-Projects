@@ -1,0 +1,207 @@
+{
+  "id": "cashflowWeekly01",
+  "name": "Weekly Tally to Cashflow update",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "50ccb4c4-e97b-4039-a898-5fcb6438b509",
+      "name": "Every Monday 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "f5284235-924a-491d-8415-be7a8b785a40",
+      "name": "Run now (manual test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "command": "cd /d \"C:\\Finance\\CashflowSync\" && python weekly_workflow.py --n8n"
+      },
+      "id": "1f3812d1-d8d1-4e7f-8777-8bcc1e624c10",
+      "name": "Run Tally sync + weekly report",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        300,
+        100
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Runs weekly_workflow.py on the Tally PC. --n8n prints RESULT_CODE and the report; e-mail is sent by n8n."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns the command output into a clean result for the e-mail nodes.\nconst out = $input.first().json;\nconst stdout = out.stdout || '';\nconst stderr = out.stderr || (out.error ? String(out.error.message || out.error) : '');\nconst code = (stdout.match(/RESULT_CODE=(\\d+)/) || [])[1];\nconst status = (stdout.match(/RESULT_STATUS=(.*)/) || [])[1]\n  || 'The sync command did not finish (no result line). Check that Python and TallyPrime are available on this PC.';\nconst report = (stdout.split('=====REPORT_BEGIN=====')[1] || '').split('=====REPORT_END=====')[0].trim();\nconst ok = code === '0';\nconst week = $now.toFormat(\"kkkk-'W'WW\");\nreturn [{ json: {\n  ok,\n  code: code === undefined ? 'none' : code,\n  status,\n  subject: ok ? `Cashflow weekly update ${week}: OK` : `Cashflow weekly update ${week}: FAILED`,\n  report: report || `${status}\\n\\n${stderr}`.trim(),\n} }];"
+      },
+      "id": "51bb1792-ddec-4cda-8d5d-92007fa9fe5d",
+      "name": "Parse result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "11a7a49d-59e6-42d5-b752-d883e65d8b8d",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0594a4cc-cd65-46bf-bff4-f1a9b179b266",
+      "name": "Update succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        900,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "finance-bot@yourcompany.com",
+        "toEmail": "finance.manager@yourcompany.com",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.report }}",
+        "options": {}
+      },
+      "id": "d967268e-b47d-4365-b005-8812e80a4fd1",
+      "name": "E-mail weekly report",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1200,
+        0
+      ],
+      "notes": "Select your SMTP credential. Edit From/To."
+    },
+    {
+      "parameters": {
+        "fromEmail": "finance-bot@yourcompany.com",
+        "toEmail": "finance.manager@yourcompany.com",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "=The cashflow was NOT updated this week.\n\nResult code: {{ $json.code }}\n{{ $json.status }}\n\n{{ $json.report }}",
+        "options": {}
+      },
+      "id": "d10a7452-ec5c-46dd-8498-33c3026354e7",
+      "name": "E-mail failure alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1200,
+        220
+      ],
+      "notes": "Select your SMTP credential. Edit From/To."
+    }
+  ],
+  "connections": {
+    "Every Monday 08:00": {
+      "main": [
+        [
+          {
+            "node": "Run Tally sync + weekly report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (manual test)": {
+      "main": [
+        [
+          {
+            "node": "Run Tally sync + weekly report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Tally sync + weekly report": {
+      "main": [
+        [
+          {
+            "node": "Parse result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse result": {
+      "main": [
+        [
+          {
+            "node": "Update succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update succeeded?": {
+      "main": [
+        [
+          {
+            "node": "E-mail weekly report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "E-mail failure alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Muscat"
+  },
+  "pinData": {}
+}

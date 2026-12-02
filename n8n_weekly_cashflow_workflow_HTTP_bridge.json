@@ -1,0 +1,220 @@
+{
+  "id": "cashflowWeekly01",
+  "name": "Weekly Tally to Cashflow update (HTTP bridge)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "57bcac31-9963-419a-b48d-3ba8997e4400",
+      "name": "Every Monday 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b90fe3ef-efc3-402d-b681-00c6c1d21ea6",
+      "name": "Run now (manual test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://127.0.0.1:9300/run",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fast",
+              "value": "0"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 900000
+        }
+      },
+      "id": "b36c1391-32bb-4af0-995f-871c69cc90fa",
+      "name": "Run Tally sync + weekly report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        300,
+        100
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Calls the local engine bridge (engine_server.py) on the Tally PC; it runs weekly_workflow.py --n8n."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns the command output into a clean result for the e-mail nodes.\nconst out = $input.first().json;\nconst stdout = out.stdout || '';\nconst stderr = out.stderr || (out.error ? String(out.error.message || out.error) : '');\nconst code = (stdout.match(/RESULT_CODE=(\\d+)/) || [])[1];\nconst status = (stdout.match(/RESULT_STATUS=(.*)/) || [])[1]\n  || 'The engine did not answer or finished without a result line. Check that the engine bridge is running (start_engine_bridge.bat) and that Python and TallyPrime are available on this PC.';\nconst report = (stdout.split('=====REPORT_BEGIN=====')[1] || '').split('=====REPORT_END=====')[0].trim();\nconst ok = code === '0';\nconst week = $now.toFormat(\"kkkk-'W'WW\");\nreturn [{ json: {\n  ok,\n  code: code === undefined ? 'none' : code,\n  status,\n  subject: ok ? `Cashflow weekly update ${week}: OK` : `Cashflow weekly update ${week}: FAILED`,\n  report: report || `${status}\\n\\n${stderr}`.trim(),\n} }];"
+      },
+      "id": "2acbd0b0-8c67-4579-bf61-401727a04a4e",
+      "name": "Parse result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "beec05e4-dd6f-43f6-b8d4-098b258de30c",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "89462a53-bcbd-4179-aa93-83f35db75dd1",
+      "name": "Update succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        900,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "finance-bot@yourcompany.com",
+        "toEmail": "finance.manager@yourcompany.com",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.report }}",
+        "options": {}
+      },
+      "id": "3133dc3d-b5f0-4804-a469-1010b82ab9dd",
+      "name": "E-mail weekly report",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1200,
+        0
+      ],
+      "notes": "Select your SMTP credential. Edit From/To."
+    },
+    {
+      "parameters": {
+        "fromEmail": "finance-bot@yourcompany.com",
+        "toEmail": "finance.manager@yourcompany.com",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "=The cashflow was NOT updated this week.\n\nResult code: {{ $json.code }}\n{{ $json.status }}\n\n{{ $json.report }}",
+        "options": {}
+      },
+      "id": "49a2c749-bd4f-4400-9ec6-b493c091e712",
+      "name": "E-mail failure alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1200,
+        220
+      ],
+      "notes": "Select your SMTP credential. Edit From/To."
+    }
+  ],
+  "connections": {
+    "Every Monday 08:00": {
+      "main": [
+        [
+          {
+            "node": "Run Tally sync + weekly report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (manual test)": {
+      "main": [
+        [
+          {
+            "node": "Run Tally sync + weekly report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Tally sync + weekly report": {
+      "main": [
+        [
+          {
+            "node": "Parse result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse result": {
+      "main": [
+        [
+          {
+            "node": "Update succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update succeeded?": {
+      "main": [
+        [
+          {
+            "node": "E-mail weekly report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "E-mail failure alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Muscat"
+  },
+  "pinData": {}
+}
