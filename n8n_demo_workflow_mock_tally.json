@@ -1,0 +1,242 @@
+{
+  "id": "cashflowWeekly01",
+  "name": "Weekly Tally to Cashflow update - DEMO (mock Tally)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "fc42aacd-215c-4768-895e-c2cb8116aa73",
+      "name": "Every Monday 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -100
+      ],
+      "notes": "Production schedule (not published in the demo). Weekly, Monday 08:00, Asia/Muscat."
+    },
+    {
+      "parameters": {},
+      "id": "4a1de96f-e051-4ebd-b8e4-967755a6d74d",
+      "name": "Week 1 - click to run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "9554c07e-7ff0-4190-be9f-650f0f3685b7",
+      "name": "Week 2 - click to run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "command": "cd /d \"%USERPROFILE%\\CashflowDemo\\4_Executable_Files\" && python weekly_workflow.py --n8n --fast --as-of 2026-11-30 --tally-url http://127.0.0.1:9201"
+      },
+      "id": "7ed59aa3-599c-4827-9c55-43d90e6d1c04",
+      "name": "Run sync - Week 1 (as of 30-Nov-2026)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        300,
+        100
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Runs weekly_workflow.py on the Tally PC. --n8n prints RESULT_CODE and the report; e-mail is sent by n8n."
+    },
+    {
+      "parameters": {
+        "command": "cd /d \"%USERPROFILE%\\CashflowDemo\\4_Executable_Files\" && python weekly_workflow.py --n8n --fast --as-of 2026-12-07 --tally-url http://127.0.0.1:9201"
+      },
+      "id": "e8913669-4de0-4315-9add-dd2e3a16972a",
+      "name": "Run sync - Week 2 (as of 07-Dec-2026)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        300,
+        360
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Week 2: the mock Tally has been restarted with --second-wave (3 more vouchers)."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns the command output into a clean result for the e-mail nodes.\nconst out = $input.first().json;\nconst stdout = out.stdout || '';\nconst stderr = out.stderr || (out.error ? String(out.error.message || out.error) : '');\nconst code = (stdout.match(/RESULT_CODE=(\\d+)/) || [])[1];\nconst status = (stdout.match(/RESULT_STATUS=(.*)/) || [])[1]\n  || 'The sync command did not finish (no result line). Check that Python and TallyPrime are available on this PC.';\nconst report = (stdout.split('=====REPORT_BEGIN=====')[1] || '').split('=====REPORT_END=====')[0].trim();\nconst ok = code === '0';\nconst week = $now.toFormat(\"kkkk-'W'WW\");\nreturn [{ json: {\n  ok,\n  code: code === undefined ? 'none' : code,\n  status,\n  subject: ok ? `Cashflow weekly update ${week}: OK` : `Cashflow weekly update ${week}: FAILED`,\n  report: report || `${status}\\n\\n${stderr}`.trim(),\n} }];"
+      },
+      "id": "2242ca52-f63c-43dd-9fca-62a548c22666",
+      "name": "Parse result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        650,
+        230
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "66b956b7-50fb-4b76-9453-a18e48e758aa",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5e32439c-dddd-48be-a4df-7cfb69f1ba20",
+      "name": "Update succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        950,
+        230
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "8ec774e6-b2a2-4af9-9715-13046759432d",
+      "name": "Weekly report (e-mail in production)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1250,
+        130
+      ],
+      "notes": "Production: Email Send node. Demo: open this node's output to read the report."
+    },
+    {
+      "parameters": {},
+      "id": "8aba212b-dbc6-48b7-9080-b01412ba6082",
+      "name": "Failure alert (e-mail in production)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1250,
+        350
+      ],
+      "notes": "Production: Email Send node with the failure text."
+    }
+  ],
+  "connections": {
+    "Every Monday 08:00": {
+      "main": [
+        [
+          {
+            "node": "Run sync - Week 1 (as of 30-Nov-2026)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Week 1 - click to run": {
+      "main": [
+        [
+          {
+            "node": "Run sync - Week 1 (as of 30-Nov-2026)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Week 2 - click to run": {
+      "main": [
+        [
+          {
+            "node": "Run sync - Week 2 (as of 07-Dec-2026)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run sync - Week 1 (as of 30-Nov-2026)": {
+      "main": [
+        [
+          {
+            "node": "Parse result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run sync - Week 2 (as of 07-Dec-2026)": {
+      "main": [
+        [
+          {
+            "node": "Parse result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse result": {
+      "main": [
+        [
+          {
+            "node": "Update succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Weekly report (e-mail in production)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failure alert (e-mail in production)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Muscat"
+  },
+  "pinData": {}
+}
