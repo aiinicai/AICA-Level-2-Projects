@@ -1,7 +1,7 @@
 AI NOTICE REPLY ASSISTANT - AICA LEVEL 2 CAPSTONE PROJECT
 =========================================================
-Participant : CA [Full name], [Firm name], Jabalpur, Madhya Pradesh
-Course      : AI for Chartered Accountants (AICA), Level 2, Batch [L2B__]
+Participant : CA Mrinal Varun, Jabalpur, Madhya Pradesh
+Course      : AI for Chartered Accountants (AICA), Level 2, Batch L2B113
 Demo video  : [paste link]
 
 WHAT IT IS
