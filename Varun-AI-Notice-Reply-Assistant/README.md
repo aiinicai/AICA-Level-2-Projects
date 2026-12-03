@@ -1,6 +1,6 @@
 # AI Notice Reply Assistant: AICA Level 2 Capstone Project
 
-**Participant:** CA [Full name], [Firm name], Jabalpur, Madhya Pradesh **Course:** AI for Chartered Accountants (AICA), Level 2, Batch [L2B__] **Project:** an AI-assisted **Income-tax Notice Reply Drafting Tool**
+**Participant:** CA Mrinal Varun, Jabalpur, Madhya Pradesh **Course:** AI for Chartered Accountants (AICA), Level 2, Batch L2B113 **Project:** an AI-assisted **Income-tax Notice Reply Drafting Tool**
 
 **Demo video:** [paste the video link here after uploading]
 
