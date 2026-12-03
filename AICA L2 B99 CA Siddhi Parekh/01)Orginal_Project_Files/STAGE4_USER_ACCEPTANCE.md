@@ -1,0 +1,11 @@
+# Single-reviewer Windows acceptance checklist — V1.3.3
+- Run run_application.bat; no login or admin setup should appear.
+- Confirm a blank Practice Unit, no partners, zero imported records.
+- Set review dates, partners, branch and annual assurance-client revenue.
+- Confirm confidentiality in Security & Privacy; import fictional workbooks, map signing date, UDIN, client, service and optional status. Select combined years if appropriate.
+- Verify import status, register, exceptions; generate samples (0 = ordinary minimum, or request more); review/finalise.
+- Export Final Sample Selection to XLSX and PDF; verify actual rows.
+- Save encrypted .peer; create backup and retrieve older backup. Preserve original; revise and save separately.
+- Lock Windows manually; no application lock or account management in this version.
+- Run core and GUI smoke tests; test offline after initial dependency installation.
+- Independent validation required before confidential data use.
