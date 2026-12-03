@@ -2,7 +2,7 @@ AI NOTICE REPLY ASSISTANT - AICA LEVEL 2 CAPSTONE PROJECT
 =========================================================
 Participant : CA Mrinal Varun, Jabalpur, Madhya Pradesh
 Course      : AI for Chartered Accountants (AICA), Level 2, Batch L2B113
-Demo video  : [paste link]
+Demo video  : https://drive.google.com/file/d/15TdKyE3W3qGplSfUWTlfx4gC8cUN3HtA/view?usp=sharing
 
 WHAT IT IS
 A browser tool that reads an income-tax notice and shows every query and sub-query with a proposed,
