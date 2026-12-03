@@ -1,0 +1,245 @@
+{
+ "name": "PayGuard - daily MSME alert and weekly MIS",
+ "nodes": [
+  {
+   "id": "a1",
+   "name": "Weekdays 9:00 IST",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.2,
+   "position": [
+    0,
+    0
+   ],
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "cronExpression",
+       "expression": "0 9 * * 1-5"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "a2",
+   "name": "Supabase: MSME due or overdue",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    240,
+    0
+   ],
+   "parameters": {
+    "method": "GET",
+    "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/v_msme_aging?bucket=in.(overdue,due_within_7_days)&order=days_to_due.asc",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpCustomAuth",
+    "options": {}
+   },
+   "credentials": {
+    "httpCustomAuth": {
+     "id": "",
+     "name": "Supabase service role"
+    }
+   }
+  },
+  {
+   "id": "a3",
+   "name": "Build MSME alert email",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    480,
+    0
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "// One email listing every MSME invoice that is overdue or due within 7 days.\nconst rows = $input.all().map(i => i.json);\nif (!rows.length) { return []; }\nconst inr = (x) => 'Rs ' + Number(x).toLocaleString('en-IN');\nconst esc = (x) => String(x ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\nconst overdue = rows.filter(r => r.bucket === 'overdue');\nconst soon = rows.filter(r => r.bucket !== 'overdue');\nconst line = (r) => `<tr><td style=\"padding:4px 8px\">${esc(r.vendor)}</td><td style=\"padding:4px 8px\">${esc(r.invoice_number)}</td>` +\n  `<td style=\"padding:4px 8px\">${esc(r.msme_due_date)}</td><td style=\"padding:4px 8px;text-align:right\">${r.days_to_due}</td>` +\n  `<td style=\"padding:4px 8px;text-align:right\">${inr(r.total_amount)}</td></tr>`;\nconst table = (list) => `<table border=\"1\" cellspacing=\"0\" style=\"border-collapse:collapse;font-size:13px\">` +\n  `<tr><th>Vendor</th><th>Invoice</th><th>Due date</th><th>Days to due</th><th>Amount</th></tr>${list.map(line).join('')}</table>`;\nconst html = `<h3>MSME payment alert</h3>` +\n  (overdue.length ? `<p><b style=\"color:#c0392b\">Overdue (${overdue.length})</b></p>${table(overdue)}` : '') +\n  (soon.length ? `<p><b style=\"color:#b7791f\">Due within 7 days (${soon.length})</b></p>${table(soon)}` : '') +\n  `<p style=\"color:#666;font-size:12px\">45-day rule counted from invoice date (simplified). Pay or document the reason.</p>`;\nreturn [{ json: { subject: `PayGuard MSME alert: ${overdue.length} overdue, ${soon.length} due within 7 days`, html } }];"
+   }
+  },
+  {
+   "id": "a4",
+   "name": "Email MSME alert",
+   "type": "n8n-nodes-base.gmail",
+   "typeVersion": 2.1,
+   "position": [
+    720,
+    0
+   ],
+   "parameters": {
+    "resource": "message",
+    "operation": "send",
+    "sendTo": "anandarupc@gmail.com",
+    "subject": "={{ $json.subject }}",
+    "emailType": "html",
+    "message": "={{ $json.html }}",
+    "options": {}
+   },
+   "credentials": {
+    "gmailOAuth2": {
+     "id": "",
+     "name": "Gmail account"
+    }
+   }
+  },
+  {
+   "id": "b1",
+   "name": "Monday 8:30 IST",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.2,
+   "position": [
+    0,
+    260
+   ],
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "cronExpression",
+       "expression": "30 8 * * 1"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "b2",
+   "name": "Supabase: weekly_mis",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    240,
+    260
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/rpc/weekly_mis",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpCustomAuth",
+    "options": {},
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({}) }}"
+   },
+   "credentials": {
+    "httpCustomAuth": {
+     "id": "",
+     "name": "Supabase service role"
+    }
+   }
+  },
+  {
+   "id": "b3",
+   "name": "Build weekly MIS email",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    480,
+    260
+   ],
+   "parameters": {
+    "mode": "runOnceForEachItem",
+    "jsCode": "// Weekly MIS email for the finance head.\nconst r = $json;\nconst inr = (x) => 'Rs ' + Number(x || 0).toLocaleString('en-IN');\nconst b = r.by_band || {};\nconst tv = (r.top_vendors || []).map(v => `<tr><td style=\"padding:4px 8px\">${v.vendor}</td><td style=\"padding:4px 8px;text-align:right\">${v.exceptions}</td></tr>`).join('');\nconst html = `<h3>PayGuard weekly MIS, as on ${r.as_on}</h3>\n<table border=\"1\" cellspacing=\"0\" style=\"border-collapse:collapse;font-size:13px\">\n<tr><td style=\"padding:4px 8px\">Invoices processed</td><td style=\"padding:4px 8px;text-align:right\">${r.invoices_total}</td></tr>\n<tr><td style=\"padding:4px 8px\">Green / Amber / Red</td><td style=\"padding:4px 8px;text-align:right\">${b.green || 0} / ${b.amber || 0} / ${b.red || 0}</td></tr>\n<tr><td style=\"padding:4px 8px\">ITC at risk (not in GSTR-2B)</td><td style=\"padding:4px 8px;text-align:right\">${inr(r.itc_at_risk)}</td></tr>\n<tr><td style=\"padding:4px 8px\">MSME overdue</td><td style=\"padding:4px 8px;text-align:right\">${r.msme_overdue_count} invoices, ${inr(r.msme_overdue_amount)}</td></tr>\n<tr><td style=\"padding:4px 8px\">MSME due in 7 days</td><td style=\"padding:4px 8px;text-align:right\">${r.msme_due_7d_count} invoices, ${inr(r.msme_due_7d_amount)}</td></tr>\n<tr><td style=\"padding:4px 8px\">TDS exceptions</td><td style=\"padding:4px 8px;text-align:right\">${r.tds_exceptions}</td></tr>\n<tr><td style=\"padding:4px 8px\">Duplicate invoices caught</td><td style=\"padding:4px 8px;text-align:right\">${r.duplicates}</td></tr></table>\n<p><b>Vendors with most exceptions</b></p><table border=\"1\" cellspacing=\"0\" style=\"border-collapse:collapse;font-size:13px\">${tv}</table>`;\nreturn { json: { subject: `PayGuard weekly MIS: ${b.red || 0} red, ITC at risk ${inr(r.itc_at_risk)}`, html } };"
+   }
+  },
+  {
+   "id": "b4",
+   "name": "Email weekly MIS",
+   "type": "n8n-nodes-base.gmail",
+   "typeVersion": 2.1,
+   "position": [
+    720,
+    260
+   ],
+   "parameters": {
+    "resource": "message",
+    "operation": "send",
+    "sendTo": "anandarupc@gmail.com",
+    "subject": "={{ $json.subject }}",
+    "emailType": "html",
+    "message": "={{ $json.html }}",
+    "options": {}
+   },
+   "credentials": {
+    "gmailOAuth2": {
+     "id": "",
+     "name": "Gmail account"
+    }
+   }
+  }
+ ],
+ "connections": {
+  "Weekdays 9:00 IST": {
+   "main": [
+    [
+     {
+      "node": "Supabase: MSME due or overdue",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Supabase: MSME due or overdue": {
+   "main": [
+    [
+     {
+      "node": "Build MSME alert email",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build MSME alert email": {
+   "main": [
+    [
+     {
+      "node": "Email MSME alert",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Monday 8:30 IST": {
+   "main": [
+    [
+     {
+      "node": "Supabase: weekly_mis",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Supabase: weekly_mis": {
+   "main": [
+    [
+     {
+      "node": "Build weekly MIS email",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build weekly MIS email": {
+   "main": [
+    [
+     {
+      "node": "Email weekly MIS",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "timezone": "Asia/Kolkata"
+ },
+ "active": false
+}
