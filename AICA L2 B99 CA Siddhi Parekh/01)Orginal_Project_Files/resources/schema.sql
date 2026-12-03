@@ -1,0 +1,45 @@
+-- PeerLens Assurance v0.1 | LOGICAL SCHEMA ONLY
+-- One isolated project per database; use :memory: for tests/temporary mode.
+-- Persist only through the encrypted vault design. Never use this file to create a plaintext professional DB.
+PRAGMA foreign_keys=ON;
+CREATE TABLE project (
+  id INTEGER PRIMARY KEY CHECK(id=1), mode TEXT NOT NULL CHECK(mode IN ('demo','professional')),
+  pu_name TEXT NOT NULL, frn TEXT, constitution TEXT, established_on TEXT,
+  application_date TEXT, appointment_date TEXT, review_reference TEXT, cycle TEXT,
+  review_start TEXT NOT NULL, review_end TEXT NOT NULL, scope TEXT NOT NULL,
+  reviewer_id TEXT NOT NULL, confidentiality_confirmed INTEGER NOT NULL DEFAULT 0 CHECK(confidentiality_confirmed IN (0,1)),
+  eligibility_confirmed INTEGER NOT NULL DEFAULT 0 CHECK(eligibility_confirmed IN (0,1)),
+  CHECK(review_start<=review_end)
+);
+CREATE TABLE review_year (fy TEXT PRIMARY KEY, start_date TEXT NOT NULL, end_date TEXT NOT NULL, CHECK(start_date<=end_date));
+CREATE TABLE partner (id TEXT PRIMARY KEY, name TEXT NOT NULL, membership_no TEXT UNIQUE, joined_on TEXT, left_on TEXT, role TEXT, assurance_status TEXT NOT NULL CHECK(assurance_status IN ('yes','no','unknown')));
+CREATE TABLE branch (id TEXT PRIMARY KEY, name TEXT NOT NULL, address TEXT, is_ho INTEGER NOT NULL CHECK(is_ho IN(0,1)), assurance_status TEXT NOT NULL CHECK(assurance_status IN ('yes','no','unknown')));
+CREATE TABLE partner_branch (partner_id TEXT REFERENCES partner(id), branch_id TEXT REFERENCES branch(id), from_date TEXT NOT NULL, to_date TEXT, PRIMARY KEY(partner_id,branch_id,from_date));
+CREATE TABLE source_file (id TEXT PRIMARY KEY, sha256 TEXT NOT NULL UNIQUE, original_name TEXT NOT NULL, imported_at TEXT NOT NULL, import_state TEXT NOT NULL, parser_version TEXT NOT NULL);
+CREATE TABLE mapping (id INTEGER PRIMARY KEY, source_id TEXT NOT NULL REFERENCES source_file(id), sheet TEXT NOT NULL, header_row INTEGER NOT NULL CHECK(header_row>0), mapping_json TEXT NOT NULL, confirmed_by TEXT, UNIQUE(source_id,sheet));
+CREATE TABLE file_group (partner_id TEXT REFERENCES partner(id), fy TEXT REFERENCES review_year(fy), state TEXT NOT NULL CHECK(state IN ('expected','received','partial','verified','nil','not_expected')), reason TEXT, confirmed_by TEXT, PRIMARY KEY(partner_id,fy), CHECK(state NOT IN ('nil','not_expected') OR (reason IS NOT NULL AND confirmed_by IS NOT NULL)));
+CREATE TABLE file_group_source (partner_id TEXT NOT NULL, fy TEXT NOT NULL, source_id TEXT REFERENCES source_file(id), PRIMARY KEY(partner_id,fy,source_id), FOREIGN KEY(partner_id,fy) REFERENCES file_group(partner_id,fy));
+CREATE TABLE raw_row (id INTEGER PRIMARY KEY, source_id TEXT NOT NULL REFERENCES source_file(id), sheet TEXT NOT NULL, row_no INTEGER NOT NULL CHECK(row_no>0), original_json TEXT NOT NULL, disposition TEXT NOT NULL DEFAULT 'pending', UNIQUE(source_id,sheet,row_no));
+CREATE TABLE client (id TEXT PRIMARY KEY, display_code TEXT NOT NULL UNIQUE, identity_token TEXT UNIQUE, encrypted_identity BLOB, identity_state TEXT NOT NULL CHECK(identity_state IN ('confirmed','provisional','conflict')));
+CREATE TABLE service_type (id TEXT PRIMARY KEY, label TEXT NOT NULL UNIQUE, annexure_column TEXT NOT NULL, assurance_state TEXT NOT NULL CHECK(assurance_state IN ('yes','no','unknown')));
+CREATE TABLE udin (id TEXT PRIMARY KEY, udin_token TEXT UNIQUE, encrypted_udin BLOB, status TEXT NOT NULL CHECK(status IN ('active','revoked','unknown','conflict')), generated_on TEXT, signed_on TEXT, partner_id TEXT REFERENCES partner(id), client_id TEXT REFERENCES client(id), description TEXT, replacement_id TEXT REFERENCES udin(id));
+CREATE TABLE udin_source (udin_id TEXT REFERENCES udin(id), raw_id INTEGER REFERENCES raw_row(id), PRIMARY KEY(udin_id,raw_id));
+CREATE TABLE engagement (id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES client(id), service_id TEXT NOT NULL REFERENCES service_type(id), signing_partner TEXT REFERENCES partner(id), branch_id TEXT REFERENCES branch(id), signed_on TEXT, signing_fy TEXT REFERENCES review_year(fy), engagement_fy TEXT, scope_status TEXT NOT NULL CHECK(scope_status IN ('eligible','excluded','pending')), instance_ref TEXT, turnover_paise INTEGER CHECK(turnover_paise>=0), turnover_basis TEXT, tender TEXT NOT NULL DEFAULT 'unknown' CHECK(tender IN ('yes','no','unknown')), advisory TEXT NOT NULL DEFAULT 'unknown' CHECK(advisory IN ('yes','no','unknown')), opinion TEXT, confirmed_by TEXT);
+CREATE TABLE engagement_udin (engagement_id TEXT REFERENCES engagement(id), udin_id TEXT REFERENCES udin(id), PRIMARY KEY(engagement_id,udin_id));
+CREATE TABLE fact (id INTEGER PRIMARY KEY, subject_type TEXT NOT NULL, subject_id TEXT NOT NULL, fact_key TEXT NOT NULL, value_json TEXT, state TEXT NOT NULL CHECK(state IN ('confirmed','pending','not_applicable','conflict')), evidence_ref TEXT, confirmed_by TEXT, confirmed_at TEXT, UNIQUE(subject_type,subject_id,fact_key), CHECK(state NOT IN ('confirmed','not_applicable') OR (evidence_ref IS NOT NULL AND confirmed_by IS NOT NULL)));
+CREATE TABLE form1_category (code TEXT PRIMARY KEY CHECK(code IN ('A','B','C','D','E','F','G','H','I','J','K')), label TEXT NOT NULL);
+CREATE TABLE engagement_category (engagement_id TEXT REFERENCES engagement(id), category_code TEXT REFERENCES form1_category(code), evidence_ref TEXT NOT NULL, PRIMARY KEY(engagement_id,category_code));
+CREATE TABLE financial_fact (fy TEXT REFERENCES review_year(fy), measure TEXT NOT NULL CHECK(measure IN ('total_pu_revenue','assurance_function_revenue','revenue_from_assurance_clients')), amount_paise INTEGER CHECK(amount_paise>=0), evidence_ref TEXT, confirmed_by TEXT, PRIMARY KEY(fy,measure));
+CREATE TABLE client_revenue (client_id TEXT REFERENCES client(id), fy TEXT REFERENCES review_year(fy), total_fee_paise INTEGER NOT NULL CHECK(total_fee_paise>=0), evidence_ref TEXT NOT NULL, PRIMARY KEY(client_id,fy));
+CREATE TABLE reconciliation (id INTEGER PRIMARY KEY, fy TEXT REFERENCES review_year(fy), partner_id TEXT REFERENCES partner(id), branch_id TEXT REFERENCES branch(id), category_code TEXT REFERENCES form1_category(code), service_id TEXT REFERENCES service_type(id), declared_count INTEGER CHECK(declared_count>=0), derived_count INTEGER CHECK(derived_count>=0), count_basis TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','matched','explained','unresolved')), explanation TEXT, evidence_ref TEXT, reviewer TEXT);
+CREATE TABLE exception (id INTEGER PRIMARY KEY, subject_type TEXT NOT NULL, subject_id TEXT NOT NULL, code TEXT NOT NULL, severity TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('open','resolved','not_applicable')), resolution TEXT, evidence_ref TEXT, resolved_by TEXT);
+CREATE TABLE rule_pack (id TEXT PRIMARY KEY, source_sha256 TEXT NOT NULL, effective_scope TEXT NOT NULL, review_state TEXT NOT NULL CHECK(review_state IN ('baseline','approved','retired')), approved_by TEXT, approved_at TEXT);
+CREATE TABLE selection_run (id TEXT PRIMARY KEY, pack_id TEXT REFERENCES rule_pack(id), population_sha256 TEXT NOT NULL, engine_version TEXT NOT NULL, seed TEXT NOT NULL, created_at TEXT NOT NULL, minimum_count INTEGER CHECK(minimum_count>=0), state TEXT NOT NULL CHECK(state IN ('draft','blocked','approved','superseded')), supersedes TEXT REFERENCES selection_run(id), approval_by TEXT, approved_at TEXT);
+CREATE TABLE sample_group (id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES selection_run(id), client_id TEXT NOT NULL REFERENCES client(id), service_id TEXT NOT NULL REFERENCES service_type(id), UNIQUE(run_id,client_id,service_id));
+CREATE TABLE sample_instance (group_id TEXT REFERENCES sample_group(id), engagement_id TEXT REFERENCES engagement(id), PRIMARY KEY(group_id,engagement_id));
+CREATE TRIGGER sample_instance_key_guard BEFORE INSERT ON sample_instance WHEN NOT EXISTS (SELECT 1 FROM sample_group g JOIN engagement e ON e.id=NEW.engagement_id WHERE g.id=NEW.group_id AND g.client_id=e.client_id AND g.service_id=e.service_id AND e.scope_status='eligible') BEGIN SELECT RAISE(ABORT,'sample instance must match eligible client/service group'); END;
+CREATE TABLE sample_reason (group_id TEXT REFERENCES sample_group(id), rule_id TEXT NOT NULL, evidence_ref TEXT NOT NULL, explanation TEXT NOT NULL, PRIMARY KEY(group_id,rule_id,evidence_ref));
+CREATE TABLE rule_result (run_id TEXT REFERENCES selection_run(id), rule_id TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pass','fail','pending','not_applicable')), detail TEXT NOT NULL, evidence_ref TEXT, PRIMARY KEY(run_id,rule_id));
+CREATE TABLE audit_event (id INTEGER PRIMARY KEY, at_utc TEXT NOT NULL, actor_id TEXT NOT NULL, action TEXT NOT NULL, object_token TEXT NOT NULL, detail_redacted TEXT NOT NULL, previous_digest TEXT, digest TEXT NOT NULL);
+CREATE TABLE export_log (id INTEGER PRIMARY KEY, run_id TEXT REFERENCES selection_run(id), kind TEXT NOT NULL, at_utc TEXT NOT NULL, actor_id TEXT NOT NULL, masked INTEGER NOT NULL CHECK(masked IN(0,1)), digest TEXT NOT NULL);
+-- Full run immutability, approval authorization, evidence consistency and crypto enforcement belong to service layer; schema alone does not guarantee them.
