@@ -1,0 +1,239 @@
+{
+ "name": "PayGuard - invoice intake and compliance check",
+ "nodes": [
+  {
+   "id": "n1",
+   "name": "Gmail Trigger",
+   "type": "n8n-nodes-base.gmailTrigger",
+   "typeVersion": 1.2,
+   "position": [
+    0,
+    0
+   ],
+   "parameters": {
+    "pollTimes": {
+     "item": [
+      {
+       "mode": "everyMinute"
+      }
+     ]
+    },
+    "filters": {
+     "q": "has:attachment filename:pdf label:PayGuard"
+    },
+    "options": {
+     "downloadAttachments": true
+    }
+   },
+   "credentials": {
+    "gmailOAuth2": {
+     "id": "",
+     "name": "Gmail account"
+    }
+   }
+  },
+  {
+   "id": "n2",
+   "name": "Extract PDF text",
+   "type": "n8n-nodes-base.extractFromFile",
+   "typeVersion": 1,
+   "position": [
+    240,
+    0
+   ],
+   "parameters": {
+    "operation": "pdf",
+    "binaryPropertyName": "attachment_0",
+    "options": {}
+   }
+  },
+  {
+   "id": "n3",
+   "name": "AI reads invoice",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    480,
+    0
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/messages",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "anthropic-version",
+       "value": "2023-06-01"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 1000, system: \"You extract data from Indian GST tax invoices. Reply with ONLY one JSON object and no other text. Keys: invoice_number, invoice_date (YYYY-MM-DD), gstin (the SUPPLIER GSTIN exactly as printed, do not correct or fix it), supplier_name, taxable_value, cgst, sgst, igst, total_amount (numbers without commas, use 0 when a tax is absent), po_number (null if none printed), hsn_sac, description (short). Use null for anything you cannot read. Never guess or invent values.\", messages: [{ role: 'user', content: 'Invoice text:\\n\\n' + $json.text }] }) }}",
+    "options": {
+     "timeout": 60000
+    }
+   },
+   "credentials": {
+    "httpHeaderAuth": {
+     "id": "",
+     "name": "Anthropic API key"
+    }
+   }
+  },
+  {
+   "id": "n4",
+   "name": "Parse AI reply",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    720,
+    0
+   ],
+   "parameters": {
+    "mode": "runOnceForEachItem",
+    "jsCode": "// Turn the AI reply into the payload the database function expects.\nconst raw = ($json.content && $json.content[0] && $json.content[0].text) || '';\nconst s = raw.indexOf('{'), e = raw.lastIndexOf('}');\nlet payload = {};\nlet parse_error = false;\ntry { payload = JSON.parse(raw.slice(s, e + 1)); } catch (err) { parse_error = true; }\nreturn { json: { payload, parse_error, raw } };"
+   }
+  },
+  {
+   "id": "n5",
+   "name": "Supabase: ingest + run checks",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    960,
+    0
+   ],
+   "parameters": {
+    "method": "POST",
+    "url": "https://YOUR_PROJECT_REF.supabase.co/rest/v1/rpc/ingest_invoice",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpCustomAuth",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ p: $json.payload }) }}",
+    "options": {}
+   },
+   "credentials": {
+    "httpCustomAuth": {
+     "id": "",
+     "name": "Supabase service role"
+    }
+   }
+  },
+  {
+   "id": "n6",
+   "name": "Build email",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1200,
+    0
+   ],
+   "parameters": {
+    "mode": "runOnceForEachItem",
+    "jsCode": "// Build the notification email from the database verdict.\nconst r = $json;\nconst esc = (x) => String(x ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\nconst colour = { green: '#1a7f37', amber: '#b7791f', red: '#c0392b' };\nlet subject, html;\nif (r.status === 'ok') {\n  const label = r.band.toUpperCase();\n  subject = `PayGuard ${label}: ${r.vendor} / ${r.invoice_number}`;\n  const rows = (r.issues || []).map(i =>\n    `<tr><td style=\"padding:4px 10px\">${esc(i.rule)}</td><td style=\"padding:4px 10px\">${esc(i.result)}</td><td style=\"padding:4px 10px\">${esc(i.message)}</td></tr>`).join('');\n  html = `<p style=\"font-size:16px\"><b style=\"color:${colour[r.band]}\">${label}</b> &nbsp; ${esc(r.vendor)}<br>\n    Invoice ${esc(r.invoice_number)} &middot; Rs ${Number(r.total_amount).toLocaleString('en-IN')} &middot; booked as invoice #${r.invoice_id}</p>` +\n    (rows ? `<table border=\"1\" cellspacing=\"0\" style=\"border-collapse:collapse;font-size:13px\"><tr><th>Rule</th><th>Result</th><th>Detail</th></tr>${rows}</table>`\n          : '<p>All seven checks passed. Ready for approval.</p>') +\n    (r.note ? `<p><i>${esc(r.note)}</i></p>` : '') +\n    '<p style=\"color:#666;font-size:12px\">Human approval is still required before payment.</p>';\n} else {\n  subject = `PayGuard NOT BOOKED (${r.status || 'error'})`;\n  html = `<p><b style=\"color:${colour.red}\">Not booked.</b> ${esc(r.message || r.raw || JSON.stringify(r))}</p>\n          <p>Please review this invoice manually.</p>`;\n}\nreturn { json: { subject, html } };"
+   }
+  },
+  {
+   "id": "n7",
+   "name": "Email the verdict",
+   "type": "n8n-nodes-base.gmail",
+   "typeVersion": 2.1,
+   "position": [
+    1440,
+    0
+   ],
+   "parameters": {
+    "resource": "message",
+    "operation": "send",
+    "sendTo": "anandarupc@gmail.com",
+    "subject": "={{ $json.subject }}",
+    "emailType": "html",
+    "message": "={{ $json.html }}",
+    "options": {}
+   },
+   "credentials": {
+    "gmailOAuth2": {
+     "id": "",
+     "name": "Gmail account"
+    }
+   }
+  }
+ ],
+ "connections": {
+  "Gmail Trigger": {
+   "main": [
+    [
+     {
+      "node": "Extract PDF text",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Extract PDF text": {
+   "main": [
+    [
+     {
+      "node": "AI reads invoice",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "AI reads invoice": {
+   "main": [
+    [
+     {
+      "node": "Parse AI reply",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Parse AI reply": {
+   "main": [
+    [
+     {
+      "node": "Supabase: ingest + run checks",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Supabase: ingest + run checks": {
+   "main": [
+    [
+     {
+      "node": "Build email",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build email": {
+   "main": [
+    [
+     {
+      "node": "Email the verdict",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ },
+ "active": false
+}
