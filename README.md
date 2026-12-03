@@ -1,35 +1,64 @@
-# Lordship Africa Payroll (Kenya)
+# NiftyThetaAI - Intraday Options Regime Analyzer & Theta Capture Advisor
 
-A desktop payroll app for Kenya written in Python. It uses only the standard library (Tkinter and SQLite), so there's nothing to install.
+**AICA Level 2 Capstone Project**  
+**Author:** Amit Vijayvargiya  
+**Domain:** Intraday Nifty 50 / Sensex Options Trading (Theta Decay Strategies)
 
-## Run
-Double-click `Run_Payroll.bat`, or run `python app.py`. The first time it opens, it asks you to create the Admin login.
+## Problem Statement
 
-Run the tests with `python -m unittest test_payroll -v`.
+Intraday options traders (especially those running non-directional theta strategies like short straddles/strangles) spend significant time manually assessing:
+- Current market regime (range-bound vs trending/volatile)
+- India VIX and IV levels
+- Put-Call Ratio (PCR) and Open Interest (OI) buildup
+- Probability of mean-reversion vs breakout
+- Appropriate strike selection and risk parameters
 
-## Statutory deductions (defaults as of Oct 2026, editable in Settings > Statutory Rates)
-| Item | Rule |
-|---|---|
-| PAYE | Monthly bands: 10% up to 24,000; 25% up to 32,333; 30% up to 500,000; 32.5% up to 800,000; 35% above. Personal relief 2,400 |
-| NSSF | 6% from the employee and 6% from the employer. Tier I goes up to the LEL and Tier II runs from the LEL to the UEL. Limits are applied by date: Feb 2026 onwards is 9,000 / 108,000 (max 6,480 each side) |
-| SHIF | 2.75% of gross, minimum 300. Deductible before PAYE |
-| Housing Levy | 1.5% from the employee and 1.5% from the employer. The employee's share is deductible before PAYE |
-| Allowable deductions | Pension up to 30,000, mortgage interest up to 30,000, post-retirement medical fund up to 15,000, disability exemption 150,000 |
-| Reliefs | Insurance relief at 15% of premiums, capped at 5,000 |
-| Benefits | Non-cash benefits of 5,000 or less are exempt. Car and housing benefits are always taxable |
-| Other | Secondary employment is taxed at a flat 35% with no relief. Consultants pay 5% WHT. NITA is 50 per employee |
-| Employment Act | Overtime at 1.5x and 2x. The app warns if deductions exceed 2/3 of wages or pay is below the minimum wage |
+This tool automates the regime analysis and generates high-probability theta-capture setup suggestions with risk management points.
 
 ## Features
-- Employee master record with KRA PIN validation, CSV import and export, and pay for joiners and leavers pro-rated by days worked
-- Loans that count down and stop when paid off, plus recurring SACCO, HELB, welfare and union deductions
-- Monthly inputs: overtime, bonus, arrears, leave pay, absence and leave days, entered on screen or by CSV import
-- Payroll runs as a draft first, then the period is closed and locked (Admin only). Closing reduces loan balances and reopening restores them
-- Reports: payslips with year-to-date totals (HTML, print to PDF), payroll register, KRA P10, NSSF, SHIF and Housing Levy returns, a bank and M-Pesa payment file, the GL journal, a statutory summary with due dates (the 9th), and the P9A card
-- PAYE calculator that works both ways: from gross to net, and from a target net back to the gross needed
-- User accounts with roles, PBKDF2-hashed passwords, a full audit trail and database backup
 
-## Notes
-- Paste the P10 CSV into KRA's official iTax P10 Excel template and validate it there before uploading.
-- Check the rates whenever a new Finance Act or Legal Notice comes out. Changing a rate only affects payrolls you run after the change.
-- `payroll.db` holds confidential salary data, so keep it in a secure location and back it up regularly.
+- Real-time style inputs: Spot, India VIX, PCR, ATM IV, OI data, FII/DII bias
+- Regime classification with probability estimates
+- Strategy recommendation (Short ATM Straddle / Short Strangle / Avoid)
+- Suggested strikes, expected theta capture range, and stop-loss levels
+- Key monitoring points for the session
+- AI-style commentary generation (prompt-ready for Gemini / ChatGPT)
+- Clean Streamlit dashboard
+
+## How to Run
+
+```bash
+# 1. Create virtual environment (recommended)
+python -m venv venv
+source venv/bin/activate   # Windows: venv\Scripts\activate
+
+# 2. Install dependencies
+pip install -r requirements.txt
+
+# 3. Run the app
+streamlit run app.py
+```
+
+The app opens in your browser at `http://localhost:8501`.
+
+## Project Structure
+
+```
+AmitVijayvargiya-NiftyThetaAI/
+├── app.py                 # Main Streamlit application
+├── requirements.txt       # Python dependencies
+├── sample_data.csv        # Example input scenarios
+├── AI_prompts.md          # Ready-to-use prompts for deeper AI commentary
+├── README.md              # This file
+└── Project_Summary.md     # Short summary for submission
+```
+
+## Submission Notes (AICA Level 2)
+
+- This is a complete, runnable prototype demonstrating practical application of AI-assisted analysis + Python for a real professional workflow.
+- No large files, no nested `.git` folder.
+- Suitable for demo video: show live inputs → regime output → strategy suggestion.
+
+## Disclaimer
+
+This is an educational / decision-support tool. Options trading involves substantial risk of loss. Always apply your own risk management and judgment. Not investment advice.
