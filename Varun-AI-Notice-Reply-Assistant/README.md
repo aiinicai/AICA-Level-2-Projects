@@ -2,7 +2,7 @@
 
 **Participant:** CA Mrinal Varun, Jabalpur, Madhya Pradesh **Course:** AI for Chartered Accountants (AICA), Level 2, Batch L2B113 **Project:** an AI-assisted **Income-tax Notice Reply Drafting Tool**
 
-**Demo video:** [paste the video link here after uploading]
+**Demo video:** https://drive.google.com/file/d/15TdKyE3W3qGplSfUWTlfx4gC8cUN3HtA/view?usp=sharing
 
 ## What it does
 In practice, a notice such as one under section 142(1) arrives as a PDF with a list of queries. Each query needs a point-wise reply in firm and courteous language, with tables and annexures, in the department's expected letter format. This tool removes the re-typing and the formatting work:
