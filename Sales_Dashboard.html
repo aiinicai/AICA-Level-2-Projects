@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sales Analytics Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0F172A; --ink2:#1E293B; --muted:#64748B; --faint:#94A3B8;
+  --line:#0F172A; --line-soft:#E2E8F0; --paper:#FFFFFF; --bg:#F2F2EF; --bg2:#E9E9E4;
+  --grow:#059669; --grow-bg:#ECFDF5; --down:#E11D48; --down-bg:#FFF1F2;
+  --accent:#059669;
+  --mono:'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sans:'Archivo', system-ui, -apple-system, Segoe UI, sans-serif;
+  --shadow:4px 4px 0 #0F172A; --shadow-sm:2px 2px 0 #0F172A;
+}
+*{box-sizing:border-box; margin:0; padding:0}
+html,body{height:100%}
+body{
+  font-family:var(--sans); color:var(--ink); background:var(--bg);
+  background-image:radial-gradient(var(--bg2) 1.2px, transparent 1.2px);
+  background-size:18px 18px;
+  -webkit-font-smoothing:antialiased; line-height:1.45;
+}
+button{font-family:inherit; cursor:pointer}
+.mono{font-family:var(--mono)}
+
+/* ---------- TOP BAR ---------- */
+.topbar{
+  display:flex; align-items:center; justify-content:space-between; gap:16px;
+  padding:14px 22px; background:var(--paper); border-bottom:2px solid var(--line);
+  position:sticky; top:0; z-index:40; flex-wrap:wrap;
+}
+.brand{display:flex; align-items:center; gap:14px; min-width:0}
+.brand .glyph{
+  width:38px; height:38px; flex:0 0 38px; background:var(--ink); color:#fff;
+  display:grid; place-items:center; font-family:var(--mono); font-weight:800; font-size:20px;
+  border:2px solid var(--line); box-shadow:var(--shadow-sm);
+}
+.brand h1{font-size:18px; font-weight:900; letter-spacing:-.02em; text-transform:uppercase}
+.brand p{font-family:var(--mono); font-size:10.5px; color:var(--muted); letter-spacing:.04em; text-transform:uppercase}
+.toolbar{display:flex; gap:10px; flex-wrap:wrap}
+.btn{
+  display:inline-flex; align-items:center; gap:8px; font-family:var(--mono); font-weight:700;
+  font-size:12px; letter-spacing:.03em; text-transform:uppercase; padding:10px 14px;
+  background:var(--paper); color:var(--ink); border:2px solid var(--line); border-radius:0;
+  transition:transform .08s ease, box-shadow .08s ease;
+}
+.btn:hover{transform:translate(-2px,-2px); box-shadow:var(--shadow-sm)}
+.btn:active{transform:translate(0,0); box-shadow:none}
+.btn:disabled{opacity:.5; cursor:not-allowed; transform:none; box-shadow:none}
+.btn-primary{background:var(--grow); color:#fff}
+.btn-dark{background:var(--ink); color:#fff}
+.btn svg{width:15px; height:15px}
+
+/* ---------- EMPTY STATE ---------- */
+.empty{min-height:calc(100vh - 70px); display:grid; place-items:center; padding:40px 20px}
+.drop{
+  width:min(640px,100%); background:var(--paper); border:2px dashed var(--line);
+  padding:54px 40px; text-align:center; box-shadow:var(--shadow);
+}
+.drop.drag{background:var(--grow-bg); border-style:solid; border-color:var(--grow)}
+.drop .icn{width:60px; height:60px; margin:0 auto 18px; display:grid; place-items:center; border:2px solid var(--line); background:var(--bg)}
+.drop h2{font-size:24px; font-weight:900; letter-spacing:-.02em; text-transform:uppercase; margin-bottom:8px}
+.drop p{color:var(--muted); font-size:14px; max-width:420px; margin:0 auto 22px}
+.drop .row{display:flex; gap:12px; justify-content:center; flex-wrap:wrap}
+.hint{margin-top:22px; font-family:var(--mono); font-size:11px; color:var(--faint); letter-spacing:.02em}
+
+/* ---------- APP GRID ---------- */
+#app{display:grid; grid-template-columns:minmax(248px,20%) 1fr; align-items:start}
+.sidebar{
+  position:sticky; top:71px; align-self:start; height:calc(100vh - 71px); overflow-y:auto;
+  background:var(--paper); border-right:2px solid var(--line); padding:0;
+}
+.sb-head{display:flex; align-items:center; justify-content:space-between; padding:16px 18px; border-bottom:2px solid var(--line); position:sticky; top:0; background:var(--paper); z-index:2}
+.sb-head .t{font-family:var(--mono); font-weight:800; font-size:12px; letter-spacing:.08em; text-transform:uppercase}
+.sb-head .badge{font-family:var(--mono); font-size:10px; font-weight:700; background:var(--ink); color:#fff; padding:3px 7px; min-width:22px; text-align:center}
+.reset{font-family:var(--mono); font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; background:none; border:none; color:var(--down); padding:4px 0; text-decoration:underline; text-underline-offset:3px}
+.reset:disabled{color:var(--faint); cursor:not-allowed; text-decoration:none}
+
+.fgroup{border-bottom:2px solid var(--line-soft)}
+.fg-head{display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; padding:13px 18px; background:none; border:none; text-align:left}
+.fg-head:hover{background:var(--bg)}
+.fg-head .lbl{font-family:var(--mono); font-weight:700; font-size:11.5px; letter-spacing:.05em; text-transform:uppercase; color:var(--ink)}
+.fg-head .meta{display:flex; align-items:center; gap:8px}
+.fg-head .cnt{font-family:var(--mono); font-size:10px; color:var(--grow); font-weight:700}
+.fg-head .car{transition:transform .15s ease; color:var(--muted)}
+.fgroup.collapsed .car{transform:rotate(-90deg)}
+.fgroup.collapsed .fg-body{display:none}
+.fg-body{padding:4px 18px 14px}
+.fsearch{width:100%; font-family:var(--mono); font-size:11px; padding:7px 9px; border:2px solid var(--line-soft); margin-bottom:8px; outline:none}
+.fsearch:focus{border-color:var(--ink)}
+.fscroll{max-height:184px; overflow-y:auto; display:flex; flex-direction:column; gap:2px}
+.chk{display:flex; align-items:center; gap:9px; padding:5px 4px; cursor:pointer; font-size:12.5px}
+.chk:hover{background:var(--bg)}
+.chk input{appearance:none; -webkit-appearance:none; width:16px; height:16px; border:2px solid var(--line); background:var(--paper); flex:0 0 16px; display:grid; place-items:center; cursor:pointer}
+.chk input:checked{background:var(--grow); border-color:var(--grow)}
+.chk input:checked::after{content:"✓"; color:#fff; font-size:11px; font-weight:800; line-height:1}
+.chk span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.chk .qv{margin-left:auto; font-family:var(--mono); font-size:10px; color:var(--faint)}
+.daterow{display:flex; flex-direction:column; gap:8px}
+.daterow label{font-family:var(--mono); font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em}
+.daterow input{font-family:var(--mono); font-size:11px; padding:7px 9px; border:2px solid var(--line-soft); outline:none}
+.daterow input:focus{border-color:var(--ink)}
+.fg-clear{font-family:var(--mono); font-size:9.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); background:none; border:none; text-decoration:underline; text-underline-offset:2px; margin-top:8px; padding:0}
+
+/* ---------- MAIN ---------- */
+.main{padding:20px 22px 40px; min-width:0}
+.context-bar{
+  display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:18px;
+  font-family:var(--mono); font-size:11px; color:var(--muted);
+}
+.context-bar .pill{background:var(--paper); border:2px solid var(--line); padding:5px 10px; color:var(--ink); font-weight:700; letter-spacing:.02em}
+.context-bar .pill b{color:var(--grow)}
+#repTitle{display:none}
+
+.kpi-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:14px; margin-bottom:16px}
+.kpi{background:var(--paper); border:2px solid var(--line); box-shadow:var(--shadow-sm); padding:16px 16px 14px; position:relative; overflow:hidden}
+.kpi::before{content:""; position:absolute; left:0; top:0; width:6px; height:100%; background:var(--ink)}
+.kpi.accent::before{background:var(--grow)}
+.kpi-label{font-family:var(--mono); font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:8px}
+.kpi-value{font-family:var(--mono); font-size:26px; font-weight:800; letter-spacing:-.02em; line-height:1; color:var(--ink); word-break:break-word}
+.kpi-sub{margin-top:9px; display:flex; align-items:center; gap:6px; font-family:var(--mono); font-size:10.5px; font-weight:700}
+.kpi-delta{display:inline-flex; align-items:center; gap:3px; padding:2px 6px; border:1.5px solid currentColor}
+.kpi-delta.up{color:var(--grow); background:var(--grow-bg)}
+.kpi-delta.down{color:var(--down); background:var(--down-bg)}
+.kpi-sub .cap{color:var(--faint); text-transform:uppercase; letter-spacing:.04em; font-weight:600}
+
+.bento{display:grid; grid-template-columns:repeat(12,1fr); gap:14px; grid-auto-flow:dense}
+.card{background:var(--paper); border:2px solid var(--line); box-shadow:var(--shadow-sm); display:flex; flex-direction:column; min-width:0; break-inside:avoid}
+.card-head{display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding:13px 16px 0}
+.card-title{font-family:var(--sans); font-weight:800; font-size:14px; letter-spacing:-.01em; text-transform:uppercase}
+.card-tag{font-family:var(--mono); font-size:9px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#fff; background:var(--ink); padding:2px 6px}
+.card-tag.g{background:var(--grow)}
+.chart-wrap{position:relative; padding:12px 14px 16px; flex:1}
+.chart-wrap canvas{max-width:100%}
+.span-12{grid-column:span 12} .span-8{grid-column:span 8} .span-6{grid-column:span 6} .span-4{grid-column:span 4}
+.h-tall{height:360px} .h-med{height:312px}
+
+/* ---------- TOAST ---------- */
+.toast{position:fixed; bottom:22px; left:50%; transform:translateX(-50%) translateY(120%); background:var(--ink); color:#fff; font-family:var(--mono); font-size:12px; font-weight:600; padding:12px 18px; border:2px solid var(--line); box-shadow:var(--shadow); z-index:90; transition:transform .25s ease; max-width:90vw}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.toast.err{background:var(--down)}
+
+/* PDF / export tweaks */
+body.exporting .context-bar .pill{box-shadow:none}
+#capture{background:transparent}
+
+/* ---------- RESPONSIVE ---------- */
+@media (max-width:1100px){
+  .span-8{grid-column:span 12} .span-6{grid-column:span 6}
+}
+@media (max-width:860px){
+  #app{grid-template-columns:1fr}
+  .sidebar{position:static; height:auto; max-height:none; border-right:none; border-bottom:2px solid var(--line)}
+  .span-12,.span-8,.span-6,.span-4{grid-column:span 12}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="glyph">▣</div>
+    <div>
+      <h1>Sales Analytics</h1>
+      <p>Brutalist&nbsp;·&nbsp;client-side&nbsp;·&nbsp;no data leaves your browser</p>
+    </div>
+  </div>
+  <div class="toolbar">
+    <button class="btn" id="btnDemo">▶ Load Demo</button>
+    <button class="btn btn-primary" id="btnUpload">⬆ Upload Excel</button>
+    <button class="btn btn-dark" id="btnPdf" disabled>⤓ Download PDF</button>
+  </div>
+</header>
+
+<div class="empty" id="empty">
+  <div class="drop" id="drop">
+    <div class="icn">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0F172A" stroke-width="2"><path d="M12 16V4m0 0L7 9m5-5l5 5"/><path d="M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2"/></svg>
+    </div>
+    <h2>Drop your sales file</h2>
+    <p>Upload an <b>.xlsx</b> with one header row. Columns are auto-detected and the full dashboard builds instantly — charts, KPIs and filters. Everything runs locally.</p>
+    <div class="row">
+      <button class="btn btn-primary" id="btnUpload2">⬆ Upload Excel (.xlsx)</button>
+      <button class="btn" id="btnDemo2">▶ Try with demo data</button>
+    </div>
+    <div class="hint">Recommended headers: ORDER DATE · PRODUCT · STATE · SALE · QTY · etc. &nbsp;|&nbsp; Any schema works.</div>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-head">
+      <span class="t">Filters</span>
+      <div class="meta" style="display:flex;gap:10px;align-items:center">
+        <span class="badge" id="filterCount">0</span>
+        <button class="reset" id="btnReset" disabled>Reset</button>
+      </div>
+    </div>
+    <div id="filterList"></div>
+  </aside>
+
+  <main class="main">
+    <div id="capture">
+      <div class="context-bar" id="contextBar"></div>
+      <section class="kpi-grid" id="kpis"></section>
+      <section class="bento" id="charts"></section>
+    </div>
+  </main>
+</div>
+
+<input type="file" id="fileInput" accept=".xlsx,.xls" hidden>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+<script>const DEMO_RAW={"headers":["ORDER NO.","ORDER DATE","ORDER DAY","ORDER TIME","CUSTOMER CODE","CUSTOMER NAME","CITY","STATE","RECEIPT DATE","SALESMAN","PRODUCT","QTY","RATE","SALE","COMMISSION","DELIRVEY STATUS","SALES DEPOT","QUARTER","RECEIPT DAYS","CLASS"],"rows":[{"ORDER NO.":"JG-21-22-001","ORDER DATE":"2021-04-01","ORDER DAY":"Thu","ORDER TIME":"17:58","CUSTOMER CODE":"CUS-029","CUSTOMER NAME":"C Distributors","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-05-03","SALESMAN":"Rajesh Chauhan","PRODUCT":"BT SPEAKER","QTY":106,"RATE":380,"SALE":40280,"COMMISSION":483,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q1","RECEIPT DAYS":32,"CLASS":"A"},{"ORDER NO.":"JG-21-22-005","ORDER DATE":"2021-04-04","ORDER DAY":"Sun","ORDER TIME":"10:57","CUSTOMER CODE":"CUS-032","CUSTOMER NAME":"Satname Agency","CITY":"Noida","STATE":"Delhi","RECEIPT DATE":"2021-05-18","SALESMAN":"Megha Nayak","PRODUCT":"POWER BANK","QTY":390,"RATE":1019,"SALE":397410,"COMMISSION":4372,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q1","RECEIPT DAYS":44,"CLASS":"A"},{"ORDER NO.":"JG-21-22-009","ORDER DATE":"2021-04-06","ORDER DAY":"Tue","ORDER TIME":"11:09","CUSTOMER CODE":"CUS-009","CUSTOMER NAME":"Shreya Patan","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2021-04-08","SALESMAN":"Rajesh Chauhan","PRODUCT":"BT SPEAKER","QTY":363,"RATE":371,"SALE":134673,"COMMISSION":1616,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":2,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-011","ORDER DATE":"2021-04-07","ORDER DAY":"Wed","ORDER TIME":"15:09","CUSTOMER CODE":"CUS-021","CUSTOMER NAME":"Viral Traders","CITY":"Chandigarh","STATE":"Punjab","RECEIPT DATE":"2021-05-24","SALESMAN":"Akash Thakkar","PRODUCT":"COVER","QTY":464,"RATE":224,"SALE":103936,"COMMISSION":1091,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q1","RECEIPT DAYS":47,"CLASS":"A"},{"ORDER NO.":"JG-21-22-013","ORDER DATE":"2021-04-10","ORDER DAY":"Sat","ORDER TIME":"17:01","CUSTOMER CODE":"CUS-007","CUSTOMER NAME":"Shree Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-06-19","SALESMAN":"Pooja Vaghela","PRODUCT":"BATTERY","QTY":112,"RATE":769,"SALE":86128,"COMMISSION":904,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q1","RECEIPT DAYS":70,"CLASS":"B"},{"ORDER NO.":"JG-21-22-017","ORDER DATE":"2021-04-15","ORDER DAY":"Thu","ORDER TIME":"15:10","CUSTOMER CODE":"CUS-025","CUSTOMER NAME":"Arvind Stores","CITY":"Ambala","STATE":"Haryana","RECEIPT DATE":"2021-08-10","SALESMAN":"Rajesh Chauhan","PRODUCT":"DISPLAY GUARD","QTY":276,"RATE":144,"SALE":39744,"COMMISSION":477,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q1","RECEIPT DAYS":117,"CLASS":"C"},{"ORDER NO.":"JG-21-22-021","ORDER DATE":"2021-04-17","ORDER DAY":"Sat","ORDER TIME":"11:10","CUSTOMER CODE":"CUS-030","CUSTOMER NAME":"Hinglaj Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-08-05","SALESMAN":"Megha Nayak","PRODUCT":"CHARGER","QTY":461,"RATE":466,"SALE":214826,"COMMISSION":2363,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q1","RECEIPT DAYS":110,"CLASS":"C"},{"ORDER NO.":"JG-21-22-025","ORDER DATE":"2021-04-20","ORDER DAY":"Tue","ORDER TIME":"11:06","CUSTOMER CODE":"CUS-014","CUSTOMER NAME":"Vimal Agency","CITY":"Noida","STATE":"Delhi","RECEIPT DATE":"2021-10-06","SALESMAN":"Rajesh Chauhan","PRODUCT":"COVER","QTY":220,"RATE":200,"SALE":44000,"COMMISSION":528,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":169,"CLASS":"D"},{"ORDER NO.":"JG-21-22-027","ORDER DATE":"2021-04-21","ORDER DAY":"Wed","ORDER TIME":"16:08","CUSTOMER CODE":"CUS-025","CUSTOMER NAME":"Arvind Stores","CITY":"Ambala","STATE":"Haryana","RECEIPT DATE":"2021-08-25","SALESMAN":"Sonal Rane","PRODUCT":"POWER BANK","QTY":161,"RATE":1120,"SALE":180320,"COMMISSION":2705,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":126,"CLASS":"D"},{"ORDER NO.":"JG-21-22-029","ORDER DATE":"2021-04-22","ORDER DAY":"Thu","ORDER TIME":"10:55","CUSTOMER CODE":"CUS-007","CUSTOMER NAME":"Shree Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-06-06","SALESMAN":"Pooja Vaghela","PRODUCT":"BT SPEAKER","QTY":176,"RATE":357,"SALE":62832,"COMMISSION":660,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":45,"CLASS":"A"},{"ORDER NO.":"JG-21-22-030","ORDER DATE":"2021-04-23","ORDER DAY":"Fri","ORDER TIME":"18:39","CUSTOMER CODE":"CUS-020","CUSTOMER NAME":"Gandhi Medical","CITY":"Bhavnagar","STATE":"Gujarat","RECEIPT DATE":"2021-11-02","SALESMAN":"Rajesh Chauhan","PRODUCT":"POWER BANK","QTY":218,"RATE":1110,"SALE":241980,"COMMISSION":2904,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q1","RECEIPT DAYS":193,"CLASS":"D"},{"ORDER NO.":"JG-21-22-033","ORDER DATE":"2021-04-26","ORDER DAY":"Mon","ORDER TIME":"10:26","CUSTOMER CODE":"CUS-024","CUSTOMER NAME":"Madhav Agency","CITY":"Baroda","STATE":"Gujarat","RECEIPT DATE":"2021-07-10","SALESMAN":"Nazin Khan","PRODUCT":"POWER BANK","QTY":141,"RATE":804,"SALE":113364,"COMMISSION":1304,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":75,"CLASS":"B"},{"ORDER NO.":"JG-21-22-037","ORDER DATE":"2021-05-02","ORDER DAY":"Sun","ORDER TIME":"17:44","CUSTOMER CODE":"CUS-013","CUSTOMER NAME":"B.K.Agencies","CITY":"Chandigarh","STATE":"Punjab","RECEIPT DATE":"2021-11-06","SALESMAN":"Pooja Vaghela","PRODUCT":"BT SPEAKER","QTY":172,"RATE":424,"SALE":72928,"COMMISSION":766,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q1","RECEIPT DAYS":188,"CLASS":"D"},{"ORDER NO.":"JG-21-22-038","ORDER DATE":"2021-05-02","ORDER DAY":"Sun","ORDER TIME":"11:41","CUSTOMER CODE":"CUS-009","CUSTOMER NAME":"Shreya Patan","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2021-06-10","SALESMAN":"Pathik Patel","PRODUCT":"BT SPEAKER","QTY":421,"RATE":386,"SALE":162506,"COMMISSION":2356,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":39,"CLASS":"A"},{"ORDER NO.":"JG-21-22-041","ORDER DATE":"2021-05-05","ORDER DAY":"Wed","ORDER TIME":"17:21","CUSTOMER CODE":"CUS-030","CUSTOMER NAME":"Hinglaj Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-05-26","SALESMAN":"Seema Nathwani","PRODUCT":"POWER BANK","QTY":382,"RATE":881,"SALE":336542,"COMMISSION":4712,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":21,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-044","ORDER DATE":"2021-05-09","ORDER DAY":"Sun","ORDER TIME":"13:43","CUSTOMER CODE":"CUS-026","CUSTOMER NAME":"K.R.Mehta Co.","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2021-06-12","SALESMAN":"Rajesh Chauhan","PRODUCT":"DISPLAY GUARD","QTY":468,"RATE":96,"SALE":44928,"COMMISSION":539,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":34,"CLASS":"A"},{"ORDER NO.":"JG-21-22-045","ORDER DATE":"2021-05-10","ORDER DAY":"Mon","ORDER TIME":"18:28","CUSTOMER CODE":"CUS-027","CUSTOMER NAME":"Gulbani Agency","CITY":"Bhavnagar","STATE":"Gujarat","RECEIPT DATE":"2021-08-20","SALESMAN":"Rajesh Chauhan","PRODUCT":"BT SPEAKER","QTY":179,"RATE":394,"SALE":70526,"COMMISSION":846,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q1","RECEIPT DAYS":102,"CLASS":"C"},{"ORDER NO.":"JG-21-22-049","ORDER DATE":"2021-05-13","ORDER DAY":"Thu","ORDER TIME":"10:33","CUSTOMER CODE":"CUS-022","CUSTOMER NAME":"Hariom Agency","CITY":"Nagpur","STATE":"Maharastra","RECEIPT DATE":"2021-08-13","SALESMAN":"Pooja Vaghela","PRODUCT":"BT SPEAKER","QTY":368,"RATE":446,"SALE":164128,"COMMISSION":1723,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q1","RECEIPT DAYS":92,"CLASS":"C"},{"ORDER NO.":"JG-21-22-053","ORDER DATE":"2021-05-16","ORDER DAY":"Sun","ORDER TIME":"16:23","CUSTOMER CODE":"CUS-025","CUSTOMER NAME":"Arvind Stores","CITY":"Ambala","STATE":"Haryana","RECEIPT DATE":"2021-05-18","SALESMAN":"Pooja Vaghela","PRODUCT":"DISPLAY GUARD","QTY":124,"RATE":149,"SALE":18476,"COMMISSION":194,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q1","RECEIPT DAYS":2,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-057","ORDER DATE":"2021-05-18","ORDER DAY":"Tue","ORDER TIME":"13:14","CUSTOMER CODE":"CUS-033","CUSTOMER NAME":"Aryavir Agency","CITY":"Bhatinda","STATE":"Punjab","RECEIPT DATE":"2021-09-21","SALESMAN":"Rajesh Chauhan","PRODUCT":"POWER BANK","QTY":138,"RATE":1242,"SALE":171396,"COMMISSION":2057,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":126,"CLASS":"D"},{"ORDER NO.":"JG-21-22-061","ORDER DATE":"2021-05-23","ORDER DAY":"Sun","ORDER TIME":"16:41","CUSTOMER CODE":"CUS-022","CUSTOMER NAME":"Hariom Agency","CITY":"Nagpur","STATE":"Maharastra","RECEIPT DATE":"2021-12-09","SALESMAN":"Seema Nathwani","PRODUCT":"TOUCH PAD","QTY":193,"RATE":542,"SALE":104606,"COMMISSION":1464,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":200,"CLASS":"D"},{"ORDER NO.":"JG-21-22-065","ORDER DATE":"2021-05-27","ORDER DAY":"Thu","ORDER TIME":"17:57","CUSTOMER CODE":"CUS-024","CUSTOMER NAME":"Madhav Agency","CITY":"Baroda","STATE":"Gujarat","RECEIPT DATE":"2021-11-27","SALESMAN":"Pooja Vaghela","PRODUCT":"BT SPEAKER","QTY":465,"RATE":363,"SALE":168795,"COMMISSION":1772,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q1","RECEIPT DAYS":184,"CLASS":"D"},{"ORDER NO.":"JG-21-22-069","ORDER DATE":"2021-05-28","ORDER DAY":"Fri","ORDER TIME":"17:48","CUSTOMER CODE":"CUS-001","CUSTOMER NAME":"B.M.Pharma","CITY":"Surat","STATE":"Gujarat","RECEIPT DATE":"2021-06-08","SALESMAN":"Pooja Vaghela","PRODUCT":"BT SPEAKER","QTY":280,"RATE":450,"SALE":126000,"COMMISSION":1323,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q1","RECEIPT DAYS":11,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-073","ORDER DATE":"2021-05-31","ORDER DAY":"Mon","ORDER TIME":"18:29","CUSTOMER CODE":"CUS-024","CUSTOMER NAME":"Madhav Agency","CITY":"Baroda","STATE":"Gujarat","RECEIPT DATE":"2021-06-15","SALESMAN":"Akash Thakkar","PRODUCT":"COVER","QTY":373,"RATE":394,"SALE":146962,"COMMISSION":1543,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q1","RECEIPT DAYS":15,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-077","ORDER DATE":"2021-06-04","ORDER DAY":"Fri","ORDER TIME":"15:17","CUSTOMER CODE":"CUS-017","CUSTOMER NAME":"Bakul Agency","CITY":"Rohtak","STATE":"Haryana","RECEIPT DATE":"2021-12-10","SALESMAN":"Rajesh Chauhan","PRODUCT":"COVER","QTY":218,"RATE":211,"SALE":45998,"COMMISSION":552,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q1","RECEIPT DAYS":189,"CLASS":"D"},{"ORDER NO.":"JG-21-22-081","ORDER DATE":"2021-06-06","ORDER DAY":"Sun","ORDER TIME":"12:16","CUSTOMER CODE":"CUS-017","CUSTOMER NAME":"Bakul Agency","CITY":"Rohtak","STATE":"Haryana","RECEIPT DATE":"2021-09-07","SALESMAN":"Seema Nathwani","PRODUCT":"BATTERY","QTY":30,"RATE":431,"SALE":12930,"COMMISSION":181,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q1","RECEIPT DAYS":93,"CLASS":"C"},{"ORDER NO.":"JG-21-22-085","ORDER DATE":"2021-06-10","ORDER DAY":"Thu","ORDER TIME":"09:27","CUSTOMER CODE":"CUS-002","CUSTOMER NAME":"Jay Agency","CITY":"Mumbai","STATE":"Maharastra","RECEIPT DATE":"2021-10-12","SALESMAN":"Nazin Khan","PRODUCT":"TOUCH PAD","QTY":353,"RATE":582,"SALE":205446,"COMMISSION":2363,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q1","RECEIPT DAYS":124,"CLASS":"D"},{"ORDER NO.":"JG-21-22-089","ORDER DATE":"2021-06-12","ORDER DAY":"Sat","ORDER TIME":"17:23","CUSTOMER CODE":"CUS-004","CUSTOMER NAME":"S.B.Trading","CITY":"Hisar","STATE":"Haryana","RECEIPT DATE":"2021-08-29","SALESMAN":"Seema Nathwani","PRODUCT":"COVER","QTY":434,"RATE":304,"SALE":131936,"COMMISSION":1847,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q1","RECEIPT DAYS":78,"CLASS":"B"},{"ORDER NO.":"JG-21-22-093","ORDER DATE":"2021-06-16","ORDER DAY":"Wed","ORDER TIME":"16:51","CUSTOMER CODE":"CUS-023","CUSTOMER NAME":"Ambica Stores","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-08-28","SALESMAN":"Pathik Patel","PRODUCT":"BT SPEAKER","QTY":424,"RATE":409,"SALE":173416,"COMMISSION":2515,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q1","RECEIPT DAYS":73,"CLASS":"B"},{"ORDER NO.":"JG-21-22-097","ORDER DATE":"2021-06-17","ORDER DAY":"Thu","ORDER TIME":"11:38","CUSTOMER CODE":"CUS-005","CUSTOMER NAME":"Shikhar Co.","CITY":"Baroda","STATE":"Gujarat","RECEIPT DATE":"2021-07-08","SALESMAN":"Pathik Patel","PRODUCT":"DISPLAY GUARD","QTY":216,"RATE":89,"SALE":19224,"COMMISSION":279,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":21,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-101","ORDER DATE":"2021-06-18","ORDER DAY":"Fri","ORDER TIME":"10:35","CUSTOMER CODE":"CUS-023","CUSTOMER NAME":"Ambica Stores","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-11-10","SALESMAN":"Pathik Patel","PRODUCT":"DISPLAY GUARD","QTY":280,"RATE":95,"SALE":26600,"COMMISSION":386,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":145,"CLASS":"D"},{"ORDER NO.":"JG-21-22-104","ORDER DATE":"2021-06-19","ORDER DAY":"Sat","ORDER TIME":"17:51","CUSTOMER CODE":"CUS-013","CUSTOMER NAME":"B.K.Agencies","CITY":"Chandigarh","STATE":"Punjab","RECEIPT DATE":"2021-10-31","SALESMAN":"Pathik Patel","PRODUCT":"CHARGER","QTY":386,"RATE":306,"SALE":118116,"COMMISSION":1713,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":134,"CLASS":"D"},{"ORDER NO.":"JG-21-22-105","ORDER DATE":"2021-06-19","ORDER DAY":"Sat","ORDER TIME":"16:23","CUSTOMER CODE":"CUS-025","CUSTOMER NAME":"Arvind Stores","CITY":"Ambala","STATE":"Haryana","RECEIPT DATE":"2021-07-05","SALESMAN":"Megha Nayak","PRODUCT":"TOUCH PAD","QTY":311,"RATE":552,"SALE":171672,"COMMISSION":1888,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q1","RECEIPT DAYS":16,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-109","ORDER DATE":"2021-06-20","ORDER DAY":"Sun","ORDER TIME":"15:01","CUSTOMER CODE":"CUS-003","CUSTOMER NAME":"Kama Agency","CITY":"Rajkot","STATE":"Gujarat","RECEIPT DATE":"2021-10-14","SALESMAN":"Rajesh Chauhan","PRODUCT":"POWER BANK","QTY":289,"RATE":933,"SALE":269637,"COMMISSION":3236,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":116,"CLASS":"C"},{"ORDER NO.":"JG-21-22-113","ORDER DATE":"2021-06-23","ORDER DAY":"Wed","ORDER TIME":"15:33","CUSTOMER CODE":"CUS-028","CUSTOMER NAME":"Saibaba Agency","CITY":"Surat","STATE":"Gujarat","RECEIPT DATE":"2021-07-31","SALESMAN":"Pooja Vaghela","PRODUCT":"BT SPEAKER","QTY":357,"RATE":358,"SALE":127806,"COMMISSION":1342,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":38,"CLASS":"A"},{"ORDER NO.":"JG-21-22-116","ORDER DATE":"2021-06-26","ORDER DAY":"Sat","ORDER TIME":"13:43","CUSTOMER CODE":"CUS-032","CUSTOMER NAME":"Satname Agency","CITY":"Noida","STATE":"Delhi","RECEIPT DATE":"2021-08-06","SALESMAN":"Rajesh Chauhan","PRODUCT":"POWER BANK","QTY":297,"RATE":1199,"SALE":356103,"COMMISSION":4273,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q1","RECEIPT DAYS":41,"CLASS":"A"},{"ORDER NO.":"JG-21-22-117","ORDER DATE":"2021-06-26","ORDER DAY":"Sat","ORDER TIME":"13:41","CUSTOMER CODE":"CUS-029","CUSTOMER NAME":"C Distributors","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-07-14","SALESMAN":"Pooja Vaghela","PRODUCT":"CHARGER","QTY":294,"RATE":243,"SALE":71442,"COMMISSION":750,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q1","RECEIPT DAYS":18,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-121","ORDER DATE":"2021-06-30","ORDER DAY":"Wed","ORDER TIME":"10:16","CUSTOMER CODE":"CUS-012","CUSTOMER NAME":"Mayur Agency","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2021-10-29","SALESMAN":"Rajesh Chauhan","PRODUCT":"BATTERY","QTY":364,"RATE":300,"SALE":109200,"COMMISSION":1310,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q1","RECEIPT DAYS":121,"CLASS":"D"},{"ORDER NO.":"JG-21-22-125","ORDER DATE":"2021-07-03","ORDER DAY":"Sat","ORDER TIME":"10:39","CUSTOMER CODE":"CUS-018","CUSTOMER NAME":"Modi Agencies","CITY":"Rohtak","STATE":"Haryana","RECEIPT DATE":"2021-09-11","SALESMAN":"Pathik Patel","PRODUCT":"POWER BANK","QTY":234,"RATE":796,"SALE":186264,"COMMISSION":2701,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q2","RECEIPT DAYS":70,"CLASS":"B"},{"ORDER NO.":"JG-21-22-126","ORDER DATE":"2021-07-03","ORDER DAY":"Sat","ORDER TIME":"15:05","CUSTOMER CODE":"CUS-034","CUSTOMER NAME":"Manilal & Sons","CITY":"Nagpur","STATE":"Maharastra","RECEIPT DATE":"2021-11-28","SALESMAN":"Sonal Rane","PRODUCT":"BT SPEAKER","QTY":342,"RATE":391,"SALE":133722,"COMMISSION":2006,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q2","RECEIPT DAYS":148,"CLASS":"D"},{"ORDER NO.":"JG-21-22-129","ORDER DATE":"2021-07-04","ORDER DAY":"Sun","ORDER TIME":"16:24","CUSTOMER CODE":"CUS-009","CUSTOMER NAME":"Shreya Patan","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2021-08-18","SALESMAN":"Akash Thakkar","PRODUCT":"BT SPEAKER","QTY":264,"RATE":367,"SALE":96888,"COMMISSION":1017,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q2","RECEIPT DAYS":45,"CLASS":"A"},{"ORDER NO.":"JG-21-22-133","ORDER DATE":"2021-07-05","ORDER DAY":"Mon","ORDER TIME":"14:21","CUSTOMER CODE":"CUS-015","CUSTOMER NAME":"Parth Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-11-29","SALESMAN":"Rajesh Chauhan","PRODUCT":"BT SPEAKER","QTY":124,"RATE":392,"SALE":48608,"COMMISSION":583,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q2","RECEIPT DAYS":147,"CLASS":"D"},{"ORDER NO.":"JG-21-22-137","ORDER DATE":"2021-07-09","ORDER DAY":"Fri","ORDER TIME":"18:35","CUSTOMER CODE":"CUS-013","CUSTOMER NAME":"B.K.Agencies","CITY":"Chandigarh","STATE":"Punjab","RECEIPT DATE":"2021-10-09","SALESMAN":"Pooja Vaghela","PRODUCT":"TOUCH PAD","QTY":484,"RATE":605,"SALE":292820,"COMMISSION":3075,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q2","RECEIPT DAYS":92,"CLASS":"C"},{"ORDER NO.":"JG-21-22-141","ORDER DATE":"2021-07-10","ORDER DAY":"Sat","ORDER TIME":"15:04","CUSTOMER CODE":"CUS-028","CUSTOMER NAME":"Saibaba Agency","CITY":"Surat","STATE":"Gujarat","RECEIPT DATE":"2021-12-03","SALESMAN":"Sonal Rane","PRODUCT":"COVER","QTY":437,"RATE":362,"SALE":158194,"COMMISSION":2373,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q2","RECEIPT DAYS":146,"CLASS":"D"},{"ORDER NO.":"JG-21-22-145","ORDER DATE":"2021-07-12","ORDER DAY":"Mon","ORDER TIME":"11:00","CUSTOMER CODE":"CUS-025","CUSTOMER NAME":"Arvind Stores","CITY":"Ambala","STATE":"Haryana","RECEIPT DATE":"2021-12-06","SALESMAN":"Megha Nayak","PRODUCT":"TOUCH PAD","QTY":292,"RATE":562,"SALE":164104,"COMMISSION":1805,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q2","RECEIPT DAYS":147,"CLASS":"D"},{"ORDER NO.":"JG-21-22-147","ORDER DATE":"2021-07-15","ORDER DAY":"Thu","ORDER TIME":"15:50","CUSTOMER CODE":"CUS-004","CUSTOMER NAME":"S.B.Trading","CITY":"Hisar","STATE":"Haryana","RECEIPT DATE":"2021-12-02","SALESMAN":"Sonal Rane","PRODUCT":"POWER BANK","QTY":380,"RATE":1197,"SALE":454860,"COMMISSION":6823,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q2","RECEIPT DAYS":140,"CLASS":"D"},{"ORDER NO.":"JG-21-22-148","ORDER DATE":"2021-07-15","ORDER DAY":"Thu","ORDER TIME":"16:29","CUSTOMER CODE":"CUS-021","CUSTOMER NAME":"Viral Traders","CITY":"Chandigarh","STATE":"Punjab","RECEIPT DATE":"2021-10-04","SALESMAN":"Megha Nayak","PRODUCT":"BATTERY","QTY":357,"RATE":535,"SALE":190995,"COMMISSION":2101,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q2","RECEIPT DAYS":81,"CLASS":"B"},{"ORDER NO.":"JG-21-22-149","ORDER DATE":"2021-07-16","ORDER DAY":"Fri","ORDER TIME":"10:48","CUSTOMER CODE":"CUS-029","CUSTOMER NAME":"C Distributors","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-09-22","SALESMAN":"Rajesh Chauhan","PRODUCT":"DISPLAY GUARD","QTY":273,"RATE":141,"SALE":38493,"COMMISSION":462,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q2","RECEIPT DAYS":68,"CLASS":"B"},{"ORDER NO.":"JG-21-22-153","ORDER DATE":"2021-07-18","ORDER DAY":"Sun","ORDER TIME":"12:30","CUSTOMER CODE":"CUS-025","CUSTOMER NAME":"Arvind Stores","CITY":"Ambala","STATE":"Haryana","RECEIPT DATE":"2021-12-30","SALESMAN":"Pooja Vaghela","PRODUCT":"POWER BANK","QTY":176,"RATE":790,"SALE":139040,"COMMISSION":1460,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q2","RECEIPT DAYS":165,"CLASS":"D"},{"ORDER NO.":"JG-21-22-157","ORDER DATE":"2021-07-20","ORDER DAY":"Tue","ORDER TIME":"12:53","CUSTOMER CODE":"CUS-028","CUSTOMER NAME":"Saibaba Agency","CITY":"Surat","STATE":"Gujarat","RECEIPT DATE":"2021-10-29","SALESMAN":"Pooja Vaghela","PRODUCT":"COVER","QTY":487,"RATE":366,"SALE":178242,"COMMISSION":1872,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q2","RECEIPT DAYS":101,"CLASS":"C"},{"ORDER NO.":"JG-21-22-161","ORDER DATE":"2021-07-23","ORDER DAY":"Fri","ORDER TIME":"16:33","CUSTOMER CODE":"CUS-022","CUSTOMER NAME":"Hariom Agency","CITY":"Nagpur","STATE":"Maharastra","RECEIPT DATE":"2021-11-22","SALESMAN":"Seema Nathwani","PRODUCT":"DISPLAY GUARD","QTY":194,"RATE":198,"SALE":38412,"COMMISSION":538,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q2","RECEIPT DAYS":122,"CLASS":"D"},{"ORDER NO.":"JG-21-22-165","ORDER DATE":"2021-07-25","ORDER DAY":"Sun","ORDER TIME":"13:59","CUSTOMER CODE":"CUS-006","CUSTOMER NAME":"Ekta Stores","CITY":"Ambala","STATE":"Haryana","RECEIPT DATE":"2021-10-24","SALESMAN":"Pooja Vaghela","PRODUCT":"COVER","QTY":313,"RATE":291,"SALE":91083,"COMMISSION":956,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q2","RECEIPT DAYS":91,"CLASS":"C"},{"ORDER NO.":"JG-21-22-169","ORDER DATE":"2021-07-28","ORDER DAY":"Wed","ORDER TIME":"15:03","CUSTOMER CODE":"CUS-020","CUSTOMER NAME":"Gandhi Medical","CITY":"Bhavnagar","STATE":"Gujarat","RECEIPT DATE":"2021-07-31","SALESMAN":"Rajesh Chauhan","PRODUCT":"POWER BANK","QTY":74,"RATE":969,"SALE":71706,"COMMISSION":860,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q2","RECEIPT DAYS":3,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-173","ORDER DATE":"2021-07-30","ORDER DAY":"Fri","ORDER TIME":"11:30","CUSTOMER CODE":"CUS-032","CUSTOMER NAME":"Satname Agency","CITY":"Noida","STATE":"Delhi","RECEIPT DATE":"2021-08-16","SALESMAN":"Rajesh Chauhan","PRODUCT":"POWER BANK","QTY":443,"RATE":1183,"SALE":524069,"COMMISSION":6289,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q2","RECEIPT DAYS":17,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-176","ORDER DATE":"2021-08-01","ORDER DAY":"Sun","ORDER TIME":"16:30","CUSTOMER CODE":"CUS-009","CUSTOMER NAME":"Shreya Patan","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2021-08-22","SALESMAN":"Seema Nathwani","PRODUCT":"BT SPEAKER","QTY":395,"RATE":357,"SALE":141015,"COMMISSION":1974,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q2","RECEIPT DAYS":21,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-177","ORDER DATE":"2021-08-03","ORDER DAY":"Tue","ORDER TIME":"15:40","CUSTOMER CODE":"CUS-007","CUSTOMER NAME":"Shree Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-08-09","SALESMAN":"Rajesh Chauhan","PRODUCT":"TOUCH PAD","QTY":194,"RATE":495,"SALE":96030,"COMMISSION":1152,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q2","RECEIPT DAYS":6,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-181","ORDER DATE":"2021-08-07","ORDER DAY":"Sat","ORDER TIME":"15:44","CUSTOMER CODE":"CUS-016","CUSTOMER NAME":"K.R.Cell Care","CITY":"Noida","STATE":"Delhi","RECEIPT DATE":"2021-12-24","SALESMAN":"Sonal Rane","PRODUCT":"CHARGER","QTY":194,"RATE":393,"SALE":76242,"COMMISSION":1144,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q2","RECEIPT DAYS":139,"CLASS":"D"},{"ORDER NO.":"JG-21-22-185","ORDER DATE":"2021-08-08","ORDER DAY":"Sun","ORDER TIME":"15:53","CUSTOMER CODE":"CUS-026","CUSTOMER NAME":"K.R.Mehta Co.","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2022-01-15","SALESMAN":"Seema Nathwani","PRODUCT":"POWER BANK","QTY":72,"RATE":881,"SALE":63432,"COMMISSION":888,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q2","RECEIPT DAYS":160,"CLASS":"D"},{"ORDER NO.":"JG-21-22-186","ORDER DATE":"2021-08-09","ORDER DAY":"Mon","ORDER TIME":"09:50","CUSTOMER CODE":"CUS-020","CUSTOMER NAME":"Gandhi Medical","CITY":"Bhavnagar","STATE":"Gujarat","RECEIPT DATE":"2022-02-10","SALESMAN":"Pooja Vaghela","PRODUCT":"COVER","QTY":365,"RATE":378,"SALE":137970,"COMMISSION":1449,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q2","RECEIPT DAYS":185,"CLASS":"D"},{"ORDER NO.":"JG-21-22-189","ORDER DATE":"2021-08-12","ORDER DAY":"Thu","ORDER TIME":"11:06","CUSTOMER CODE":"CUS-024","CUSTOMER NAME":"Madhav Agency","CITY":"Baroda","STATE":"Gujarat","RECEIPT DATE":"2021-12-21","SALESMAN":"Sonal Rane","PRODUCT":"POWER BANK","QTY":156,"RATE":1178,"SALE":183768,"COMMISSION":2757,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q2","RECEIPT DAYS":131,"CLASS":"D"},{"ORDER NO.":"JG-21-22-193","ORDER DATE":"2021-08-13","ORDER DAY":"Fri","ORDER TIME":"18:41","CUSTOMER CODE":"CUS-023","CUSTOMER NAME":"Ambica Stores","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-10-04","SALESMAN":"Pooja Vaghela","PRODUCT":"CHARGER","QTY":258,"RATE":283,"SALE":73014,"COMMISSION":767,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q2","RECEIPT DAYS":52,"CLASS":"A"},{"ORDER NO.":"JG-21-22-196","ORDER DATE":"2021-08-16","ORDER DAY":"Mon","ORDER TIME":"11:15","CUSTOMER CODE":"CUS-033","CUSTOMER NAME":"Aryavir Agency","CITY":"Bhatinda","STATE":"Punjab","RECEIPT DATE":"2021-08-16","SALESMAN":"Rajesh Chauhan","PRODUCT":"BATTERY","QTY":441,"RATE":364,"SALE":160524,"COMMISSION":1926,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q2","RECEIPT DAYS":0,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-197","ORDER DATE":"2021-08-20","ORDER DAY":"Fri","ORDER TIME":"16:59","CUSTOMER CODE":"CUS-015","CUSTOMER NAME":"Parth Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-03-02","SALESMAN":"Pooja Vaghela","PRODUCT":"TOUCH PAD","QTY":327,"RATE":630,"SALE":206010,"COMMISSION":2163,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q2","RECEIPT DAYS":194,"CLASS":"D"},{"ORDER NO.":"JG-21-22-201","ORDER DATE":"2021-08-22","ORDER DAY":"Sun","ORDER TIME":"10:12","CUSTOMER CODE":"CUS-008","CUSTOMER NAME":"Laxmi Stores","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-11-17","SALESMAN":"Akash Thakkar","PRODUCT":"CHARGER","QTY":328,"RATE":263,"SALE":86264,"COMMISSION":906,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q2","RECEIPT DAYS":87,"CLASS":"B"},{"ORDER NO.":"JG-21-22-205","ORDER DATE":"2021-08-31","ORDER DAY":"Tue","ORDER TIME":"19:04","CUSTOMER CODE":"CUS-015","CUSTOMER NAME":"Parth Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-01-15","SALESMAN":"Megha Nayak","PRODUCT":"DISPLAY GUARD","QTY":277,"RATE":275,"SALE":76175,"COMMISSION":838,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q2","RECEIPT DAYS":137,"CLASS":"D"},{"ORDER NO.":"JG-21-22-209","ORDER DATE":"2021-09-04","ORDER DAY":"Sat","ORDER TIME":"13:14","CUSTOMER CODE":"CUS-020","CUSTOMER NAME":"Gandhi Medical","CITY":"Bhavnagar","STATE":"Gujarat","RECEIPT DATE":"2022-03-20","SALESMAN":"Seema Nathwani","PRODUCT":"BT SPEAKER","QTY":379,"RATE":360,"SALE":136440,"COMMISSION":1910,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q2","RECEIPT DAYS":197,"CLASS":"D"},{"ORDER NO.":"JG-21-22-213","ORDER DATE":"2021-09-09","ORDER DAY":"Thu","ORDER TIME":"16:17","CUSTOMER CODE":"CUS-024","CUSTOMER NAME":"Madhav Agency","CITY":"Baroda","STATE":"Gujarat","RECEIPT DATE":"2021-12-03","SALESMAN":"Pooja Vaghela","PRODUCT":"POWER BANK","QTY":422,"RATE":1035,"SALE":436770,"COMMISSION":4586,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q2","RECEIPT DAYS":85,"CLASS":"B"},{"ORDER NO.":"JG-21-22-217","ORDER DATE":"2021-09-11","ORDER DAY":"Sat","ORDER TIME":"16:12","CUSTOMER CODE":"CUS-007","CUSTOMER NAME":"Shree Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-09-12","SALESMAN":"Pooja Vaghela","PRODUCT":"CHARGER","QTY":405,"RATE":568,"SALE":230040,"COMMISSION":2415,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q2","RECEIPT DAYS":1,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-221","ORDER DATE":"2021-09-15","ORDER DAY":"Wed","ORDER TIME":"11:39","CUSTOMER CODE":"CUS-029","CUSTOMER NAME":"C Distributors","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-10-28","SALESMAN":"Rajesh Chauhan","PRODUCT":"POWER BANK","QTY":269,"RATE":830,"SALE":223270,"COMMISSION":2679,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q2","RECEIPT DAYS":43,"CLASS":"A"},{"ORDER NO.":"JG-21-22-222","ORDER DATE":"2021-09-15","ORDER DAY":"Wed","ORDER TIME":"15:32","CUSTOMER CODE":"CUS-008","CUSTOMER NAME":"Laxmi Stores","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-12-09","SALESMAN":"Megha Nayak","PRODUCT":"BT SPEAKER","QTY":283,"RATE":393,"SALE":111219,"COMMISSION":1223,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q2","RECEIPT DAYS":85,"CLASS":"B"},{"ORDER NO.":"JG-21-22-225","ORDER DATE":"2021-09-18","ORDER DAY":"Sat","ORDER TIME":"17:25","CUSTOMER CODE":"CUS-015","CUSTOMER NAME":"Parth Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-12-29","SALESMAN":"Rajesh Chauhan","PRODUCT":"POWER BANK","QTY":492,"RATE":1114,"SALE":548088,"COMMISSION":6577,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q2","RECEIPT DAYS":102,"CLASS":"C"},{"ORDER NO.":"JG-21-22-229","ORDER DATE":"2021-09-20","ORDER DAY":"Mon","ORDER TIME":"12:57","CUSTOMER CODE":"CUS-012","CUSTOMER NAME":"Mayur Agency","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2021-10-22","SALESMAN":"Megha Nayak","PRODUCT":"DISPLAY GUARD","QTY":325,"RATE":264,"SALE":85800,"COMMISSION":944,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q2","RECEIPT DAYS":32,"CLASS":"A"},{"ORDER NO.":"JG-21-22-233","ORDER DATE":"2021-09-22","ORDER DAY":"Wed","ORDER TIME":"17:23","CUSTOMER CODE":"CUS-005","CUSTOMER NAME":"Shikhar Co.","CITY":"Baroda","STATE":"Gujarat","RECEIPT DATE":"2021-12-09","SALESMAN":"Nazin Khan","PRODUCT":"BATTERY","QTY":396,"RATE":789,"SALE":312444,"COMMISSION":3593,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q2","RECEIPT DAYS":78,"CLASS":"B"},{"ORDER NO.":"JG-21-22-237","ORDER DATE":"2021-09-29","ORDER DAY":"Wed","ORDER TIME":"17:12","CUSTOMER CODE":"CUS-031","CUSTOMER NAME":"C.Jesinglal Co","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-11-30","SALESMAN":"Rajesh Chauhan","PRODUCT":"DISPLAY GUARD","QTY":437,"RATE":331,"SALE":144647,"COMMISSION":1736,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q2","RECEIPT DAYS":62,"CLASS":"B"},{"ORDER NO.":"JG-21-22-241","ORDER DATE":"2021-10-02","ORDER DAY":"Sat","ORDER TIME":"13:39","CUSTOMER CODE":"CUS-033","CUSTOMER NAME":"Aryavir Agency","CITY":"Bhatinda","STATE":"Punjab","RECEIPT DATE":"2021-12-24","SALESMAN":"Seema Nathwani","PRODUCT":"POWER BANK","QTY":278,"RATE":853,"SALE":237134,"COMMISSION":3320,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q3","RECEIPT DAYS":83,"CLASS":"B"},{"ORDER NO.":"JG-21-22-245","ORDER DATE":"2021-10-03","ORDER DAY":"Sun","ORDER TIME":"16:40","CUSTOMER CODE":"CUS-023","CUSTOMER NAME":"Ambica Stores","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-11-10","SALESMAN":"Pooja Vaghela","PRODUCT":"POWER BANK","QTY":266,"RATE":828,"SALE":220248,"COMMISSION":2313,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q3","RECEIPT DAYS":38,"CLASS":"A"},{"ORDER NO.":"JG-21-22-249","ORDER DATE":"2021-10-09","ORDER DAY":"Sat","ORDER TIME":"09:50","CUSTOMER CODE":"CUS-030","CUSTOMER NAME":"Hinglaj Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-11-07","SALESMAN":"Nazin Khan","PRODUCT":"TOUCH PAD","QTY":335,"RATE":624,"SALE":209040,"COMMISSION":2404,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q3","RECEIPT DAYS":29,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-253","ORDER DATE":"2021-10-11","ORDER DAY":"Mon","ORDER TIME":"13:21","CUSTOMER CODE":"CUS-014","CUSTOMER NAME":"Vimal Agency","CITY":"Noida","STATE":"Delhi","RECEIPT DATE":"2022-04-05","SALESMAN":"Sonal Rane","PRODUCT":"DISPLAY GUARD","QTY":152,"RATE":168,"SALE":25536,"COMMISSION":383,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q3","RECEIPT DAYS":176,"CLASS":"D"},{"ORDER NO.":"JG-21-22-257","ORDER DATE":"2021-10-14","ORDER DAY":"Thu","ORDER TIME":"09:12","CUSTOMER CODE":"CUS-013","CUSTOMER NAME":"B.K.Agencies","CITY":"Chandigarh","STATE":"Punjab","RECEIPT DATE":"2022-04-17","SALESMAN":"Akash Thakkar","PRODUCT":"BATTERY","QTY":64,"RATE":716,"SALE":45824,"COMMISSION":481,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q3","RECEIPT DAYS":185,"CLASS":"D"},{"ORDER NO.":"JG-21-22-260","ORDER DATE":"2021-10-18","ORDER DAY":"Mon","ORDER TIME":"10:23","CUSTOMER CODE":"CUS-011","CUSTOMER NAME":"Pinal Agency","CITY":"Chandigarh","STATE":"Punjab","RECEIPT DATE":"2022-05-04","SALESMAN":"Nazin Khan","PRODUCT":"CHARGER","QTY":258,"RATE":573,"SALE":147834,"COMMISSION":1700,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q3","RECEIPT DAYS":198,"CLASS":"D"},{"ORDER NO.":"JG-21-22-261","ORDER DATE":"2021-10-18","ORDER DAY":"Mon","ORDER TIME":"16:15","CUSTOMER CODE":"CUS-026","CUSTOMER NAME":"K.R.Mehta Co.","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2022-04-10","SALESMAN":"Pathik Patel","PRODUCT":"BT SPEAKER","QTY":114,"RATE":420,"SALE":47880,"COMMISSION":694,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q3","RECEIPT DAYS":174,"CLASS":"D"},{"ORDER NO.":"JG-21-22-265","ORDER DATE":"2021-10-22","ORDER DAY":"Fri","ORDER TIME":"14:56","CUSTOMER CODE":"CUS-007","CUSTOMER NAME":"Shree Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-02-09","SALESMAN":"Pathik Patel","PRODUCT":"DISPLAY GUARD","QTY":318,"RATE":266,"SALE":84588,"COMMISSION":1227,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q3","RECEIPT DAYS":110,"CLASS":"C"},{"ORDER NO.":"JG-21-22-269","ORDER DATE":"2021-10-24","ORDER DAY":"Sun","ORDER TIME":"16:45","CUSTOMER CODE":"CUS-023","CUSTOMER NAME":"Ambica Stores","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-04-09","SALESMAN":"Megha Nayak","PRODUCT":"DISPLAY GUARD","QTY":281,"RATE":151,"SALE":42431,"COMMISSION":467,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q3","RECEIPT DAYS":167,"CLASS":"D"},{"ORDER NO.":"JG-21-22-273","ORDER DATE":"2021-10-27","ORDER DAY":"Wed","ORDER TIME":"18:21","CUSTOMER CODE":"CUS-032","CUSTOMER NAME":"Satname Agency","CITY":"Noida","STATE":"Delhi","RECEIPT DATE":"2022-01-31","SALESMAN":"Pooja Vaghela","PRODUCT":"TOUCH PAD","QTY":192,"RATE":488,"SALE":93696,"COMMISSION":984,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q3","RECEIPT DAYS":96,"CLASS":"C"},{"ORDER NO.":"JG-21-22-277","ORDER DATE":"2021-11-02","ORDER DAY":"Tue","ORDER TIME":"11:33","CUSTOMER CODE":"CUS-025","CUSTOMER NAME":"Arvind Stores","CITY":"Ambala","STATE":"Haryana","RECEIPT DATE":"2021-11-14","SALESMAN":"Pathik Patel","PRODUCT":"BT SPEAKER","QTY":448,"RATE":372,"SALE":166656,"COMMISSION":2417,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q3","RECEIPT DAYS":12,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-281","ORDER DATE":"2021-11-03","ORDER DAY":"Wed","ORDER TIME":"16:47","CUSTOMER CODE":"CUS-022","CUSTOMER NAME":"Hariom Agency","CITY":"Nagpur","STATE":"Maharastra","RECEIPT DATE":"2021-11-15","SALESMAN":"Rajesh Chauhan","PRODUCT":"POWER BANK","QTY":352,"RATE":1174,"SALE":413248,"COMMISSION":4959,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q3","RECEIPT DAYS":12,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-285","ORDER DATE":"2021-11-07","ORDER DAY":"Sun","ORDER TIME":"16:23","CUSTOMER CODE":"CUS-013","CUSTOMER NAME":"B.K.Agencies","CITY":"Chandigarh","STATE":"Punjab","RECEIPT DATE":"2022-04-20","SALESMAN":"Rajesh Chauhan","PRODUCT":"DISPLAY GUARD","QTY":334,"RATE":309,"SALE":103206,"COMMISSION":1238,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q3","RECEIPT DAYS":164,"CLASS":"D"},{"ORDER NO.":"JG-21-22-289","ORDER DATE":"2021-11-10","ORDER DAY":"Wed","ORDER TIME":"10:52","CUSTOMER CODE":"CUS-024","CUSTOMER NAME":"Madhav Agency","CITY":"Baroda","STATE":"Gujarat","RECEIPT DATE":"2022-04-10","SALESMAN":"Pooja Vaghela","PRODUCT":"POWER BANK","QTY":318,"RATE":1106,"SALE":351708,"COMMISSION":3693,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q3","RECEIPT DAYS":151,"CLASS":"D"},{"ORDER NO.":"JG-21-22-293","ORDER DATE":"2021-11-13","ORDER DAY":"Sat","ORDER TIME":"19:00","CUSTOMER CODE":"CUS-021","CUSTOMER NAME":"Viral Traders","CITY":"Chandigarh","STATE":"Punjab","RECEIPT DATE":"2021-12-09","SALESMAN":"Pathik Patel","PRODUCT":"BT SPEAKER","QTY":345,"RATE":354,"SALE":122130,"COMMISSION":1771,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q3","RECEIPT DAYS":26,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-297","ORDER DATE":"2021-11-17","ORDER DAY":"Wed","ORDER TIME":"10:22","CUSTOMER CODE":"CUS-007","CUSTOMER NAME":"Shree Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-12-17","SALESMAN":"Rajesh Chauhan","PRODUCT":"POWER BANK","QTY":23,"RATE":869,"SALE":19987,"COMMISSION":240,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q3","RECEIPT DAYS":30,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-301","ORDER DATE":"2021-11-19","ORDER DAY":"Fri","ORDER TIME":"11:19","CUSTOMER CODE":"CUS-031","CUSTOMER NAME":"C.Jesinglal Co","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-01-11","SALESMAN":"Megha Nayak","PRODUCT":"POWER BANK","QTY":329,"RATE":992,"SALE":326368,"COMMISSION":3590,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q3","RECEIPT DAYS":53,"CLASS":"A"},{"ORDER NO.":"JG-21-22-305","ORDER DATE":"2021-11-21","ORDER DAY":"Sun","ORDER TIME":"16:01","CUSTOMER CODE":"CUS-028","CUSTOMER NAME":"Saibaba Agency","CITY":"Surat","STATE":"Gujarat","RECEIPT DATE":"2022-02-15","SALESMAN":"Pathik Patel","PRODUCT":"DISPLAY GUARD","QTY":394,"RATE":255,"SALE":100470,"COMMISSION":1457,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q3","RECEIPT DAYS":86,"CLASS":"B"},{"ORDER NO.":"JG-21-22-309","ORDER DATE":"2021-11-21","ORDER DAY":"Sun","ORDER TIME":"13:38","CUSTOMER CODE":"CUS-004","CUSTOMER NAME":"S.B.Trading","CITY":"Hisar","STATE":"Haryana","RECEIPT DATE":"2021-12-26","SALESMAN":"Pooja Vaghela","PRODUCT":"COVER","QTY":235,"RATE":271,"SALE":63685,"COMMISSION":669,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q3","RECEIPT DAYS":35,"CLASS":"A"},{"ORDER NO.":"JG-21-22-311","ORDER DATE":"2021-11-23","ORDER DAY":"Tue","ORDER TIME":"16:31","CUSTOMER CODE":"CUS-012","CUSTOMER NAME":"Mayur Agency","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2022-03-05","SALESMAN":"Sonal Rane","PRODUCT":"POWER BANK","QTY":330,"RATE":1180,"SALE":389400,"COMMISSION":5841,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q3","RECEIPT DAYS":102,"CLASS":"C"},{"ORDER NO.":"JG-21-22-313","ORDER DATE":"2021-11-23","ORDER DAY":"Tue","ORDER TIME":"14:43","CUSTOMER CODE":"CUS-033","CUSTOMER NAME":"Aryavir Agency","CITY":"Bhatinda","STATE":"Punjab","RECEIPT DATE":"2022-05-04","SALESMAN":"Pooja Vaghela","PRODUCT":"DISPLAY GUARD","QTY":355,"RATE":269,"SALE":95495,"COMMISSION":1003,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q3","RECEIPT DAYS":162,"CLASS":"D"},{"ORDER NO.":"JG-21-22-317","ORDER DATE":"2021-11-25","ORDER DAY":"Thu","ORDER TIME":"16:23","CUSTOMER CODE":"CUS-023","CUSTOMER NAME":"Ambica Stores","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2021-11-29","SALESMAN":"Sonal Rane","PRODUCT":"COVER","QTY":475,"RATE":199,"SALE":94525,"COMMISSION":1418,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q3","RECEIPT DAYS":4,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-321","ORDER DATE":"2021-12-02","ORDER DAY":"Thu","ORDER TIME":"12:56","CUSTOMER CODE":"CUS-027","CUSTOMER NAME":"Gulbani Agency","CITY":"Bhavnagar","STATE":"Gujarat","RECEIPT DATE":"2022-05-12","SALESMAN":"Pathik Patel","PRODUCT":"TOUCH PAD","QTY":304,"RATE":214,"SALE":65056,"COMMISSION":943,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q3","RECEIPT DAYS":161,"CLASS":"D"},{"ORDER NO.":"JG-21-22-325","ORDER DATE":"2021-12-05","ORDER DAY":"Sun","ORDER TIME":"16:52","CUSTOMER CODE":"CUS-009","CUSTOMER NAME":"Shreya Patan","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2022-05-29","SALESMAN":"Seema Nathwani","PRODUCT":"BATTERY","QTY":494,"RATE":723,"SALE":357162,"COMMISSION":5000,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q3","RECEIPT DAYS":175,"CLASS":"D"},{"ORDER NO.":"JG-21-22-329","ORDER DATE":"2021-12-07","ORDER DAY":"Tue","ORDER TIME":"16:28","CUSTOMER CODE":"CUS-020","CUSTOMER NAME":"Gandhi Medical","CITY":"Bhavnagar","STATE":"Gujarat","RECEIPT DATE":"2022-02-18","SALESMAN":"Nazin Khan","PRODUCT":"DISPLAY GUARD","QTY":148,"RATE":158,"SALE":23384,"COMMISSION":269,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q3","RECEIPT DAYS":73,"CLASS":"B"},{"ORDER NO.":"JG-21-22-333","ORDER DATE":"2021-12-12","ORDER DAY":"Sun","ORDER TIME":"09:29","CUSTOMER CODE":"CUS-033","CUSTOMER NAME":"Aryavir Agency","CITY":"Bhatinda","STATE":"Punjab","RECEIPT DATE":"2022-06-24","SALESMAN":"Rajesh Chauhan","PRODUCT":"DISPLAY GUARD","QTY":389,"RATE":175,"SALE":68075,"COMMISSION":817,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q3","RECEIPT DAYS":194,"CLASS":"D"},{"ORDER NO.":"JG-21-22-337","ORDER DATE":"2021-12-14","ORDER DAY":"Tue","ORDER TIME":"12:02","CUSTOMER CODE":"CUS-022","CUSTOMER NAME":"Hariom Agency","CITY":"Nagpur","STATE":"Maharastra","RECEIPT DATE":"2022-04-25","SALESMAN":"Seema Nathwani","PRODUCT":"POWER BANK","QTY":399,"RATE":1154,"SALE":460446,"COMMISSION":6446,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q3","RECEIPT DAYS":132,"CLASS":"D"},{"ORDER NO.":"JG-21-22-341","ORDER DATE":"2021-12-18","ORDER DAY":"Sat","ORDER TIME":"16:06","CUSTOMER CODE":"CUS-020","CUSTOMER NAME":"Gandhi Medical","CITY":"Bhavnagar","STATE":"Gujarat","RECEIPT DATE":"2022-06-29","SALESMAN":"Nazin Khan","PRODUCT":"DISPLAY GUARD","QTY":432,"RATE":321,"SALE":138672,"COMMISSION":1595,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q3","RECEIPT DAYS":193,"CLASS":"D"},{"ORDER NO.":"JG-21-22-344","ORDER DATE":"2021-12-21","ORDER DAY":"Tue","ORDER TIME":"10:29","CUSTOMER CODE":"CUS-027","CUSTOMER NAME":"Gulbani Agency","CITY":"Bhavnagar","STATE":"Gujarat","RECEIPT DATE":"2022-02-27","SALESMAN":"Akash Thakkar","PRODUCT":"BATTERY","QTY":55,"RATE":728,"SALE":40040,"COMMISSION":420,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q3","RECEIPT DAYS":68,"CLASS":"B"},{"ORDER NO.":"JG-21-22-345","ORDER DATE":"2021-12-21","ORDER DAY":"Tue","ORDER TIME":"09:10","CUSTOMER CODE":"CUS-004","CUSTOMER NAME":"S.B.Trading","CITY":"Hisar","STATE":"Haryana","RECEIPT DATE":"2022-03-12","SALESMAN":"Seema Nathwani","PRODUCT":"DISPLAY GUARD","QTY":377,"RATE":265,"SALE":99905,"COMMISSION":1399,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q3","RECEIPT DAYS":81,"CLASS":"B"},{"ORDER NO.":"JG-21-22-349","ORDER DATE":"2021-12-23","ORDER DAY":"Thu","ORDER TIME":"16:51","CUSTOMER CODE":"CUS-003","CUSTOMER NAME":"Kama Agency","CITY":"Rajkot","STATE":"Gujarat","RECEIPT DATE":"2022-05-01","SALESMAN":"Rajesh Chauhan","PRODUCT":"POWER BANK","QTY":218,"RATE":882,"SALE":192276,"COMMISSION":2307,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q3","RECEIPT DAYS":129,"CLASS":"D"},{"ORDER NO.":"JG-21-22-353","ORDER DATE":"2021-12-25","ORDER DAY":"Sat","ORDER TIME":"15:52","CUSTOMER CODE":"CUS-025","CUSTOMER NAME":"Arvind Stores","CITY":"Ambala","STATE":"Haryana","RECEIPT DATE":"2022-02-08","SALESMAN":"Akash Thakkar","PRODUCT":"POWER BANK","QTY":185,"RATE":1220,"SALE":225700,"COMMISSION":2370,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q3","RECEIPT DAYS":45,"CLASS":"A"},{"ORDER NO.":"JG-21-22-357","ORDER DATE":"2021-12-27","ORDER DAY":"Mon","ORDER TIME":"11:47","CUSTOMER CODE":"CUS-008","CUSTOMER NAME":"Laxmi Stores","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-01-27","SALESMAN":"Pooja Vaghela","PRODUCT":"CHARGER","QTY":180,"RATE":422,"SALE":75960,"COMMISSION":798,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q3","RECEIPT DAYS":31,"CLASS":"A"},{"ORDER NO.":"JG-21-22-361","ORDER DATE":"2021-12-30","ORDER DAY":"Thu","ORDER TIME":"15:29","CUSTOMER CODE":"CUS-015","CUSTOMER NAME":"Parth Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-03-27","SALESMAN":"Rajesh Chauhan","PRODUCT":"TOUCH PAD","QTY":165,"RATE":781,"SALE":128865,"COMMISSION":1546,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q3","RECEIPT DAYS":87,"CLASS":"B"},{"ORDER NO.":"JG-21-22-365","ORDER DATE":"2022-01-01","ORDER DAY":"Sat","ORDER TIME":"15:43","CUSTOMER CODE":"CUS-031","CUSTOMER NAME":"C.Jesinglal Co","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-01-05","SALESMAN":"Sonal Rane","PRODUCT":"COVER","QTY":450,"RATE":119,"SALE":53550,"COMMISSION":803,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q4","RECEIPT DAYS":4,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-369","ORDER DATE":"2022-01-04","ORDER DAY":"Tue","ORDER TIME":"12:15","CUSTOMER CODE":"CUS-033","CUSTOMER NAME":"Aryavir Agency","CITY":"Bhatinda","STATE":"Punjab","RECEIPT DATE":"2022-04-09","SALESMAN":"Nazin Khan","PRODUCT":"POWER BANK","QTY":57,"RATE":685,"SALE":39045,"COMMISSION":449,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q4","RECEIPT DAYS":95,"CLASS":"C"},{"ORDER NO.":"JG-21-22-373","ORDER DATE":"2022-01-06","ORDER DAY":"Thu","ORDER TIME":"12:49","CUSTOMER CODE":"CUS-008","CUSTOMER NAME":"Laxmi Stores","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-04-09","SALESMAN":"Sonal Rane","PRODUCT":"CHARGER","QTY":147,"RATE":235,"SALE":34545,"COMMISSION":518,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":93,"CLASS":"C"},{"ORDER NO.":"JG-21-22-377","ORDER DATE":"2022-01-09","ORDER DAY":"Sun","ORDER TIME":"10:02","CUSTOMER CODE":"CUS-033","CUSTOMER NAME":"Aryavir Agency","CITY":"Bhatinda","STATE":"Punjab","RECEIPT DATE":"2022-01-25","SALESMAN":"Megha Nayak","PRODUCT":"BT SPEAKER","QTY":415,"RATE":416,"SALE":172640,"COMMISSION":1899,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q4","RECEIPT DAYS":16,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-381","ORDER DATE":"2022-01-13","ORDER DAY":"Thu","ORDER TIME":"16:40","CUSTOMER CODE":"CUS-006","CUSTOMER NAME":"Ekta Stores","CITY":"Ambala","STATE":"Haryana","RECEIPT DATE":"2022-07-28","SALESMAN":"Seema Nathwani","PRODUCT":"CHARGER","QTY":324,"RATE":436,"SALE":141264,"COMMISSION":1978,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":196,"CLASS":"D"},{"ORDER NO.":"JG-21-22-385","ORDER DATE":"2022-01-15","ORDER DAY":"Sat","ORDER TIME":"15:33","CUSTOMER CODE":"CUS-030","CUSTOMER NAME":"Hinglaj Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-01-21","SALESMAN":"Seema Nathwani","PRODUCT":"BATTERY","QTY":161,"RATE":418,"SALE":67298,"COMMISSION":942,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":6,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-389","ORDER DATE":"2022-01-15","ORDER DAY":"Sat","ORDER TIME":"17:23","CUSTOMER CODE":"CUS-014","CUSTOMER NAME":"Vimal Agency","CITY":"Noida","STATE":"Delhi","RECEIPT DATE":"2022-04-26","SALESMAN":"Akash Thakkar","PRODUCT":"BT SPEAKER","QTY":345,"RATE":426,"SALE":146970,"COMMISSION":1543,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":101,"CLASS":"C"},{"ORDER NO.":"JG-21-22-390","ORDER DATE":"2022-01-15","ORDER DAY":"Sat","ORDER TIME":"11:55","CUSTOMER CODE":"CUS-030","CUSTOMER NAME":"Hinglaj Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-06-03","SALESMAN":"Sonal Rane","PRODUCT":"COVER","QTY":378,"RATE":140,"SALE":52920,"COMMISSION":794,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":139,"CLASS":"D"},{"ORDER NO.":"JG-21-22-391","ORDER DATE":"2022-01-15","ORDER DAY":"Sat","ORDER TIME":"19:28","CUSTOMER CODE":"CUS-026","CUSTOMER NAME":"K.R.Mehta Co.","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2022-02-05","SALESMAN":"Pooja Vaghela","PRODUCT":"POWER BANK","QTY":214,"RATE":1190,"SALE":254660,"COMMISSION":2674,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":21,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-393","ORDER DATE":"2022-01-17","ORDER DAY":"Mon","ORDER TIME":"15:41","CUSTOMER CODE":"CUS-001","CUSTOMER NAME":"B.M.Pharma","CITY":"Surat","STATE":"Gujarat","RECEIPT DATE":"2022-03-23","SALESMAN":"Pooja Vaghela","PRODUCT":"CHARGER","QTY":212,"RATE":419,"SALE":88828,"COMMISSION":933,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":65,"CLASS":"B"},{"ORDER NO.":"JG-21-22-397","ORDER DATE":"2022-01-20","ORDER DAY":"Thu","ORDER TIME":"14:23","CUSTOMER CODE":"CUS-004","CUSTOMER NAME":"S.B.Trading","CITY":"Hisar","STATE":"Haryana","RECEIPT DATE":"2022-03-26","SALESMAN":"Sonal Rane","PRODUCT":"POWER BANK","QTY":196,"RATE":811,"SALE":158956,"COMMISSION":2384,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":65,"CLASS":"B"},{"ORDER NO.":"JG-21-22-401","ORDER DATE":"2022-01-25","ORDER DAY":"Tue","ORDER TIME":"15:47","CUSTOMER CODE":"CUS-025","CUSTOMER NAME":"Arvind Stores","CITY":"Ambala","STATE":"Haryana","RECEIPT DATE":"2022-02-01","SALESMAN":"Pooja Vaghela","PRODUCT":"DISPLAY GUARD","QTY":433,"RATE":278,"SALE":120374,"COMMISSION":1264,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q4","RECEIPT DAYS":7,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-405","ORDER DATE":"2022-01-25","ORDER DAY":"Tue","ORDER TIME":"09:36","CUSTOMER CODE":"CUS-033","CUSTOMER NAME":"Aryavir Agency","CITY":"Bhatinda","STATE":"Punjab","RECEIPT DATE":"2022-02-03","SALESMAN":"Akash Thakkar","PRODUCT":"POWER BANK","QTY":176,"RATE":892,"SALE":156992,"COMMISSION":1648,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q4","RECEIPT DAYS":9,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-409","ORDER DATE":"2022-01-30","ORDER DAY":"Sun","ORDER TIME":"17:24","CUSTOMER CODE":"CUS-019","CUSTOMER NAME":"Bharat Agency","CITY":"Mumbai","STATE":"Maharastra","RECEIPT DATE":"2022-03-21","SALESMAN":"Pooja Vaghela","PRODUCT":"BT SPEAKER","QTY":186,"RATE":410,"SALE":76260,"COMMISSION":801,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":50,"CLASS":"A"},{"ORDER NO.":"JG-21-22-413","ORDER DATE":"2022-02-02","ORDER DAY":"Wed","ORDER TIME":"15:13","CUSTOMER CODE":"CUS-012","CUSTOMER NAME":"Mayur Agency","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2022-07-08","SALESMAN":"Rajesh Chauhan","PRODUCT":"BATTERY","QTY":390,"RATE":663,"SALE":258570,"COMMISSION":3103,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":156,"CLASS":"D"},{"ORDER NO.":"JG-21-22-416","ORDER DATE":"2022-02-04","ORDER DAY":"Fri","ORDER TIME":"10:59","CUSTOMER CODE":"CUS-003","CUSTOMER NAME":"Kama Agency","CITY":"Rajkot","STATE":"Gujarat","RECEIPT DATE":"2022-02-19","SALESMAN":"Megha Nayak","PRODUCT":"COVER","QTY":179,"RATE":366,"SALE":65514,"COMMISSION":721,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":15,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-417","ORDER DATE":"2022-02-04","ORDER DAY":"Fri","ORDER TIME":"14:25","CUSTOMER CODE":"CUS-004","CUSTOMER NAME":"S.B.Trading","CITY":"Hisar","STATE":"Haryana","RECEIPT DATE":"2022-03-13","SALESMAN":"Pooja Vaghela","PRODUCT":"POWER BANK","QTY":454,"RATE":908,"SALE":412232,"COMMISSION":4328,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":37,"CLASS":"A"},{"ORDER NO.":"JG-21-22-418","ORDER DATE":"2022-02-05","ORDER DAY":"Sat","ORDER TIME":"11:40","CUSTOMER CODE":"CUS-030","CUSTOMER NAME":"Hinglaj Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-02-27","SALESMAN":"Rajesh Chauhan","PRODUCT":"DISPLAY GUARD","QTY":459,"RATE":309,"SALE":141831,"COMMISSION":1702,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q4","RECEIPT DAYS":22,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-421","ORDER DATE":"2022-02-06","ORDER DAY":"Sun","ORDER TIME":"19:31","CUSTOMER CODE":"CUS-008","CUSTOMER NAME":"Laxmi Stores","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-07-01","SALESMAN":"Pathik Patel","PRODUCT":"BT SPEAKER","QTY":181,"RATE":365,"SALE":66065,"COMMISSION":958,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":145,"CLASS":"D"},{"ORDER NO.":"JG-21-22-425","ORDER DATE":"2022-02-08","ORDER DAY":"Tue","ORDER TIME":"15:44","CUSTOMER CODE":"CUS-025","CUSTOMER NAME":"Arvind Stores","CITY":"Ambala","STATE":"Haryana","RECEIPT DATE":"2022-04-12","SALESMAN":"Sonal Rane","PRODUCT":"POWER BANK","QTY":393,"RATE":1200,"SALE":471600,"COMMISSION":7074,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":63,"CLASS":"B"},{"ORDER NO.":"JG-21-22-429","ORDER DATE":"2022-02-12","ORDER DAY":"Sat","ORDER TIME":"13:34","CUSTOMER CODE":"CUS-014","CUSTOMER NAME":"Vimal Agency","CITY":"Noida","STATE":"Delhi","RECEIPT DATE":"2022-02-19","SALESMAN":"Seema Nathwani","PRODUCT":"BT SPEAKER","QTY":359,"RATE":413,"SALE":148267,"COMMISSION":2076,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q4","RECEIPT DAYS":7,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-433","ORDER DATE":"2022-02-14","ORDER DAY":"Mon","ORDER TIME":"09:15","CUSTOMER CODE":"CUS-020","CUSTOMER NAME":"Gandhi Medical","CITY":"Bhavnagar","STATE":"Gujarat","RECEIPT DATE":"2022-03-29","SALESMAN":"Rajesh Chauhan","PRODUCT":"BT SPEAKER","QTY":352,"RATE":355,"SALE":124960,"COMMISSION":1500,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":43,"CLASS":"A"},{"ORDER NO.":"JG-21-22-437","ORDER DATE":"2022-02-14","ORDER DAY":"Mon","ORDER TIME":"12:33","CUSTOMER CODE":"CUS-001","CUSTOMER NAME":"B.M.Pharma","CITY":"Surat","STATE":"Gujarat","RECEIPT DATE":"2022-07-26","SALESMAN":"Rajesh Chauhan","PRODUCT":"BATTERY","QTY":492,"RATE":431,"SALE":212052,"COMMISSION":2545,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":162,"CLASS":"D"},{"ORDER NO.":"JG-21-22-441","ORDER DATE":"2022-02-19","ORDER DAY":"Sat","ORDER TIME":"15:50","CUSTOMER CODE":"CUS-011","CUSTOMER NAME":"Pinal Agency","CITY":"Chandigarh","STATE":"Punjab","RECEIPT DATE":"2022-06-14","SALESMAN":"Nazin Khan","PRODUCT":"DISPLAY GUARD","QTY":464,"RATE":320,"SALE":148480,"COMMISSION":1708,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":115,"CLASS":"C"},{"ORDER NO.":"JG-21-22-445","ORDER DATE":"2022-02-22","ORDER DAY":"Tue","ORDER TIME":"19:26","CUSTOMER CODE":"CUS-009","CUSTOMER NAME":"Shreya Patan","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2022-05-26","SALESMAN":"Sonal Rane","PRODUCT":"COVER","QTY":470,"RATE":230,"SALE":108100,"COMMISSION":1622,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q4","RECEIPT DAYS":93,"CLASS":"C"},{"ORDER NO.":"JG-21-22-449","ORDER DATE":"2022-02-28","ORDER DAY":"Mon","ORDER TIME":"11:31","CUSTOMER CODE":"CUS-021","CUSTOMER NAME":"Viral Traders","CITY":"Chandigarh","STATE":"Punjab","RECEIPT DATE":"2022-07-30","SALESMAN":"Rajesh Chauhan","PRODUCT":"BT SPEAKER","QTY":471,"RATE":398,"SALE":187458,"COMMISSION":2249,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q4","RECEIPT DAYS":152,"CLASS":"D"},{"ORDER NO.":"JG-21-22-453","ORDER DATE":"2022-03-01","ORDER DAY":"Tue","ORDER TIME":"10:38","CUSTOMER CODE":"CUS-014","CUSTOMER NAME":"Vimal Agency","CITY":"Noida","STATE":"Delhi","RECEIPT DATE":"2022-08-21","SALESMAN":"Sonal Rane","PRODUCT":"TOUCH PAD","QTY":143,"RATE":665,"SALE":95095,"COMMISSION":1426,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Katar Gam","QUARTER":"Q4","RECEIPT DAYS":173,"CLASS":"D"},{"ORDER NO.":"JG-21-22-455","ORDER DATE":"2022-03-02","ORDER DAY":"Wed","ORDER TIME":"16:05","CUSTOMER CODE":"CUS-025","CUSTOMER NAME":"Arvind Stores","CITY":"Ambala","STATE":"Haryana","RECEIPT DATE":"2022-06-20","SALESMAN":"Pathik Patel","PRODUCT":"DISPLAY GUARD","QTY":217,"RATE":153,"SALE":33201,"COMMISSION":481,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":110,"CLASS":"C"},{"ORDER NO.":"JG-21-22-457","ORDER DATE":"2022-03-05","ORDER DAY":"Sat","ORDER TIME":"17:34","CUSTOMER CODE":"CUS-026","CUSTOMER NAME":"K.R.Mehta Co.","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2022-05-02","SALESMAN":"Akash Thakkar","PRODUCT":"DISPLAY GUARD","QTY":480,"RATE":272,"SALE":130560,"COMMISSION":1371,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Naranpura","QUARTER":"Q4","RECEIPT DAYS":58,"CLASS":"A"},{"ORDER NO.":"JG-21-22-461","ORDER DATE":"2022-03-07","ORDER DAY":"Mon","ORDER TIME":"15:41","CUSTOMER CODE":"CUS-016","CUSTOMER NAME":"K.R.Cell Care","CITY":"Noida","STATE":"Delhi","RECEIPT DATE":"2022-05-23","SALESMAN":"Nazin Khan","PRODUCT":"POWER BANK","QTY":174,"RATE":675,"SALE":117450,"COMMISSION":1351,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q4","RECEIPT DAYS":77,"CLASS":"B"},{"ORDER NO.":"JG-21-22-464","ORDER DATE":"2022-03-10","ORDER DAY":"Thu","ORDER TIME":"09:05","CUSTOMER CODE":"CUS-017","CUSTOMER NAME":"Bakul Agency","CITY":"Rohtak","STATE":"Haryana","RECEIPT DATE":"2022-08-19","SALESMAN":"Pathik Patel","PRODUCT":"POWER BANK","QTY":109,"RATE":1188,"SALE":129492,"COMMISSION":1878,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q4","RECEIPT DAYS":162,"CLASS":"D"},{"ORDER NO.":"JG-21-22-465","ORDER DATE":"2022-03-11","ORDER DAY":"Fri","ORDER TIME":"19:46","CUSTOMER CODE":"CUS-030","CUSTOMER NAME":"Hinglaj Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-03-22","SALESMAN":"Nazin Khan","PRODUCT":"POWER BANK","QTY":291,"RATE":1211,"SALE":352401,"COMMISSION":4053,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q4","RECEIPT DAYS":11,"CLASS":"A+"},{"ORDER NO.":"JG-21-22-469","ORDER DATE":"2022-03-13","ORDER DAY":"Sun","ORDER TIME":"15:16","CUSTOMER CODE":"CUS-034","CUSTOMER NAME":"Manilal & Sons","CITY":"Nagpur","STATE":"Maharastra","RECEIPT DATE":"2022-08-11","SALESMAN":"Pathik Patel","PRODUCT":"BT SPEAKER","QTY":216,"RATE":375,"SALE":81000,"COMMISSION":1175,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Naranpura","QUARTER":"Q4","RECEIPT DAYS":151,"CLASS":"D"},{"ORDER NO.":"JG-21-22-473","ORDER DATE":"2022-03-15","ORDER DAY":"Tue","ORDER TIME":"16:44","CUSTOMER CODE":"CUS-009","CUSTOMER NAME":"Shreya Patan","CITY":"Delhi","STATE":"Delhi","RECEIPT DATE":"2022-08-13","SALESMAN":"Pooja Vaghela","PRODUCT":"POWER BANK","QTY":187,"RATE":789,"SALE":147543,"COMMISSION":1549,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Katar Gam","QUARTER":"Q4","RECEIPT DAYS":151,"CLASS":"D"},{"ORDER NO.":"JG-21-22-477","ORDER DATE":"2022-03-17","ORDER DAY":"Thu","ORDER TIME":"12:22","CUSTOMER CODE":"CUS-018","CUSTOMER NAME":"Modi Agencies","CITY":"Rohtak","STATE":"Haryana","RECEIPT DATE":"2022-05-31","SALESMAN":"Pathik Patel","PRODUCT":"BT SPEAKER","QTY":472,"RATE":443,"SALE":209096,"COMMISSION":3032,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":75,"CLASS":"B"},{"ORDER NO.":"JG-21-22-480","ORDER DATE":"2022-03-19","ORDER DAY":"Sat","ORDER TIME":"15:29","CUSTOMER CODE":"CUS-022","CUSTOMER NAME":"Hariom Agency","CITY":"Nagpur","STATE":"Maharastra","RECEIPT DATE":"2022-09-20","SALESMAN":"Rajesh Chauhan","PRODUCT":"BATTERY","QTY":498,"RATE":346,"SALE":172308,"COMMISSION":2068,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":185,"CLASS":"D"},{"ORDER NO.":"JG-21-22-481","ORDER DATE":"2022-03-20","ORDER DAY":"Sun","ORDER TIME":"17:31","CUSTOMER CODE":"CUS-030","CUSTOMER NAME":"Hinglaj Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-08-30","SALESMAN":"Sonal Rane","PRODUCT":"POWER BANK","QTY":493,"RATE":1136,"SALE":560048,"COMMISSION":8401,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":163,"CLASS":"D"},{"ORDER NO.":"JG-21-22-485","ORDER DATE":"2022-03-20","ORDER DAY":"Sun","ORDER TIME":"10:46","CUSTOMER CODE":"CUS-008","CUSTOMER NAME":"Laxmi Stores","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-05-03","SALESMAN":"Akash Thakkar","PRODUCT":"CHARGER","QTY":432,"RATE":247,"SALE":106704,"COMMISSION":1120,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":44,"CLASS":"A"},{"ORDER NO.":"JG-21-22-489","ORDER DATE":"2022-03-24","ORDER DAY":"Thu","ORDER TIME":"19:52","CUSTOMER CODE":"CUS-007","CUSTOMER NAME":"Shree Agency","CITY":"Ahmedabad","STATE":"Gujarat","RECEIPT DATE":"2022-04-29","SALESMAN":"Pathik Patel","PRODUCT":"DISPLAY GUARD","QTY":319,"RATE":299,"SALE":95381,"COMMISSION":1383,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":36,"CLASS":"A"},{"ORDER NO.":"JG-21-22-493","ORDER DATE":"2022-03-26","ORDER DAY":"Sat","ORDER TIME":"16:06","CUSTOMER CODE":"CUS-003","CUSTOMER NAME":"Kama Agency","CITY":"Rajkot","STATE":"Gujarat","RECEIPT DATE":"2022-06-01","SALESMAN":"Nazin Khan","PRODUCT":"DISPLAY GUARD","QTY":285,"RATE":293,"SALE":83505,"COMMISSION":960,"DELIRVEY STATUS":"PENDING","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":67,"CLASS":"B"},{"ORDER NO.":"JG-21-22-497","ORDER DATE":"2022-03-26","ORDER DAY":"Sat","ORDER TIME":"11:31","CUSTOMER CODE":"CUS-017","CUSTOMER NAME":"Bakul Agency","CITY":"Rohtak","STATE":"Haryana","RECEIPT DATE":"2022-10-06","SALESMAN":"Megha Nayak","PRODUCT":"COVER","QTY":391,"RATE":155,"SALE":60605,"COMMISSION":667,"DELIRVEY STATUS":"DELIVERED","SALES DEPOT":"Satelite","QUARTER":"Q4","RECEIPT DAYS":194,"CLASS":"D"}]};</script>
+<script>
+/* ============================================================
+   Sales Analytics Dashboard — client-side engine
+   Auto-detects column types, builds filters + KPIs + charts.
+   ============================================================ */
+(function(){
+"use strict";
+
+/* ---------- global state ---------- */
+var STATE = {
+  headers: [],
+  data: [],          // array of row objects (raw, normalized)
+  schema: [],        // [{name,type,role,distinct,values,order,isCur}]
+  primary: null,     // primary measure column name
+  dateCols: [],
+  filters: {},       // catName -> Set(selected)  (empty/absent = all)
+  dateRange: {},     // dateCol -> {from:Date|null, to:Date|null}
+  charts: {}         // chartId -> Chart instance
+};
+
+/* palette (high-contrast, professional) */
+var PALETTE = ['#0F172A','#059669','#2563EB','#D97706','#DC2626','#7C3AED','#0891B2','#65A30D','#DB2777','#475569','#CA8A04','#0E7490'];
+var INR = new Intl.NumberFormat('en-IN');
+
+/* ---------- helpers ---------- */
+function $(id){ return document.getElementById(id); }
+function el(tag, cls, html){ var e=document.createElement(tag); if(cls)e.className=cls; if(html!=null)e.innerHTML=html; return e; }
+
+function toNum(v){
+  if(v==null||v==="") return NaN;
+  if(typeof v==="number") return v;
+  var n = Number(String(v).replace(/[^0-9.\-]/g,""));
+  return isNaN(n)?NaN:n;
+}
+function toDate(v){
+  if(v==null||v==="") return null;
+  if(v instanceof Date) return isNaN(v.getTime())?null:v;
+  if(typeof v==="number"){
+    // Excel serial fallback (days since 1899-12-30)
+    if(v>20000 && v<80000){ var d=new Date(Math.round((v-25569)*86400*1000)); return isNaN(d)?null:d; }
+    return null;
+  }
+  var s=String(v).trim();
+  if(/^\d{4}-\d{2}-\d{2}/.test(s)){ var d1=new Date(s); return isNaN(d1)?null:d1; }
+  var m=s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+  if(m){ var dd=+m[1], mm=+m[2], yy=+m[3]; if(yy<100)yy+=2000; var d2=new Date(yy,mm-1,dd); return isNaN(d2)?null:d2; }
+  return null;
+}
+function hourOf(v){
+  if(v instanceof Date) return v.getHours();
+  if(typeof v==="number" && v>=0 && v<1) return Math.floor(v*24);
+  if(typeof v==="string"){ var m=v.match(/^(\d{1,2}):(\d{2})/); if(m) return Math.min(23,+m[1]); }
+  return null;
+}
+function pretty(h){
+  return String(h).toLowerCase().replace(/[_]+/g," ").replace(/\b\w/g,function(c){return c.toUpperCase();}).replace(/\bNo\.?\b/i,"No.").trim();
+}
+function isCurrencyHeader(h){ return /\b(SALE|SALES|REVENUE|AMOUNT|TOTAL|TURNOVER|VALUE|GMV|COMMISSION|PROFIT|MARGIN|RATE|PRICE|COST|MRP)\b/.test(String(h).toUpperCase()); }
+function fmtInt(n){ return INR.format(Math.round(n||0)); }
+function fmtCur(n){ n=n||0; var a=Math.abs(n); if(a>=1e7) return "\u20B9"+(n/1e7).toFixed(2)+" Cr"; if(a>=1e5) return "\u20B9"+(n/1e5).toFixed(2)+" L"; return "\u20B9"+INR.format(Math.round(n)); }
+function fmtCurFull(n){ return "\u20B9"+INR.format(Math.round(n||0)); }
+function monthLabel(key){ var p=key.split("-"); var mo=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]; return mo[(+p[1])-1]+" '"+p[0].slice(2); }
+
+function toast(msg, isErr){
+  var t=$("toast"); t.textContent=msg; t.className="toast show"+(isErr?" err":"");
+  clearTimeout(t._tmo); t._tmo=setTimeout(function(){ t.className="toast"; }, 3200);
+}
+
+/* ordinal orderings for known categoricals */
+var DAY_ORDER=["Mon","Tue","Wed","Thu","Fri","Sat","Sun","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+var CLASS_ORDER=["A+","A","B","C","D","E"];
+function ordinalFor(name, values){
+  var U=name.toUpperCase();
+  if(/\bDAY\b/.test(U) && values.every(function(v){return DAY_ORDER.indexOf(String(v))>-1;})) return DAY_ORDER;
+  if(/QUARTER|QTR/.test(U)) return ["Q1","Q2","Q3","Q4"];
+  if(/CLASS|GRADE|TIER|RATING/.test(U) && values.some(function(v){return CLASS_ORDER.indexOf(String(v))>-1;})) return CLASS_ORDER;
+  return null;
+}
+
+/* ---------- schema inference ---------- */
+function inferSchema(headers, rows){
+  var schema=[];
+  headers.forEach(function(h){
+    var nonNull=[], dateHits=0, numHits=0;
+    for(var i=0;i<rows.length;i++){
+      var v=rows[i][h];
+      if(v==null||v==="") continue;
+      nonNull.push(v);
+      if(toDate(v)!==null && !(typeof v==="number")) dateHits++;
+      else if(toDate(v)!==null && typeof v==="number" && v>20000 && v<80000) dateHits++;
+      if(typeof v==="number" || (typeof v==="string" && /^-?[\d,]+(\.\d+)?$/.test(v.trim()))) numHits++;
+    }
+    var N=nonNull.length||1;
+    var type;
+    var dateRatio=dateHits/N, numRatio=numHits/N;
+    if(dateRatio>=0.6) type="date";
+    else if(numRatio>=0.8) type="number";
+    else type="category";
+
+    var distinctSet={}, dc=0;
+    for(var j=0;j<nonNull.length;j++){ var k=String(nonNull[j]); if(!distinctSet[k]){distinctSet[k]=1;dc++;} }
+    var col={ name:h, type:type, distinct:dc, nonNull:nonNull.length, isCur:isCurrencyHeader(h) };
+
+    if(type==="category"){
+      var vals=Object.keys(distinctSet);
+      col.values=vals;
+      col.order=ordinalFor(h, vals);
+      // identifier if almost-unique and many
+      col.role=(dc>20 && dc/N>0.85)?"id":"dim";
+      // time-of-day column treated as 'time' for hour chart, excluded from filters
+      if(/TIME/.test(h.toUpperCase()) && nonNull.some(function(v){return hourOf(v)!=null;})) { col.role="time"; }
+    } else {
+      col.role="measure";
+    }
+    schema.push(col);
+  });
+  return schema;
+}
+
+function pickPrimary(schema){
+  var nums=schema.filter(function(c){return c.type==="number";});
+  if(!nums.length) return null;
+  function score(h){ var U=h.toUpperCase(); if(/\b(SALE|SALES|REVENUE|AMOUNT|TURNOVER|GMV)\b/.test(U))return 5; if(/\b(TOTAL|VALUE)\b/.test(U))return 4; if(/\b(PROFIT|MARGIN)\b/.test(U))return 3; if(/\b(COMMISSION)\b/.test(U))return 2; if(/\b(QTY|QUANTITY|RATE|PRICE|DAYS?)\b/.test(U))return 1; return 2.5; }
+  nums.sort(function(a,b){ var s=score(b.name)-score(a.name); if(s!==0)return s;
+    var sa=sumCol(STATE.data,a.name), sb=sumCol(STATE.data,b.name); return sb-sa; });
+  return nums[0].name;
+}
+
+/* ---------- aggregation ---------- */
+function sumCol(rows, col){ var s=0; for(var i=0;i<rows.length;i++){ var n=toNum(rows[i][col]); if(!isNaN(n))s+=n; } return s; }
+function avgCol(rows, col){ var s=0,c=0; for(var i=0;i<rows.length;i++){ var n=toNum(rows[i][col]); if(!isNaN(n)){s+=n;c++;} } return c?s/c:0; }
+
+function aggByDim(rows, dim, measure, order){
+  var m={};
+  for(var i=0;i<rows.length;i++){ var raw=rows[i][dim]; if(raw==null||raw==="")continue; var k=String(raw); var v=toNum(rows[i][measure]); if(isNaN(v))v=0; m[k]=(m[k]||0)+v; }
+  var arr=Object.keys(m).map(function(k){return {k:k,v:m[k]};});
+  if(order){ arr.sort(function(a,b){ var ia=order.indexOf(a.k), ib=order.indexOf(b.k); if(ia<0)ia=999; if(ib<0)ib=999; return ia-ib; }); }
+  else arr.sort(function(a,b){return b.v-a.v;});
+  return arr;
+}
+function aggByMonth(rows, dateCol, measure){
+  var m={};
+  for(var i=0;i<rows.length;i++){ var d=toDate(rows[i][dateCol]); if(!d)continue; var key=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); var v=toNum(rows[i][measure]); if(isNaN(v))v=0; m[key]=(m[key]||0)+v; }
+  return Object.keys(m).sort().map(function(k){return {k:k,v:m[k]};});
+}
+function aggByHour(rows, timeCol, measure){
+  var arr=new Array(24).fill(0), any=false;
+  for(var i=0;i<rows.length;i++){ var h=hourOf(rows[i][timeCol]); if(h==null)continue; any=true; var v=toNum(rows[i][measure]); if(isNaN(v))v=0; arr[h]+=v; }
+  if(!any) return null;
+  return arr.map(function(v,i){return {k:String(i).padStart(2,"0"),v:v};});
+}
+
+/* ---------- chart spec builder ---------- */
+function buildChartSpecs(){
+  var specs=[];
+  // 1. time-series for each date column (primary measure, monthly)
+  STATE.dateCols.forEach(function(dc,idx){
+    specs.push({ id:"c_time_"+idx, kind:"line", dim:dc.name, measure:STATE.primary,
+      title:pretty(STATE.primary)+" by "+pretty(dc.name), tag:"TREND", span:STATE.dateCols.length>1?"span-6":"span-8", h:"h-tall" });
+  });
+  // 2. time-of-day (if a TIME column exists)
+  var timeCol=STATE.schema.filter(function(c){return c.role==="time";})[0];
+  if(timeCol){ specs.push({ id:"c_hour", kind:"bar", dim:timeCol.name, measure:STATE.primary, bucket:"hour",
+    title:pretty(STATE.primary)+" by Hour of Day", tag:"TIME", span:"span-4", h:"h-tall" }); }
+  // 3. categorical dimensions
+  var dims=STATE.schema.filter(function(c){return c.role==="dim" && c.distinct>=2 && c.distinct<=40;});
+  // donuts (low cardinality) first, then bars
+  dims.sort(function(a,b){return a.distinct-b.distinct;});
+  dims.forEach(function(c){
+    var isDonut = c.distinct<=6 && !c.order;       // ordinal cols (Day/Qtr/Class) -> bar, not donut
+    if(isDonut){
+      specs.push({ id:"c_"+c.name.replace(/\W/g,"_"), kind:"doughnut", dim:c.name, measure:STATE.primary,
+        title:pretty(STATE.primary)+" by "+pretty(c.name), tag:"SPLIT", span:"span-4", h:"h-med", order:c.order });
+    } else {
+      var horiz = c.distinct>8;                     // long lists horizontal; short/ordinal vertical
+      specs.push({ id:"c_"+c.name.replace(/\W/g,"_"), kind:"bar", dim:c.name, measure:STATE.primary,
+        title:(c.distinct>12?"Top 12 ":"")+pretty(c.name)+" by "+pretty(STATE.primary),
+        tag:"RANK", span:horiz?"span-6":"span-4", h:"h-med", order:c.order, horizontal:horiz });
+    }
+  });
+  return specs;
+}
+
+/* ---------- KPI builder ---------- */
+function buildKpiDefs(){
+  var defs=[];
+  var p=STATE.primary;
+  if(p){
+    defs.push({ label:"Total "+pretty(p), get:function(r){return sumCol(r,p);}, fmt:"cur", accent:true, growth:true });
+    defs.push({ label:"Order Count", get:function(r){return r.length;}, fmt:"int" });
+    defs.push({ label:"Avg Order Value", get:function(r){return r.length?sumCol(r,p)/r.length:0;}, fmt:"cur" });
+  } else {
+    defs.push({ label:"Record Count", get:function(r){return r.length;}, fmt:"int", accent:true });
+  }
+  STATE.schema.filter(function(c){return c.type==="number" && c.name!==p;}).forEach(function(c){
+    var U=c.name.toUpperCase();
+    if(/QTY|QUANT|UNITS?|COUNT/.test(U)) defs.push({label:"Total "+pretty(c.name), get:function(r){return sumCol(r,c.name);}, fmt:"int"});
+    else if(/COMMISSION|PROFIT|AMOUNT|REVENUE|SALE|COST|FREIGHT|TAX/.test(U)) defs.push({label:"Total "+pretty(c.name), get:function(r){return sumCol(r,c.name);}, fmt:"cur"});
+    else if(/RATE|PRICE|MRP/.test(U)) defs.push({label:"Avg "+pretty(c.name), get:function(r){return avgCol(r,c.name);}, fmt:"cur"});
+    else if(/DAYS?|AGE|LEAD|TENURE/.test(U)) defs.push({label:"Avg "+pretty(c.name), get:function(r){return avgCol(r,c.name);}, fmt:"days"});
+    else defs.push({label:"Avg "+pretty(c.name), get:function(r){return avgCol(r,c.name);}, fmt:"int"});
+  });
+  return defs.slice(0,6);
+}
+function fmtKpi(v, fmt){ if(fmt==="cur")return fmtCur(v); if(fmt==="days")return fmtInt(v)+" d"; return fmtInt(v); }
+
+/* ---------- filtering ---------- */
+function applyFilters(){
+  var rows=STATE.data;
+  // categorical
+  Object.keys(STATE.filters).forEach(function(col){
+    var set=STATE.filters[col];
+    if(set && set.size){ rows=rows.filter(function(r){ return set.has(String(r[col])); }); }
+  });
+  // date ranges
+  Object.keys(STATE.dateRange).forEach(function(col){
+    var rng=STATE.dateRange[col];
+    if(rng && (rng.from||rng.to)){
+      rows=rows.filter(function(r){ var d=toDate(r[col]); if(!d)return false; if(rng.from && d<rng.from)return false; if(rng.to && d>rng.to)return false; return true; });
+    }
+  });
+  return rows;
+}
+function activeFilterCount(){
+  var n=0;
+  Object.keys(STATE.filters).forEach(function(c){ if(STATE.filters[c] && STATE.filters[c].size) n++; });
+  Object.keys(STATE.dateRange).forEach(function(c){ var r=STATE.dateRange[c]; if(r && (r.from||r.to)) n++; });
+  return n;
+}
+
+/* ---------- build sidebar ---------- */
+function buildSidebar(){
+  var list=$("filterList"); list.innerHTML="";
+  // date range groups
+  STATE.dateCols.forEach(function(dc){
+    var g=el("div","fgroup");
+    var head=el("button","fg-head");
+    head.innerHTML='<span class="lbl">'+pretty(dc.name)+'</span><span class="meta"><span class="cnt" data-cnt="'+dc.name+'"></span><span class="car">▾</span></span>';
+    var body=el("div","fg-body");
+    var dr=el("div","daterow");
+    var f=el("input"); f.type="date"; var t=el("input"); t.type="date";
+    var lf=el("label",null,"From"); var lt=el("label",null,"To");
+    dr.appendChild(lf); dr.appendChild(f); dr.appendChild(lt); dr.appendChild(t);
+    body.appendChild(dr);
+    STATE.dateRange[dc.name]={from:null,to:null};
+    f.addEventListener("change",function(){ STATE.dateRange[dc.name].from=f.value?new Date(f.value+"T00:00:00"):null; render(); });
+    t.addEventListener("change",function(){ STATE.dateRange[dc.name].to=t.value?new Date(t.value+"T23:59:59"):null; render(); });
+    head.addEventListener("click",function(){ g.classList.toggle("collapsed"); });
+    g.appendChild(head); g.appendChild(body); list.appendChild(g);
+  });
+  // categorical groups
+  var dims=STATE.schema.filter(function(c){return c.role==="dim" && c.distinct>=2 && c.distinct<=60;});
+  dims.forEach(function(c){
+    STATE.filters[c.name]=new Set();
+    var g=el("div","fgroup"+(dims.length>5?" collapsed":""));
+    var head=el("button","fg-head");
+    head.innerHTML='<span class="lbl">'+pretty(c.name)+'</span><span class="meta"><span class="cnt" data-cnt="'+c.name+'"></span><span class="car">▾</span></span>';
+    var body=el("div","fg-body");
+    var search=null;
+    if(c.distinct>8){ search=el("input","fsearch"); search.placeholder="Search "+pretty(c.name)+"…"; body.appendChild(search); }
+    var scroll=el("div","fscroll");
+    // quick value counts for display
+    var counts={}; for(var i=0;i<STATE.data.length;i++){var k=String(STATE.data[i][c.name]); if(k!=="null"&&k!=="")counts[k]=(counts[k]||0)+1;}
+    var vals=c.values.slice();
+    if(c.order) vals.sort(function(a,b){var ia=c.order.indexOf(a),ib=c.order.indexOf(b); if(ia<0)ia=999;if(ib<0)ib=999;return ia-ib;});
+    else vals.sort(function(a,b){return (counts[b]||0)-(counts[a]||0);});
+    vals.forEach(function(v){
+      var lab=el("label","chk");
+      var cb=el("input"); cb.type="checkbox"; cb.value=v;
+      var sp=el("span",null,v);
+      var qv=el("span","qv",String(counts[v]||0));
+      lab.appendChild(cb); lab.appendChild(sp); lab.appendChild(qv);
+      cb.addEventListener("change",function(){ if(cb.checked)STATE.filters[c.name].add(v); else STATE.filters[c.name].delete(v); render(); });
+      scroll.appendChild(lab);
+    });
+    body.appendChild(scroll);
+    var clr=el("button","fg-clear","Clear selection");
+    clr.addEventListener("click",function(){ STATE.filters[c.name].clear(); scroll.querySelectorAll("input").forEach(function(x){x.checked=false;}); render(); });
+    body.appendChild(clr);
+    if(search){ search.addEventListener("input",function(){ var q=search.value.toLowerCase(); scroll.querySelectorAll(".chk").forEach(function(row){ row.style.display=row.textContent.toLowerCase().indexOf(q)>-1?"":"none"; }); }); }
+    head.addEventListener("click",function(){ g.classList.toggle("collapsed"); });
+    g.appendChild(head); g.appendChild(body); list.appendChild(g);
+  });
+}
+
+/* ---------- render ---------- */
+function render(){
+  var rows=applyFilters();
+  renderContext(rows);
+  renderKpis(rows);
+  renderCharts(rows);
+  // filter badges
+  var fc=activeFilterCount();
+  $("filterCount").textContent=fc;
+  $("btnReset").disabled=fc===0;
+  // per-group selected counts
+  document.querySelectorAll("[data-cnt]").forEach(function(elm){
+    var col=elm.getAttribute("data-cnt");
+    if(STATE.filters[col]){ var n=STATE.filters[col].size; elm.textContent=n?n+" sel":""; }
+    else if(STATE.dateRange[col]){ var r=STATE.dateRange[col]; elm.textContent=(r.from||r.to)?"set":""; }
+  });
+}
+
+function renderContext(rows){
+  var bar=$("contextBar");
+  var parts=[];
+  parts.push('<span class="pill"><b>'+fmtInt(rows.length)+'</b> of '+fmtInt(STATE.data.length)+' orders</span>');
+  var filtersTxt=[];
+  Object.keys(STATE.filters).forEach(function(c){ var s=STATE.filters[c]; if(s&&s.size){ var v=Array.from(s); filtersTxt.push(pretty(c)+": "+(v.length>2?v.slice(0,2).join(", ")+" +"+(v.length-2):v.join(", "))); } });
+  Object.keys(STATE.dateRange).forEach(function(c){ var r=STATE.dateRange[c]; if(r&&(r.from||r.to)){ var a=r.from?r.from.toISOString().slice(0,10):"…"; var b=r.to?r.to.toISOString().slice(0,10):"…"; filtersTxt.push(pretty(c)+": "+a+" → "+b); } });
+  if(filtersTxt.length) parts.push('<span class="pill" style="font-weight:600">'+filtersTxt.join("&nbsp;&nbsp;·&nbsp;&nbsp;")+'</span>');
+  else parts.push('<span style="color:#94A3B8">No filters applied — showing all records</span>');
+  parts.push('<span style="margin-left:auto;color:#94A3B8" id="repTS"></span>');
+  bar.innerHTML=parts.join("");
+}
+
+function renderKpis(rows){
+  var grid=$("kpis"); grid.innerHTML="";
+  STATE.kpiDefs.forEach(function(d){
+    var v=d.get(rows);
+    var card=el("div","kpi"+(d.accent?" accent":""));
+    var sub="";
+    if(d.growth && STATE.dateCols.length){
+      var series=aggByMonth(rows, STATE.dateCols[0].name, STATE.primary);
+      if(series.length>=2){
+        var last=series[series.length-1].v, prev=series[series.length-2].v;
+        if(prev!==0){ var g=((last-prev)/Math.abs(prev))*100; var up=g>=0;
+          sub='<div class="kpi-sub"><span class="kpi-delta '+(up?"up":"down")+'">'+(up?"▲":"▼")+" "+Math.abs(g).toFixed(1)+'%</span><span class="cap">vs prev month</span></div>';
+        }
+      }
+    }
+    card.innerHTML='<div class="kpi-label">'+d.label+'</div><div class="kpi-value">'+fmtKpi(v,d.fmt)+'</div>'+sub;
+    grid.appendChild(card);
+  });
+}
+
+function destroyCharts(){ Object.keys(STATE.charts).forEach(function(k){ try{STATE.charts[k].destroy();}catch(e){} }); STATE.charts={}; }
+
+function renderCharts(rows){
+  destroyCharts();
+  var host=$("charts"); host.innerHTML="";
+  STATE.specs.forEach(function(spec){
+    try{
+      var card=el("div","card "+spec.span);
+      var tagCls=(spec.tag==="TREND"||spec.tag==="RANK")?"card-tag g":"card-tag";
+      card.innerHTML='<div class="card-head"><div class="card-title">'+spec.title+'</div><span class="'+tagCls+'">'+spec.tag+'</span></div>';
+      var wrap=el("div","chart-wrap "+spec.h);
+      var cv=el("canvas"); cv.id=spec.id; wrap.appendChild(cv); card.appendChild(wrap); host.appendChild(card);
+      drawChart(cv, spec, rows);
+    }catch(e){ console.warn("chart failed:",spec.id,e); }
+  });
+}
+
+function curTooltip(spec){
+  var isCur=false; var mc=STATE.schema.filter(function(c){return c.name===spec.measure;})[0]; if(mc&&mc.isCur)isCur=true;
+  return function(ctx){ var val=ctx.parsed.y!=null?ctx.parsed.y:(ctx.parsed.x!=null?ctx.parsed.x:ctx.parsed); if(typeof val!=="number")val=ctx.raw; var lbl=ctx.label?ctx.label+": ":""; return lbl+(isCur?fmtCurFull(val):fmtInt(val)); };
+}
+
+function drawChart(canvas, spec, rows){
+  var ctx=canvas.getContext("2d");
+  var data;
+  if(spec.kind==="line") data=aggByMonth(rows, spec.dim, spec.measure);
+  else if(spec.bucket==="hour") data=aggByHour(rows, spec.dim, spec.measure)||[];
+  else data=aggByDim(rows, spec.dim, spec.measure, spec.order);
+
+  var mc=STATE.schema.filter(function(c){return c.name===spec.measure;})[0];
+  var isCur=mc&&mc.isCur;
+  var fmtAxis=function(v){ if(isCur){ var a=Math.abs(v); if(a>=1e7)return (v/1e7).toFixed(1)+"Cr"; if(a>=1e5)return (v/1e5).toFixed(1)+"L"; if(a>=1e3)return (v/1e3).toFixed(0)+"k"; } return INR.format(v); };
+
+  if(spec.kind==="line"){
+    var labels=data.map(function(d){return monthLabel(d.k);});
+    STATE.charts[spec.id]=new Chart(ctx,{ type:"line",
+      data:{ labels:labels, datasets:[{ data:data.map(function(d){return d.v;}), borderColor:"#059669", backgroundColor:"rgba(5,150,105,0.12)", borderWidth:2.5, fill:true, tension:.28, pointRadius:3, pointBackgroundColor:"#0F172A", pointBorderColor:"#fff", pointBorderWidth:1.5, pointHoverRadius:5 }] },
+      options:lineOpts(fmtAxis, curTooltip(spec)) });
+  } else if(spec.kind==="doughnut"){
+    var top=data.slice(0,8); var rest=data.slice(8);
+    if(rest.length){ var sum=0; rest.forEach(function(d){sum+=d.v;}); top.push({k:"Others",v:sum}); }
+    STATE.charts[spec.id]=new Chart(ctx,{ type:"doughnut",
+      data:{ labels:top.map(function(d){return d.k;}), datasets:[{ data:top.map(function(d){return d.v;}), backgroundColor:PALETTE, borderColor:"#fff", borderWidth:2 }] },
+      options:doughnutOpts(isCur) });
+  } else { // bar
+    var arr=data.slice(0,12);
+    var maxV=Math.max.apply(null, arr.map(function(d){return d.v;}).concat([0]));
+    var colors=arr.map(function(d){ return d.v===maxV?"#059669":"#1E293B"; });
+    var horizontal=!!spec.horizontal && spec.bucket!=="hour";
+    STATE.charts[spec.id]=new Chart(ctx,{ type:"bar",
+      data:{ labels:arr.map(function(d){return d.k;}), datasets:[{ data:arr.map(function(d){return d.v;}), backgroundColor:colors, borderColor:"#0F172A", borderWidth:1.5, borderRadius:0, maxBarThickness:46 }] },
+      options:barOpts(fmtAxis, curTooltip(spec), horizontal) });
+  }
+}
+
+function baseFont(){ return {family:"'JetBrains Mono', monospace", size:11}; }
+function lineOpts(fmtAxis, tip){ return {
+  responsive:true, maintainAspectRatio:false, animation:{duration:400},
+  plugins:{ legend:{display:false}, tooltip:tooltipCfg(tip) },
+  scales:{ x:{ grid:{display:false}, ticks:{font:baseFont(), color:"#64748B", maxRotation:0, autoSkip:true, maxTicksLimit:12} },
+           y:{ beginAtZero:true, grid:{color:"#E2E8F0"}, ticks:{font:baseFont(), color:"#64748B", callback:function(v){return fmtAxis(v);}} } }
+};}
+function barOpts(fmtAxis, tip, horizontal){ var o={
+  indexAxis: horizontal?"y":"x",
+  responsive:true, maintainAspectRatio:false, animation:{duration:400},
+  plugins:{ legend:{display:false}, tooltip:tooltipCfg(tip) },
+  scales:{}
+};
+  var valTicks={font:baseFont(), color:"#64748B", callback:function(v){return fmtAxis(v);}};
+  var catTicks={font:baseFont(), color:"#334155", autoSkip:false};
+  if(horizontal){ o.scales.x={beginAtZero:true, grid:{color:"#E2E8F0"}, ticks:valTicks}; o.scales.y={grid:{display:false}, ticks:catTicks}; }
+  else { o.scales.y={beginAtZero:true, grid:{color:"#E2E8F0"}, ticks:valTicks}; o.scales.x={grid:{display:false}, ticks:Object.assign({},catTicks,{maxRotation:55, minRotation:0})}; }
+  return o;
+}
+function doughnutOpts(isCur){ return {
+  responsive:true, maintainAspectRatio:false, cutout:"60%", animation:{duration:400},
+  plugins:{ legend:{position:"right", labels:{font:baseFont(), color:"#334155", boxWidth:11, boxHeight:11, padding:9}},
+    tooltip:tooltipCfg(function(ctx){ var v=ctx.parsed; var ds=ctx.dataset.data; var tot=ds.reduce(function(a,b){return a+b;},0); var pct=tot?((v/tot)*100).toFixed(1):0; return ctx.label+": "+(isCur?fmtCurFull(v):fmtInt(v))+" ("+pct+"%)"; }) }
+};}
+function tooltipCfg(labelFn){ return { backgroundColor:"#0F172A", titleFont:{family:"'JetBrains Mono', monospace", weight:"700", size:11}, bodyFont:{family:"'JetBrains Mono', monospace", size:11.5}, padding:10, cornerRadius:0, borderColor:"#059669", borderWidth:2, displayColors:false, callbacks:{ label:labelFn } }; }
+
+/* ---------- ingest ---------- */
+function ingest(headers, rowObjs, label){
+  STATE.headers=headers.slice();
+  STATE.data=rowObjs;
+  STATE.filters={}; STATE.dateRange={};
+  STATE.schema=inferSchema(headers, rowObjs);
+  // dedup: hide a "<X> CODE" column when a "<X> NAME" sibling exists
+  STATE.schema.forEach(function(c){
+    var U=c.name.toUpperCase().trim();
+    if(/CODE$/.test(U) && c.role==="dim"){
+      var base=U.replace(/CODE$/,"").trim();
+      var twin=STATE.schema.filter(function(o){ return o!==c && /NAME$/.test(o.name.toUpperCase().trim()) && o.name.toUpperCase().indexOf(base)>-1; })[0];
+      if(twin) c.role="id";
+    }
+  });
+  STATE.dateCols=STATE.schema.filter(function(c){return c.type==="date";});
+  STATE.primary=pickPrimary(STATE.schema);
+  STATE.kpiDefs=buildKpiDefs();
+  STATE.specs=buildChartSpecs();
+  buildSidebar();
+  $("empty").style.display="none";
+  $("app").hidden=false;
+  $("btnPdf").disabled=false;
+  render();
+  toast((label||"Data")+" loaded · "+fmtInt(rowObjs.length)+" rows · "+headers.length+" columns");
+}
+
+/* ---------- file parsing ---------- */
+function parseFile(file){
+  var reader=new FileReader();
+  reader.onload=function(e){
+    try{
+      var wb=XLSX.read(new Uint8Array(e.target.result), {type:"array", cellDates:true});
+      var ws=wb.Sheets[wb.SheetNames[0]];
+      var aoa=XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:null});
+      if(!aoa.length){ toast("Sheet is empty.",true); return; }
+      var headers=aoa[0].map(function(h){return String(h==null?"":h).trim();});
+      var rows=[];
+      for(var i=1;i<aoa.length;i++){
+        var r=aoa[i]; if(!r || !r.some(function(c){return c!=null && c!=="";})) continue;
+        var o={}; headers.forEach(function(h,idx){ o[h]=(r[idx]===undefined)?null:r[idx]; });
+        rows.push(o);
+      }
+      if(!rows.length){ toast("No data rows found below the header.",true); return; }
+      ingest(headers, rows, file.name);
+    }catch(err){ console.error(err); toast("Could not parse file: "+err.message, true); }
+  };
+  reader.onerror=function(){ toast("File read failed.",true); };
+  reader.readAsArrayBuffer(file);
+}
+
+/* ---------- PDF export ---------- */
+function exportPdf(){
+  if(typeof html2pdf==="undefined"){ toast("PDF library not loaded (check network).",true); return; }
+  var btn=$("btnPdf"); var orig=btn.textContent; btn.disabled=true; btn.textContent="⏳ Generating…";
+  document.body.classList.add("exporting");
+  var ts=new Date();
+  var stamp=ts.toLocaleString("en-IN");
+  var rep=document.getElementById("repTS"); if(rep) rep.textContent="Generated "+stamp;
+  var node=$("capture");
+  var opt={ margin:[8,8,10,8], filename:"sales-dashboard-"+ts.toISOString().slice(0,10)+".pdf",
+    image:{type:"jpeg", quality:0.97},
+    html2canvas:{scale:2, useCORS:true, backgroundColor:"#ffffff", logging:false, windowWidth:node.scrollWidth},
+    jsPDF:{unit:"mm", format:"a4", orientation:"landscape"},
+    pagebreak:{mode:["css","legacy"]} };
+  var finish=function(){ btn.disabled=false; btn.textContent=orig; document.body.classList.remove("exporting"); };
+  var ready=(document.fonts&&document.fonts.ready)?document.fonts.ready:Promise.resolve();
+  ready.then(function(){
+    return html2pdf().set(opt).from(node).save();
+  }).then(function(){ finish(); toast("PDF downloaded."); })
+    .catch(function(err){ console.error(err); finish(); toast("PDF export failed: "+(err&&err.message||err),true); });
+}
+
+/* ---------- reset ---------- */
+function resetFilters(){
+  Object.keys(STATE.filters).forEach(function(c){ STATE.filters[c].clear(); });
+  Object.keys(STATE.dateRange).forEach(function(c){ STATE.dateRange[c]={from:null,to:null}; });
+  document.querySelectorAll("#filterList input[type=checkbox]").forEach(function(x){x.checked=false;});
+  document.querySelectorAll("#filterList input[type=date]").forEach(function(x){x.value="";});
+  render();
+}
+
+/* ---------- demo loader ---------- */
+function loadDemo(){
+  if(typeof DEMO_RAW==="undefined"){ toast("Demo data unavailable.",true); return; }
+  ingest(DEMO_RAW.headers, DEMO_RAW.rows.slice(), "Demo data");
+}
+
+/* ---------- wire up ---------- */
+function trigger(){ $("fileInput").click(); }
+$("btnUpload").addEventListener("click",trigger);
+$("btnUpload2").addEventListener("click",trigger);
+$("btnDemo").addEventListener("click",loadDemo);
+$("btnDemo2").addEventListener("click",loadDemo);
+$("btnPdf").addEventListener("click",exportPdf);
+$("btnReset").addEventListener("click",resetFilters);
+$("fileInput").addEventListener("change",function(e){ if(e.target.files&&e.target.files[0]) parseFile(e.target.files[0]); e.target.value=""; });
+
+var drop=$("drop");
+["dragenter","dragover"].forEach(function(ev){ drop.addEventListener(ev,function(e){ e.preventDefault(); drop.classList.add("drag"); }); });
+["dragleave","drop"].forEach(function(ev){ drop.addEventListener(ev,function(e){ e.preventDefault(); drop.classList.remove("drag"); }); });
+drop.addEventListener("drop",function(e){ var f=e.dataTransfer.files&&e.dataTransfer.files[0]; if(f) parseFile(f); });
+
+// guard: warn if core libs missing
+window.addEventListener("load",function(){
+  if(typeof XLSX==="undefined") toast("SheetJS failed to load — uploads disabled (network/CDN).",true);
+});
+
+})();
+
+</script>
+</body>
+</html>
