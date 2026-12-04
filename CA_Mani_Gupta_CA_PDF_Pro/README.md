@@ -2,7 +2,8 @@
 
 **Submitted by:** CA Mani Gupta  
 **Project version:** 0.10.0 (Windows distribution)  
-**Application type:** Offline Windows desktop document-processing utility  
+**Application type:** Offline Windows desktop document-processing utility
+
 ## Download and run
 
 [Download CA PDF Pro v0.10.0 for Windows](https://github.com/manigupta1306-afk/AICA-Level-2-Projects/releases/download/v0.10.0/CA_PDF_Pro_0.10.0_Windows.zip)
@@ -34,7 +35,9 @@ The intended modules developed and discussed during the project include:
 - Review of Indian-formatted amounts, negative numbers in brackets and column totals
 - Local processing workflows for office documents
 
-**Verification note:** These are reported project features from development history. They have not been independently re-tested as part of this GitHub submission.
+## Windows runtime verification
+
+The packaged v0.10.0 executable was launched from a fresh extraction of the release ZIP on Windows. The smoke test used synthetic documents and covered startup, PDF opening, keyword search across pages, and merging. [See the test results and application screenshots](WINDOWS_VERIFICATION.md).
 
 ## Uploaded evidence reviewed
 
@@ -48,16 +51,7 @@ The archive contains many third-party Python library files under `_internal`, bu
 
 ## Source and reproducibility
 
-**Source code: Pending.** The original project source needs to be added after checking for secrets, client records, certificates, private paths and other sensitive data. Until then, this folder documents the project but is **not a complete reproducible software submission**.
-
-For a complete capstone evaluation, add:
-
-1. First-party Python scripts and UI files.
-2. A dependency file derived from imports and tested installation.
-3. Setup and usage instructions verified from a clean Windows installation.
-4. Screenshots from real application runs (with synthetic documents).
-5. Test results with environment and outcome.
-6. Optional safe-to-share sample inputs and expected outputs.
+This submission provides the packaged Windows executable and documentation. Editable application source is outside the scope of this submission.
 
 ## Intended users
 
@@ -74,5 +68,3 @@ Chartered accountants, tax practitioners, audit teams and administrative staff h
 
 Prepared for the AICA Level 2 capstone submission by **CA Mani Gupta**.  
 GitHub contributor: [manigupta1306-afk](https://github.com/manigupta1306-afk)
-
-> This README does not assert that the packaged binaries were run or security-audited in the submission environment.
