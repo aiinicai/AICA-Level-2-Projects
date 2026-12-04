@@ -1,0 +1,280 @@
+{
+  "name": "AB Daily Summary (sanitized)",
+  "nodes": [
+    {
+      "id": "trigger",
+      "name": "Every evening 7 pm Mon-Sat",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 19 * * 1-6"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "read-config",
+      "name": "Read Config",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        260,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Config"
+        }
+      }
+    },
+    {
+      "id": "read-employees",
+      "name": "Read Employees",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        520,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Employees"
+        }
+      }
+    },
+    {
+      "id": "read-holidays",
+      "name": "Read Holidays",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        780,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Holidays"
+        }
+      }
+    },
+    {
+      "id": "read-attendance",
+      "name": "Read Attendance",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1040,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Attendance"
+        }
+      }
+    },
+    {
+      "id": "read-leave",
+      "name": "Read Leave",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1170,
+        450
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_LEAVE_LEDGER_SHEET_ID",
+          "cachedResultName": "AB Leave Ledger"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Untitled"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "build",
+      "name": "Build Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const NL = String.fromCharCode(10);\nfunction rowsOf(name) { return $(name).all().map(function (i) { return i.json; }); }\nfunction str(v) { return v === undefined || v === null ? '' : String(v).trim(); }\nfunction tm(v) {\n  if (typeof v === 'number') { const m = Math.round(v * 1440); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }\n  return str(v).slice(0, 5);\n}\nconst cfg = {};\nrowsOf('Read Config').forEach(function (r) { if (r.Key) { cfg[String(r.Key)] = r.Value; } });\nconst emps = rowsOf('Read Employees').filter(function (e) { return e.EmployeeID && str(e.Active) === 'Yes'; });\nconst atts = rowsOf('Read Attendance').filter(function (a) { return a.Date && a.EmployeeID; });\nconst hols = rowsOf('Read Holidays').filter(function (h) { return h.Date; });\nconst now = $now.setZone('Asia/Kolkata');\nconst today = now.toFormat('yyyy-LL-dd');\nconst leaves = rowsOf('Read Leave').filter(function (r) { return str(r.Type) === 'Leave' && str(r.Status) === 'Approved' && str(r.FromDate) <= today && today <= str(r.ToDate); });\nconst todays = atts.filter(function (a) { return str(a.Date) === today; });\nconst h = hols.find(function (x) { return str(x.Date) === today; });\nconst off = h && str(h.Type) !== 'Working';\nif (off && todays.length === 0) { return []; }\nconst present = []; const late = []; const absent = []; const half = []; const onLeave = [];\nemps.forEach(function (e) {\n  const a = todays.find(function (x) { return str(x.EmployeeID).toUpperCase() === str(e.EmployeeID).toUpperCase(); });\n  const label = str(e.Name) + ' (' + str(e.EmployeeID) + ')';\n  if (!a) {\n    const lv = leaves.find(function (r) { return str(r.EmployeeID).toUpperCase() === str(e.EmployeeID).toUpperCase(); });\n    if (lv) { onLeave.push(label + (str(lv.HalfDay) === 'Yes' ? ' - half day' : '')); } else { absent.push(label); }\n    return;\n  }\n  const line = label + ' - in ' + tm(a.InTime) + ', out ' + (tm(a.OutTime) || 'not marked') + (str(a.Hours) ? ', ' + str(a.Hours) + ' h' : '');\n  const s = str(a.Status);\n  if (s === 'Late') { late.push(line); } else if (s === 'Half day') { half.push(line); } else { present.push(line); }\n});\nfunction block(title, list) { return title + ' (' + list.length + ')' + NL + (list.length ? list.map(function (x) { return '  ' + x; }).join(NL) : '  None') + NL + NL; }\nconst body = 'Attendance summary for ' + now.toFormat('cccc, dd LLL yyyy') + NL + NL + block('Present', present) + block('Late', late) + block('Half day', half) + block('On leave', onLeave) + block('Absent', absent) + 'Open the attendance app, Admin > Today, for full details.';\nconst c = str(cfg.AdminEmails);\nconst to = c ? c : 'admin@example.com';\nreturn [{ json: { to: to, subject: 'Attendance summary ' + now.toFormat('dd LLL yyyy') + ': ' + (present.length + late.length + half.length) + ' in, ' + onLeave.length + ' on leave, ' + absent.length + ' absent', body: body } }];\n"
+      }
+    },
+    {
+      "id": "email",
+      "name": "Email Admins",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        300
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}"
+      }
+    }
+  ],
+  "connections": {
+    "Every evening 7 pm Mon-Sat": {
+      "main": [
+        [
+          {
+            "node": "Read Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Config": {
+      "main": [
+        [
+          {
+            "node": "Read Employees",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Employees": {
+      "main": [
+        [
+          {
+            "node": "Read Holidays",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Holidays": {
+      "main": [
+        [
+          {
+            "node": "Read Attendance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Attendance": {
+      "main": [
+        [
+          {
+            "node": "Read Leave",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Leave": {
+      "main": [
+        [
+          {
+            "node": "Build Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Summary": {
+      "main": [
+        [
+          {
+            "node": "Email Admins",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "meta": {
+    "note": "Sanitized export. Credentials, sheet IDs, secrets and e-mail addresses removed. Re-attach your own credentials after import."
+  }
+}
