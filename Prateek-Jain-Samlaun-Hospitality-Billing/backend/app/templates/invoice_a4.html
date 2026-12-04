@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<style>
+  @page { size: A4; margin: 12mm; }
+  body { font-family: DejaVu Sans, sans-serif; font-size: 11px; color: #111; }
+  h1 { font-size: 18px; margin: 0; }
+  h2 { font-size: 14px; margin: 4px 0 12px; }
+  .muted { color: #555; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { border: 1px solid #ccc; padding: 4px 6px; }
+  th { background: #f3f3f3; text-align: left; }
+  .right { text-align: right; }
+  .totals td { border: none; padding: 2px 6px; }
+  .watermark {
+    position: fixed; top: 40%; left: 15%; font-size: 72px; color: rgba(0,0,0,0.08);
+    transform: rotate(-30deg); z-index: 0; font-weight: bold;
+  }
+  .content { position: relative; z-index: 1; }
+</style>
+</head>
+<body>
+  {% if watermark %}<div class="watermark">{{ watermark }}</div>{% endif %}
+  <div class="content">
+    <h1>{{ settings.get('Business Name', '') }}</h1>
+    <div class="muted">{{ settings.get('Bill Title', '') }}</div>
+    <div class="muted">GSTIN: {{ settings.get('GSTIN', '') }} · PAN: {{ settings.get('PAN', '') }} · SAC: {{ settings.get('SAC Code', '') }}</div>
+    <div class="muted">Ph: {{ settings.get('Phone', '') }} · {{ settings.get('Email', '') }}</div>
+    <h2>TAX INVOICE</h2>
+    <table>
+      <tr>
+        <td><b>Invoice No</b><br/>{{ invoice.get('Invoice No') }}</td>
+        <td><b>Date / Time</b><br/>{{ invoice.get('Date') }} {{ invoice.get('Time') }}</td>
+        {% if invoice.get('Guest Name') %}
+        <td><b>Guest</b><br/>{{ invoice.get('Guest Name') }}{% if invoice.get('Mobile') %} · {{ invoice.get('Mobile') }}{% endif %}</td>
+        {% endif %}
+      </tr>
+    </table>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th><th>Item</th><th>Qty</th><th class="right">Rate</th><th class="right">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for it in items %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td>{{ it.get('Item Name') }}</td>
+          <td>{{ it.get('Qty') }}</td>
+          <td class="right">{{ it.get('Rate') | inr }}</td>
+          <td class="right">{{ it.get('Amount') | inr }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <table class="totals" style="width: 50%; margin-left: auto;">
+      <tr><td>Sub Total</td><td class="right">{{ invoice.get('Sub Total (GST Items)') | inr }}</td></tr>
+      {% if show_discount %}
+      <tr><td>Discount{% if invoice.get('Discount %') %} @ {{ invoice.get('Discount %') }}%{% endif %}</td><td class="right">{{ invoice.get('Discount Amt') | inr }}</td></tr>
+      {% endif %}
+      <tr><td>Taxable Value</td><td class="right">{{ invoice.get('Taxable Value') | inr }}</td></tr>
+      <tr><td>CGST @ {{ cgst_pct }}%</td><td class="right">{{ cgst | inr }}</td></tr>
+      <tr><td>SGST @ {{ sgst_pct }}%</td><td class="right">{{ sgst | inr }}</td></tr>
+      {% if show_round_off %}
+      <tr><td>Round Off</td><td class="right">{{ round_off | inr }}</td></tr>
+      {% endif %}
+      <tr><td><b>Grand Total</b></td><td class="right"><b>{{ invoice.get('Grand Total') | inr }}</b></td></tr>
+    </table>
+    <p><b>Amount in words:</b> {{ invoice.get('Grand Total') | words }}</p>
+    {% if payments %}
+    <h3>Payments / Adjustments</h3>
+    <table>
+      <thead><tr><th>Receipt</th><th>Method</th><th class="right">Amount</th></tr></thead>
+      <tbody>
+        {% for p in payments %}
+        <tr><td>{{ p.receipt_no }}</td><td>{{ p.method }}</td><td class="right">{{ p.amount | inr }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    <p><b>Balance payable:</b> {{ invoice.get('Balance') | inr }}</p>
+    <p class="muted">{{ settings.get('Footer', '') }}</p>
+  </div>
+</body>
+</html>

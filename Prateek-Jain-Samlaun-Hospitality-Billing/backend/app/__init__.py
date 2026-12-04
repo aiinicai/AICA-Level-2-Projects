@@ -1,0 +1,1 @@
+"""Samlaun Hospitality billing backend."""
