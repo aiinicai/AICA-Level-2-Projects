@@ -3,7 +3,13 @@
 **Submitted by:** CA Mani Gupta  
 **Project version:** 0.10.0 (Windows distribution)  
 **Application type:** Offline Windows desktop document-processing utility  
-**Submission status:** Documentation and source-code collection in progress
+## Download and run
+
+[Download CA PDF Pro v0.10.0 for Windows](https://github.com/manigupta1306-afk/AICA-Level-2-Projects/releases/download/v0.10.0/CA_PDF_Pro_0.10.0_Windows.zip)
+
+Extract the entire ZIP and run `CA_PDF_Pro/CA_PDF_Pro.exe`. Keep the `_internal` folder beside the executables.
+
+SHA-256: `7E1B1B2E9810560F6FA41DD50BF5A0BC8AC6ED6D60E44E4E6C48FE128481C40C`.
 
 ## The problem
 
@@ -22,7 +28,7 @@ The intended modules developed and discussed during the project include:
 - Review of Indian-formatted amounts, negative numbers in brackets and column totals
 - Local processing workflows for office documents
 
-**Verification note:** These are reported project features from development history. They have **not** been independently re-tested using the uploaded Windows distribution in this GitHub submission.
+**Verification note:** These are reported project features from development history. They have not been independently re-tested as part of this GitHub submission.
 
 ## Uploaded evidence reviewed
 
