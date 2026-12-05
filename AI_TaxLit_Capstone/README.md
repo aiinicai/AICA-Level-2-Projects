@@ -70,3 +70,15 @@ Do not upload confidential, personal, client-related or sensitive information to
 
 ## Disclaimer
 AI TaxLit is an educational capstone prototype. It is not affiliated with, endorsed by or an official product of ICAI or the Income Tax Department. Final legal research, statutory interpretation and filings must be reviewed and approved by the responsible professional.
+
+Capstone Presentation
+
+AI TaxLit – AICA Level 2 Capstone Project
+
+YouTube Presentation Video:
+
+https://youtu.be/l6_YIsCqW_4
+
+The presentation demonstrates the application workflow, document analysis, tax litigation issue identification, precedent register, AI-assisted research and drafting capabilities, along with project limitations and confidentiality safeguards.
+
+Project Author: CA Anurag Nema
