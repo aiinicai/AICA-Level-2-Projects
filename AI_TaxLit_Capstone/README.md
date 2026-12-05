@@ -45,11 +45,11 @@ Scanned PDFs require OCR before analysis. This prototype does not silently claim
 Set `OPENAI_API_KEY` and `OPENAI_MODEL` as environment variables before starting the app. The model name is deliberately configurable. The AI review feature is optional; the local issue-spotting and drafting workflow works without it. Review the provider's data terms before enabling any external API call.
 
 ## Demonstration
-Use `data/sample_case.txt`. It is a wholly hypothetical Section 69A cash-deposit scenario for demonstrating issue identification, evidence mapping and drafting workflow. It is not a real client's matter and contains no conclusion on taxability.
+Use the redacted tax litigation documents available in the data folder for demonstrating document analysis, statutory issue identification and litigation review. These documents are provided for educational and demonstration purposes, with confidential information appropriately anonymised.
 
 ## Suggested demonstration sequence
 1. Open AI TaxLit.
-2. Upload `data/sample_case.txt`.
+2. Upload a redacted assessment order or demand notice from the data folder.
 3. Show extracted text and detected monetary reference.
 4. Open Issue & strategy and review the Section 69A / demonetisation indicators.
 5. Explain the evidence checklist and the need to reconcile deposits source-wise.
@@ -62,7 +62,7 @@ Do not upload confidential, personal, client-related or sensitive information to
 
 ## Repository structure
 - `app/main.py` – Streamlit application
-- `data/sample_case.txt` – hypothetical demonstration matter
+- `data/ – redacted tax litigation documents, including assessment orders, demand notices, grounds of appeal, statements of facts and written submissions, provided for project  demonstration.
 - `data/precedent_register.csv` – empty verified-authority register template
 - `docs/` – project report, architecture, methodology and video script
 - `tests/` – test plan and sample test results
