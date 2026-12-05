@@ -1,64 +1,89 @@
-# NiftyThetaAI - Intraday Options Regime Analyzer & Theta Capture Advisor
+# NiftyThetaAI Flashy Multi-Index
 
-**AICA Level 2 Capstone Project**  
-**Author:** Amit Vijayvargiya  
-**Domain:** Intraday Nifty 50 / Sensex Options Trading (Theta Decay Strategies)
-
-## Problem Statement
-
-Intraday options traders (especially those running non-directional theta strategies like short straddles/strangles) spend significant time manually assessing:
-- Current market regime (range-bound vs trending/volatile)
-- India VIX and IV levels
-- Put-Call Ratio (PCR) and Open Interest (OI) buildup
-- Probability of mean-reversion vs breakout
-- Appropriate strike selection and risk parameters
-
-This tool automates the regime analysis and generates high-probability theta-capture setup suggestions with risk management points.
+Modern dark-themed desktop dashboard for **Nifty, BankNifty and Sensex**.
 
 ## Features
 
-- Real-time style inputs: Spot, India VIX, PCR, ATM IV, OI data, FII/DII bias
-- Regime classification with probability estimates
-- Strategy recommendation (Short ATM Straddle / Short Strangle / Avoid)
-- Suggested strikes, expected theta capture range, and stop-loss levels
-- Key monitoring points for the session
-- AI-style commentary generation (prompt-ready for Gemini / ChatGPT)
-- Clean Streamlit dashboard
+* Flashy gradient UI
+* Live data fetch for NIFTY / BANKNIFTY / SENSEX
+* Metric cards (Spot, VIX, PCR, ATM IV)
+* Simple regime analysis in plain language
+* One-click launcher
 
-## How to Run
+## Run
+
+Double-click **Run\_Flashy.bat**
+
+Or:
 
 ```bash
-# 1. Create virtual environment (recommended)
-python -m venv venv
-source venv/bin/activate   # Windows: venv\Scripts\activate
-
-# 2. Install dependencies
 pip install -r requirements.txt
-
-# 3. Run the app
-streamlit run app.py
+python flashy\\\\\\\_app.py
 ```
 
-The app opens in your browser at `http://localhost:8501`.
+Data source: NSE public endpoints (may be blocked sometimes). Manual override not included in this flashy version — fetch first then analyze.
 
-## Project Structure
 
-```
-AmitVijayvargiya-NiftyThetaAI/
-├── app.py                 # Main Streamlit application
-├── requirements.txt       # Python dependencies
-├── sample_data.csv        # Example input scenarios
-├── AI_prompts.md          # Ready-to-use prompts for deeper AI commentary
-├── README.md              # This file
-└── Project_Summary.md     # Short summary for submission
-```
 
-## Submission Notes (AICA Level 2)
+1\. Range-Bound Score (higher = better for selling options)
 
-- This is a complete, runnable prototype demonstrating practical application of AI-assisted analysis + Python for a real professional workflow.
-- No large files, no nested `.git` folder.
-- Suitable for demo video: show live inputs → regime output → strategy suggestion.
+| Condition | Points Added |
 
-## Disclaimer
+| --- | --- |
 
-This is an educational / decision-support tool. Options trading involves substantial risk of loss. Always apply your own risk management and judgment. Not investment advice.
+| India VIX < 13 | +30 |
+
+| India VIX between 13 and 16 | +15 |
+
+| India VIX > 16 | 0 (adds to trending instead) |
+
+| PCR between 1.05 and 1.40 | +25 |
+
+| PCR between 0.90 and 1.50 (but outside 1.05–1.40) | +10 |
+
+| PCR < 0.90 or > 1.50 | 0 (adds to trending) |
+
+| ATM IV < 15% | +20 |
+
+| ATM IV > 20% | 0 (adds to trending) |
+
+| Put OI Change much higher than Call OI Change (ratio > 0.3) | +15 |
+
+| Call OI Change much higher than Put OI Change (ratio < -0.3) | 0 (adds to trending) |
+
+| Opening Range < 50 points | +10 |
+
+| Opening Range > 100 points | 0 (adds to trending) |
+
+
+
+2\. Final Decision Logic
+
+
+
+Range probability is calculated from the total score.
+
+Then the app decides:
+
+
+
+| Range Probability | Result Shown | Advice |
+
+| --- | --- | --- |
+
+| ≥ 65% | Market is likely to stay in a range | Good day to sell options (Short Straddle/Strangle) |
+
+| 45% – 64% | Market is mixed / unclear | Okay for small position only |
+
+| < 45% | Market is likely to trend or be volatile | Avoid selling options today |
+
+
+
+
+
+3\. Simple Language Output
+
+The app converts the above into plain English with a short reason (mainly based on VIX and PCR).
+
+These are the only rules used. No machine learning — pure rule-based scoring.
+
