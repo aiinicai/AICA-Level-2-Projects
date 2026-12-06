@@ -1,0 +1,99 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedInEmail() {
+      return request.auth != null && request.auth.token.email != null
+        ? request.auth.token.email
+        : null;
+    }
+
+    function isApprovedOfficeUser() {
+      return signedInEmail() != null
+        && firestore.exists(/databases/(default)/documents/office_users/$(signedInEmail()))
+        && firestore.get(/databases/(default)/documents/office_users/$(signedInEmail())).data.active == true;
+    }
+
+    function isAllowedUploadType() {
+      return request.resource.contentType != null
+        && (
+          request.resource.contentType.matches('image/.*')
+        || request.resource.contentType == 'application/pdf'
+        || request.resource.contentType == 'application/msword'
+        || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        || request.resource.contentType == 'application/vnd.ms-excel'
+        || request.resource.contentType == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        );
+    }
+
+    // Per-file size limit by client tier (normal 5 MB, existing 10 MB by
+    // default; admins can change it in RKP Desk > Settings).
+    function maxFileBytes(uid) {
+      let tier = firestore.exists(/databases/(default)/documents/app_users/$(uid))
+        && firestore.get(/databases/(default)/documents/app_users/$(uid)).data.get('clientTier', 'normal') == 'existing'
+        ? 'existing' : 'normal';
+      let def = tier == 'existing' ? 10 : 5;
+      let mb = firestore.exists(/databases/(default)/documents/app_settings/limits)
+        ? firestore.get(/databases/(default)/documents/app_settings/limits).data.get(tier, {}).get('fileMB', def)
+        : def;
+      return mb * 1024 * 1024;
+    }
+
+    // query_attachments/{uid}/{requestId}_{fileName}
+    // Only the phone-verified owner uploads (create only, no overwrite or delete);
+    // office users read. Max 10 MB, allowed types only.
+    match /query_attachments/{uid}/{fileName} {
+      allow read: if isApprovedOfficeUser();
+      allow create: if request.auth != null
+        && request.auth.token.phone_number != null
+        && request.auth.uid == uid
+        && request.resource.size <= maxFileBytes(uid)
+        && isAllowedUploadType();
+      allow update, delete: if false;
+    }
+
+    // profile_photos/{uid}/photo: optional client profile photo.
+    // The owner writes (image only, max 5 MB) and reads; office users read.
+    match /profile_photos/{uid}/{fileName} {
+      allow read: if (request.auth != null && request.auth.uid == uid) || isApprovedOfficeUser();
+      allow write: if request.auth != null
+        && request.auth.token.phone_number != null
+        && request.auth.uid == uid
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // office_photos/{email}/photo.jpg: RKP Desk staff profile photo.
+    match /office_photos/{email}/{fileName} {
+      allow read: if isApprovedOfficeUser();
+      allow write: if isApprovedOfficeUser()
+        && signedInEmail() == email
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // client_docs/{clientId}/{folder}/{file}: office documents for a client
+    // (Phase 4A). Folder is 'general' or a task id. Office users upload
+    // (max 10 MB, allowed types) and read; the office script copies each file
+    // to the client's Drive folder. Delete: Admin only.
+    match /client_docs/{clientId}/{folder}/{fileName} {
+      // Client (RKP Connect): only files the office made visible (the office
+      // script then writes portal_docs/{clientId}__{folder}__{fileName}) of a
+      // client linked to this app user.
+      allow read: if isApprovedOfficeUser()
+        || (request.auth != null && request.auth.token.phone_number != null
+          && firestore.exists(/databases/(default)/documents/client_links/$(request.auth.uid))
+          && clientId in firestore.get(/databases/(default)/documents/client_links/$(request.auth.uid)).data.get('clientIds', [])
+          && firestore.exists(/databases/(default)/documents/portal_docs/$(clientId + '__' + folder + '__' + fileName)));
+      allow create: if isApprovedOfficeUser()
+        && request.resource.size <= 10 * 1024 * 1024
+        && isAllowedUploadType();
+      allow update: if false;
+      allow delete: if isApprovedOfficeUser()
+        && firestore.get(/databases/(default)/documents/office_users/$(signedInEmail())).data.role == 'admin';
+    }
+  }
+}
