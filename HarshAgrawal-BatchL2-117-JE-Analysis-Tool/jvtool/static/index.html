@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.ico">
+<title>JE Analysis Tool - Journal Entry Testing & TB Reconciliation</title>
+<style>
+:root{
+  --bg:#f5f6f8; --surface:#ffffff; --text:#191919; --text2:#5f6368; --line:#e2e4e8;
+  --brand:#1f3864; --accent:#257de0; --ok:#0b7a32; --okbg:#e3f4e8; --bad:#b3261e; --badbg:#fde7e5;
+  --warn:#8a5a00; --warnbg:#fff3d6; --series-1:#257de0; --expected:#333333;
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+header{background:var(--brand);color:#fff;padding:14px 24px;display:flex;align-items:center;gap:16px}
+header h1{font-size:18px;margin:0;font-weight:600}
+header .tag{margin-left:auto;font-size:12px;background:rgba(255,255,255,.15);padding:4px 10px;border-radius:12px}
+main{max-width:1400px;margin:0 auto;padding:20px 24px 60px}
+section.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:18px}
+h2{font-size:15px;margin:0 0 12px;color:var(--brand)}
+h2 .step{display:inline-block;background:var(--brand);color:#fff;border-radius:50%;width:22px;height:22px;text-align:center;line-height:22px;font-size:12px;margin-right:8px}
+.uploads{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.drop{border:2px dashed #c4c9d2;border-radius:10px;padding:14px;min-height:130px;position:relative;transition:.15s}
+.drop.drag{border-color:var(--accent);background:#eef5fd}
+.drop.done{border-style:solid;border-color:#9fd3b0;background:#f6fbf7}
+.drop.err{border-style:solid;border-color:#f0a8a2;background:#fff8f7}
+.drop h3{margin:0 0 4px;font-size:14px}
+.drop .hint{font-size:12px;color:var(--text2)}
+.drop .pick{margin-top:10px;background:#eef5fd;border-color:#b9d4f5;color:#174f8f;font-weight:600}
+.loadbar{display:flex;gap:28px;flex-wrap:wrap;background:#f7f9fc;border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.drop input{display:none}
+.drop .status{margin-top:8px;font-size:12.5px}
+.drop .warn{color:var(--warn);font-size:12px;margin-top:4px}
+.drop .x{position:absolute;top:8px;right:10px;cursor:pointer;color:var(--text2);display:none}
+.drop.done .x{display:block}
+button,.btn{font:inherit;border:1px solid var(--line);background:#fff;border-radius:7px;padding:7px 14px;cursor:pointer;color:var(--text);text-decoration:none;display:inline-block}
+button:hover,.btn:hover{border-color:#aab1bd}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;padding:9px 22px}
+button.primary:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.muted{color:var(--text2);font-size:12.5px}
+details summary{cursor:pointer;color:var(--accent);font-size:13px;margin-top:10px}
+table.fmt{border-collapse:collapse;font-size:12.5px;margin-top:8px}
+table.fmt td.num{text-align:right;font-variant-numeric:tabular-nums}
+table.fmt td,table.fmt th{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+table.fmt th{background:#f0f2f5}
+.params{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px 18px}
+.params label{display:block;font-size:12px;color:var(--text2);margin-bottom:3px}
+.params input[type=text],.params input[type=number],.params textarea{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font:inherit}
+.params textarea{height:58px;resize:vertical}
+.params .chk{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--text)}
+.wide{grid-column:span 2}
+#results{display:none}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi .l{font-size:12px;color:var(--text2)}
+.kpi .v{font-size:22px;font-weight:600;margin-top:2px}
+.pill{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px;font-weight:600}
+.pill.ok{background:var(--okbg);color:var(--ok)} .pill.bad{background:var(--badbg);color:var(--bad)}
+.pill.warn{background:var(--warnbg);color:var(--warn)} .pill.info{background:#eef1f5;color:var(--text2)}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:14px;flex-wrap:wrap}
+.tabs button{border:none;border-bottom:3px solid transparent;border-radius:0;background:none;padding:9px 14px;color:var(--text2)}
+.tabs button.on{color:var(--brand);border-bottom-color:var(--accent);font-weight:600}
+.pane{display:none}.pane.on{display:block}
+.grid-crit{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.crit{border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:pointer;background:#fff}
+.crit:hover{border-color:var(--accent)}
+.crit .t{font-weight:600;font-size:13px}
+.crit .n{font-size:20px;font-weight:600;margin-top:4px}
+.crit .s{font-size:12px;color:var(--text2)}
+.split{display:grid;grid-template-columns:300px 1fr;gap:16px}
+.clist{border:1px solid var(--line);border-radius:9px;max-height:72vh;overflow:auto}
+.clist div{padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer;font-size:12.5px;display:flex;justify-content:space-between;gap:8px}
+.clist div:hover{background:#f3f6fa}.clist div.on{background:#e8f1fc;font-weight:600}
+.viewer h3{margin:0 0 4px;font-size:15px}
+.tblwrap{overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:8px;margin-top:8px}
+table.data{border-collapse:collapse;font-size:12.5px;width:100%}
+table.data th{position:sticky;top:0;background:#f0f2f5;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.data td{padding:5px 8px;border-bottom:1px solid #eef0f3;white-space:nowrap;max-width:420px;overflow:hidden;text-overflow:ellipsis}
+table.data td.num{text-align:right;font-variant-numeric:tabular-nums}
+table.data tr:hover td{background:#f7f9fc}
+td.neg{color:var(--bad)}
+.pager{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12.5px}
+.pager input{padding:5px 8px;border:1px solid var(--line);border-radius:6px;width:240px}
+.checks td:last-child{text-align:center}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 18px;border-radius:8px;display:none;max-width:80%;z-index:9}
+#toast.err{background:var(--bad)}
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.chart{position:relative}
+.chart svg text{font-size:11px;fill:var(--text2)}
+.tip{position:absolute;pointer-events:none;background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.12);display:none;white-space:nowrap}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--text2);margin:4px 0 0}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-2px;background:var(--series-1)}
+.legend span.e::before{height:2px;vertical-align:3px;background:var(--expected)}
+@media (max-width:900px){.uploads{grid-template-columns:1fr}.split{grid-template-columns:1fr}.wide{grid-column:auto}}
+</style>
+</head>
+<body>
+<header>
+  <h1>JE Analysis Tool &nbsp;·&nbsp; Journal Entry Testing &amp; TB Reconciliation</h1>
+  <span class="tag">Offline · runs on 127.0.0.1 · data never leaves this computer</span>
+  <button id="btnExit" title="Stop the tool and free memory" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)">⏻ Exit</button>
+</header>
+<main>
+
+<section class="card">
+  <h2><span class="step">1</span>Load your data</h2>
+  <div class="loadbar">
+    <div>
+      <button class="primary" id="btnPickAll">📂 Select my files</button>
+      <input type="file" id="pickAll" multiple accept=".csv,.txt,.xlsx,.xls,.xlsm" style="display:none">
+      <div class="muted" style="margin-top:6px">Select all 3 files together (hold <b>Ctrl</b> and click each file).<br>
+      The tool recognises the GL dump from its columns, and the Opening / Closing TB from the words
+      <b>opening</b> / <b>closing</b> in the file name.</div>
+    </div>
+    <div class="muted" style="align-self:center">— or load each file separately in the boxes below —</div>
+  </div>
+  <div class="uploads">
+    <div class="drop" data-kind="tb_open">
+      <span class="x" title="Remove">✕</span>
+      <h3>Opening Trial Balance</h3>
+      <div class="hint">Account_Code, Account_Name, Debit, Credit<br>— or a combined TB with Opening_/Closing_ Debit &amp; Credit</div>
+      <input type="file" accept=".csv,.txt,.xlsx,.xls,.xlsm">
+      <button class="pick" type="button">📂 Choose file</button>
+      <div class="status muted">or drag &amp; drop the file here</div>
+    </div>
+    <div class="drop" data-kind="tb_close">
+      <span class="x" title="Remove">✕</span>
+      <h3>Closing Trial Balance</h3>
+      <div class="hint">Account_Code, Account_Name, Debit, Credit<br>(not needed if a combined TB was uploaded)</div>
+      <input type="file" accept=".csv,.txt,.xlsx,.xls,.xlsm">
+      <button class="pick" type="button">📂 Choose file</button>
+      <div class="status muted">or drag &amp; drop the file here</div>
+    </div>
+    <div class="drop" data-kind="gl">
+      <span class="x" title="Remove">✕</span>
+      <h3>GL Entry Dump</h3>
+      <div class="hint">Required: Journal_No, Posting_Date, Account_Code, Debit, Credit<br>Optional: Entry_Time, Account_Name, Narration, Source, User, Period</div>
+      <input type="file" accept=".csv,.txt,.xlsx,.xls,.xlsm">
+      <button class="pick" type="button">📂 Choose file</button>
+      <div class="status muted">or drag &amp; drop the file here</div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <span class="muted">Templates:</span>
+    <a class="btn" href="/templates/TB_Opening_Template.csv">Opening TB</a>
+    <a class="btn" href="/templates/TB_Closing_Template.csv">Closing TB</a>
+    <a class="btn" href="/templates/TB_Combined_Template.csv">Combined TB</a>
+    <a class="btn" href="/templates/GL_Dump_Template.csv">GL dump</a>
+  </div>
+  <details>
+    <summary>Standard input format</summary>
+    <table class="fmt">
+      <tr><th>File</th><th>Column</th><th>Req.</th><th>Used for</th></tr>
+      <tr><td rowspan="4">Opening TB / Closing TB</td><td>Account_Code</td><td>Yes</td><td>Key for reconciliation</td></tr>
+      <tr><td>Account_Name</td><td>No</td><td>Display</td></tr>
+      <tr><td>Debit</td><td>Yes</td><td rowspan="2">Balance = Debit − Credit (a single signed Amount column is also accepted)</td></tr>
+      <tr><td>Credit</td><td>Yes</td></tr>
+      <tr><td rowspan="11">GL dump<br>(one row per journal line)</td><td>Journal_No</td><td>Yes</td><td>Out-of-balance, duplicates, missing sequence, combinations</td></tr>
+      <tr><td>Posting_Date</td><td>Yes</td><td>Weekends, specific dates, period, cut-off (dd-mm-yyyy or yyyy-mm-dd; may include time)</td></tr>
+      <tr><td>Account_Code</td><td>Yes</td><td>Reconciliation, account summaries, combinations</td></tr>
+      <tr><td>Debit / Credit</td><td>Yes</td><td>All amount tests (or one signed Amount column: Dr +, Cr −)</td></tr>
+      <tr><td>Entry_Time</td><td>No</td><td>Entries posted at specific times (HH:MM)</td></tr>
+      <tr><td>Account_Name</td><td>No</td><td>Display</td></tr>
+      <tr><td>Narration</td><td>No</td><td>Specific comments / blank narration</td></tr>
+      <tr><td>Source</td><td>No</td><td>By journal source, balances by source</td></tr>
+      <tr><td>User</td><td>No</td><td>By user</td></tr>
+      <tr><td>Period</td><td>No</td><td>Derived as YYYY-MM from Posting_Date when blank</td></tr>
+      <tr><td colspan="3" class="muted">Common ERP / Tally headers (Voucher No, Date, Ledger, Dr, Cr, Created By, Voucher Type…) are recognised automatically.</td></tr>
+    </table>
+  </details>
+</section>
+
+<section class="card">
+  <h2><span class="step">2</span>Parameters <span class="muted" style="font-weight:normal">— defaults work for most engagements</span></h2>
+  <div class="params" id="params"></div>
+  <div class="row" style="margin-top:16px">
+    <button class="primary" id="btnRun" disabled>Run analysis</button>
+    <span class="muted" id="runMsg">Upload the trial balance(s) and GL dump to begin.</span>
+  </div>
+</section>
+
+<section id="results">
+  <div class="row" style="justify-content:space-between;margin-bottom:10px">
+    <h2 style="margin:0"><span class="step">3</span>Results <span class="muted" id="runInfo" style="font-weight:normal"></span></h2>
+    <a class="btn" id="btnXlsx" href="/api/report.xlsx" style="background:var(--brand);color:#fff;border-color:var(--brand);font-weight:600">⬇ Download Excel workpaper</a>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="card" style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 18px">
+    <div class="tabs" id="tabs">
+      <button data-p="overview" class="on">Overview</button>
+      <button data-p="recon">TB Reconciliation</button>
+      <button data-p="criteria">Criteria detail</button>
+      <button data-p="master">Exceptions Master</button>
+      <button data-p="benford">Benford's Law</button>
+      <button data-p="validation">Data validation</button>
+    </div>
+    <div class="pane on" id="p-overview"><div class="grid-crit" id="critGrid"></div></div>
+    <div class="pane" id="p-recon">
+      <div id="reconHead"></div>
+      <div class="viewer" id="v-recon"></div>
+    </div>
+    <div class="pane" id="p-criteria">
+      <div class="split"><div class="clist" id="clist"></div><div class="viewer" id="v-crit"></div></div>
+    </div>
+    <div class="pane" id="p-master"><div class="viewer" id="v-master"></div></div>
+    <div class="pane" id="p-benford"><div id="benfordBox"></div></div>
+    <div class="pane" id="p-validation"><div id="valHead"></div><div class="viewer" id="v-val"></div></div>
+  </div>
+</section>
+</main>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const fmtN = new Intl.NumberFormat('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const fmtI = new Intl.NumberFormat('en-IN');
+let CFG = null, SUM = null, LOADED = {tb_open: null, tb_close: null, gl: null};
+
+function toast(msg, err) {
+  const t = $('#toast'); t.textContent = msg; t.className = err ? 'err' : ''; t.style.display = 'block';
+  clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', err ? 9000 : 3000);
+}
+const TOKEN = '__JE_TOKEN__';   // per-session secret inserted by the local server
+const withToken = (opts = {}) => ({...opts, headers: {...(opts.headers || {}), 'X-JE-Token': TOKEN}});
+async function api(url, opts) {
+  const r = await fetch(url, withToken(opts));
+  const j = await r.json().catch(() => ({ok: false, error: 'Unexpected server response'}));
+  if (!r.ok || j.ok === false) throw new Error(j.error || r.statusText);
+  return j;
+}
+const fmtC = v => Math.abs(v) >= 1e7 ? '₹' + (v / 1e7).toFixed(2) + ' Cr' : Math.abs(v) >= 1e5 ? '₹' + (v / 1e5).toFixed(2) + ' L' : '₹' + fmtN.format(v);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+// ---------------------------------------------------------------- params
+const PARAM_UI = [
+  ['period_start', 'Audit period start (blank = financial year of the GL)', 'text', 'dd-mm-yyyy'],
+  ['period_end', 'Audit period end (blank = financial year of the GL)', 'text', 'dd-mm-yyyy'],
+  ['business_hours_start', 'Business hours start (C01)', 'text', 'HH:MM'],
+  ['business_hours_end', 'Business hours end (C01)', 'text', 'HH:MM'],
+  ['round_multiple', 'Rounded amount: multiple of (C02)', 'number'],
+  ['round_min_amount', 'Rounded amount: minimum (C02)', 'number'],
+  ['large_amount_threshold', 'Large amount threshold, 0 = auto 99th pct (C03)', 'number'],
+  ['weekend_days', 'Weekend days (C04)', 'text', 'Sat,Sun'],
+  ['ending_digits', 'Amount ends in (C10)', 'text'],
+  ['rare_combination_max', 'Rare account combination: used ≤ N journals (C13)', 'number'],
+  ['missing_seq_min_journals', 'Missing JEs: min journals per series (C06)', 'number'],
+  ['tolerance', 'Out-of-balance / reconciliation tolerance', 'number'],
+  ['fy_end', 'Financial year end (MM-DD)', 'text'],
+  ['specific_dates', 'Specific dates to test (C05), comma separated', 'textarea', 'e.g. 31-03-2025, 30-09-2024'],
+  ['comment_keywords', 'Narration keywords (C07), comma separated', 'textarea'],
+  ['include_national_holidays', 'Include 26-Jan, 15-Aug, 2-Oct (C05)', 'check'],
+  ['include_fy_end', 'Include financial year-end date (C05)', 'check'],
+  ['flag_blank_narration', 'Flag blank narrations (C07)', 'check'],
+];
+function buildParams(d) {
+  $('#params').innerHTML = PARAM_UI.map(([k, l, t, ph]) => {
+    const v = d[k];
+    if (t === 'check') return `<div><label>&nbsp;</label><label class="chk"><input type="checkbox" id="pm_${k}" ${v ? 'checked' : ''}> ${esc(l)}</label></div>`;
+    if (t === 'textarea') return `<div class="wide"><label for="pm_${k}">${esc(l)}</label><textarea id="pm_${k}" placeholder="${esc(ph || '')}">${esc(v)}</textarea></div>`;
+    return `<div><label for="pm_${k}">${esc(l)}</label><input type="${t}" id="pm_${k}" value="${esc(v)}" placeholder="${esc(ph || '')}"></div>`;
+  }).join('');
+}
+function readParams() {
+  const p = {};
+  PARAM_UI.forEach(([k, , t]) => { const el = $('#pm_' + k); p[k] = t === 'check' ? el.checked : el.value; });
+  return p;
+}
+
+// ---------------------------------------------------------------- uploads
+function showLoaded(kind, info, err) {
+  const box = document.querySelector(`.drop[data-kind="${kind}"]`);
+  const st = box.querySelector('.status');
+  box.querySelectorAll('.warn').forEach(e => e.remove());
+  box.classList.remove('done', 'err');
+  if (err) { box.classList.add('err'); st.innerHTML = `<span style="color:var(--bad)">${esc(err)}</span>`; LOADED[kind] = null; }
+  else if (info) {
+    box.classList.add('done'); LOADED[kind] = info;
+    let s = `<b>${esc(info.file)}</b><br>${fmtI.format(info.rows)} rows`;
+    if (kind === 'gl') s += ` · ${fmtI.format(info.journals)} journals · ${fmtI.format(info.accounts)} accounts<br>${info.date_min} → ${info.date_max} · time stamp: ${info.time_available ? 'yes' : 'no'}`;
+    if (info.combined) s += ' · <b>combined opening + closing TB</b>';
+    st.innerHTML = s;
+    const warns = [...(info.warnings || [])];
+    if (info.issue_counts) Object.entries(info.issue_counts).forEach(([k, n]) => { if (n) warns.push(`${fmtI.format(n)} row(s): ${k.replaceAll('_', ' ')}`); });
+    warns.forEach(w => box.insertAdjacentHTML('beforeend', `<div class="warn">⚠ ${esc(w)}</div>`));
+  } else { LOADED[kind] = null; st.textContent = 'or drag & drop the file here'; }
+  updateRunState();
+}
+function updateRunState() {
+  const combined = LOADED.tb_open && LOADED.tb_open.combined;
+  const ready = LOADED.gl && LOADED.tb_open && (LOADED.tb_close || combined);
+  $('#btnRun').disabled = !ready;
+  const miss = [];
+  if (!LOADED.tb_open) miss.push('opening TB');
+  if (!LOADED.tb_close && !combined) miss.push('closing TB');
+  if (!LOADED.gl) miss.push('GL dump');
+  $('#runMsg').textContent = ready ? 'Ready.' : 'Still needed: ' + miss.join(', ') + '.';
+}
+async function upload(kind, file) {
+  const box = document.querySelector(`.drop[data-kind="${kind}"]`);
+  box.querySelector('.status').innerHTML = `Reading <b>${esc(file.name)}</b>…`;
+  try {
+    const j = await api('/api/upload?kind=' + kind, {method: 'POST', headers: {'X-Filename': encodeURIComponent(file.name)}, body: file});
+    showLoaded(kind, j.info);
+  } catch (e) { showLoaded(kind, null, e.message); }
+}
+document.querySelectorAll('.drop').forEach(box => {
+  const inp = box.querySelector('input'), kind = box.dataset.kind;
+  box.addEventListener('click', e => { if (!e.target.classList.contains('x')) inp.click(); });
+  inp.addEventListener('change', () => inp.files[0] && upload(kind, inp.files[0]));
+  box.addEventListener('dragover', e => { e.preventDefault(); box.classList.add('drag'); });
+  box.addEventListener('dragleave', () => box.classList.remove('drag'));
+  box.addEventListener('drop', e => { e.preventDefault(); box.classList.remove('drag'); e.dataTransfer.files[0] && upload(kind, e.dataTransfer.files[0]); });
+  box.querySelector('.x').addEventListener('click', async e => { e.stopPropagation(); inp.value = ''; await api('/api/clear?kind=' + kind, {method: 'POST'}); showLoaded(kind, null); });
+});
+$('#btnPickAll').onclick = () => $('#pickAll').click();
+$('#pickAll').addEventListener('change', async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  const errs = [];
+  for (const f of files) {
+    try {
+      const j = await api('/api/upload_auto', {method: 'POST', headers: {'X-Filename': encodeURIComponent(f.name)}, body: f});
+      showLoaded(j.kind, j.info);
+    } catch (err) { errs.push(err.message); }
+  }
+  if (errs.length) toast(errs.join('  |  '), true); else toast(`${files.length} file(s) loaded`);
+});
+
+// ---------------------------------------------------------------- run
+$('#btnRun').onclick = async () => {
+  const b = $('#btnRun'); b.disabled = true; b.innerHTML = '<span class="spinner"></span>Analysing…';
+  try {
+    const j = await api('/api/run', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(readParams())});
+    SUM = j.summary; renderResults(); $('#results').style.display = 'block';
+    $('#results').scrollIntoView({behavior: 'smooth'});
+  } catch (e) { toast(e.message, true); }
+  b.innerHTML = 'Run analysis'; updateRunState();
+};
+
+// ---------------------------------------------------------------- generic table viewer
+const NUMCOL = /(debit|credit|amount|balance|movement|difference|closing|opening|net|value|total)/i;
+function viewer(el, key, title, sub) {
+  const st = {key, offset: 0, limit: 200, q: ''};
+  el.innerHTML = `${title ? `<h3>${esc(title)}</h3>` : ''}${sub ? `<div class="muted">${sub}</div>` : ''}
+    <div class="pager"><input placeholder="Search rows…"><span class="cnt"></span>
+    <button class="prev">‹ Prev</button><button class="next">Next ›</button></div><div class="tblwrap"></div>`;
+  const load = async () => {
+    try {
+      const d = await api(`/api/rows?key=${encodeURIComponent(st.key)}&offset=${st.offset}&limit=${st.limit}&q=${encodeURIComponent(st.q)}`);
+      const numIdx = new Set();
+      d.columns.forEach((c, i) => { if (d.rows.some(r => typeof r[i] === 'number') && (NUMCOL.test(c) || d.rows.every(r => r[i] === null || typeof r[i] === 'number'))) numIdx.add(i); });
+      const head = '<tr>' + d.columns.map((c, i) => `<th${numIdx.has(i) ? ' style="text-align:right"' : ''}>${esc(c.replaceAll('_', ' '))}</th>`).join('') + '</tr>';
+      const body = d.rows.map(r => '<tr>' + r.map((v, i) => {
+        if (numIdx.has(i) && typeof v === 'number') {
+          const money = NUMCOL.test(d.columns[i]) || !Number.isInteger(v);
+          return `<td class="num${v < 0 ? ' neg' : ''}">${money ? fmtN.format(v) : fmtI.format(v)}</td>`;
+        }
+        return `<td title="${esc(v)}">${esc(v)}</td>`;
+      }).join('') + '</tr>').join('');
+      el.querySelector('.tblwrap').innerHTML = d.total ? `<table class="data">${head}${body}</table>` : '<div class="muted" style="padding:14px">No rows.</div>';
+      el.querySelector('.cnt').textContent = d.total ? `${fmtI.format(st.offset + 1)}–${fmtI.format(Math.min(st.offset + st.limit, d.total))} of ${fmtI.format(d.total)}` : '0 rows';
+      el.querySelector('.prev').disabled = st.offset === 0;
+      el.querySelector('.next').disabled = st.offset + st.limit >= d.total;
+    } catch (e) { el.querySelector('.tblwrap').innerHTML = `<div style="padding:14px;color:var(--bad)">${esc(e.message)}</div>`; }
+  };
+  let h;
+  el.querySelector('input').addEventListener('input', e => { clearTimeout(h); h = setTimeout(() => { st.q = e.target.value; st.offset = 0; load(); }, 300); });
+  el.querySelector('.prev').onclick = () => { st.offset = Math.max(0, st.offset - st.limit); load(); };
+  el.querySelector('.next').onclick = () => { st.offset += st.limit; load(); };
+  load();
+}
+
+// ---------------------------------------------------------------- results
+function critBadge(c) {
+  if (c.kind === 'info') return '<span class="pill info">Not performed</span>';
+  if (c.kind === 'summary') return `<span class="pill info">${fmtI.format(c.rows)} rows</span>`;
+  return c.journals ? `<span class="pill bad">${fmtI.format(c.journals)}</span>` : '<span class="pill ok">0</span>';
+}
+function renderResults() {
+  const s = SUM, rs = s.recon_summary, gi = s.gl_info;
+  $('#runInfo').textContent = `— run at ${s.run_at} in ${s.seconds}s`;
+  const recOk = rs.status === 'RECONCILED';
+  const exc = s.criteria.filter(c => c.kind === 'exception');
+  $('#kpis').innerHTML = [
+    ['GL journals', fmtI.format(gi.journals)], ['GL lines', fmtI.format(gi.rows)],
+    ['GL total debit', `<span title="${fmtN.format(gi.total_debit)}">${fmtC(gi.total_debit)}</span>`],
+    ['TB reconciliation', `<span class="pill ${recOk ? 'ok' : 'bad'}">${recOk ? '✔ Reconciled' : '✖ Not reconciled'}</span>`],
+    ['Accounts with difference', `${fmtI.format(rs.accounts_with_difference)} <span class="muted">/ ${fmtI.format(rs.accounts_total)}</span>`],
+    ['Net recon difference', `<span title="${fmtN.format(rs.net_difference)}">${fmtC(rs.net_difference)}</span>`],
+    ['Journals flagged', `${fmtI.format(s.master_count)} <span class="muted">(${(100 * s.master_count / Math.max(gi.journals, 1)).toFixed(1)}%)</span>`],
+    ['High-risk journals', `<span style="color:var(--bad)">${fmtI.format(s.master_bands.High || 0)}</span>`],
+  ].map(([l, v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
+
+  // overview cards
+  $('#critGrid').innerHTML = s.criteria.map(c => `
+    <div class="crit" data-id="${c.id}">
+      <div class="row" style="justify-content:space-between"><span class="t">${c.id} · ${esc(c.name)}</span>${critBadge(c)}</div>
+      <div class="s" style="margin-top:4px">${esc(c.description)}</div>
+      ${c.kind === 'exception' ? `<div class="s" style="margin-top:4px">Value ${fmtN.format(c.amount)} · ${c.pct_journals}% of journals</div>` : ''}
+      ${c.parameters ? `<div class="s">⚙ ${esc(c.parameters)}</div>` : ''}${c.note ? `<div class="s">ℹ ${esc(c.note)}</div>` : ''}
+    </div>`).join('');
+  document.querySelectorAll('.crit').forEach(el => el.onclick = () => { showTab('criteria'); selectCrit(el.dataset.id); });
+
+  // recon
+  const t = rs.totals;
+  $('#reconHead').innerHTML = `
+    <div class="row" style="gap:28px;align-items:flex-start;margin-bottom:6px">
+      <div><div class="muted">Formula</div><div style="font-size:13px">Difference = (Opening Dr − Opening Cr) + (GL Dr − GL Cr) − (Closing Dr − Closing Cr) → expected <b>0</b></div></div>
+      <div><span class="pill ${recOk ? 'ok' : 'bad'}">${rs.status}</span></div>
+    </div>
+    <table class="fmt checks"><tr><th>Control check</th><th>Left</th><th>Right</th><th>Difference</th><th>Result</th></tr>
+      ${rs.checks.map(c => `<tr><td>${esc(c.check)}</td><td class="num">${fmtN.format(c.left)}</td><td class="num">${fmtN.format(c.right)}</td><td class="num">${fmtN.format(c.difference)}</td><td><span class="pill ${c.ok ? 'ok' : 'bad'}">${c.ok ? 'OK' : 'FAIL'}</span></td></tr>`).join('')}
+    </table>
+    <table class="fmt"><tr><th></th><th>Opening Dr</th><th>Opening Cr</th><th>GL Dr</th><th>GL Cr</th><th>Closing Dr</th><th>Closing Cr</th><th>Difference</th></tr>
+      <tr><td><b>Totals</b></td>${['Opening_Debit','Opening_Credit','GL_Debit_Movement','GL_Credit_Movement','Closing_Debit','Closing_Credit','Difference'].map(k => `<td class="num">${fmtN.format(t[k])}</td>`).join('')}</tr></table>
+    <div class="muted" style="margin-top:8px">${fmtI.format(rs.accounts_matched)} matched · ${fmtI.format(rs.accounts_with_difference)} with difference · ${fmtI.format(rs.accounts_gl_not_in_tb)} in GL but not in TB · ${fmtI.format(rs.accounts_tb_moved_no_gl)} moved in TB without GL entries. Accounts with differences are listed first.</div>`;
+  viewer($('#v-recon'), 'recon');
+
+  // criteria list
+  $('#clist').innerHTML = s.criteria.map(c => `<div data-id="${c.id}"><span>${c.id} ${esc(c.name)}</span>${critBadge(c)}</div>`).join('');
+  document.querySelectorAll('#clist div').forEach(el => el.onclick = () => selectCrit(el.dataset.id));
+  selectCrit(s.criteria[0].id);
+
+  viewer($('#v-master'), 'master', `Exceptions Master — ${fmtI.format(s.master_count)} journals`,
+    'One row per flagged journal, ranked by composite risk score (weighted sum of criteria hit, max 100). High ≥ 40 · Medium 20–39 · Low &lt; 20. Use it to pick your sample.');
+  renderBenford();
+  $('#valHead').innerHTML = `<div class="muted">${fmtI.format(s.validation_count)} GL row issue(s). Row_No is the row in the uploaded file (header = row 1).</div>`;
+  viewer($('#v-val'), 'validation');
+}
+function selectCrit(id) {
+  const c = SUM.criteria.find(x => x.id === id);
+  document.querySelectorAll('#clist div').forEach(el => el.classList.toggle('on', el.dataset.id === id));
+  const sub = [esc(c.description), c.parameters ? '⚙ ' + esc(c.parameters) : '', c.note ? 'ℹ ' + esc(c.note) : '',
+    c.kind === 'exception' ? `<b>${fmtI.format(c.journals)}</b> journal(s) · value ${fmtN.format(c.amount)}` : ''].filter(Boolean).join(' &nbsp;|&nbsp; ');
+  viewer($('#v-crit'), id, `${c.id} — ${c.name}`, sub);
+}
+function showTab(p) {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  document.querySelectorAll('.pane').forEach(el => el.classList.toggle('on', el.id === 'p-' + p));
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.p));
+
+// ---------------------------------------------------------------- Benford chart (SVG)
+function renderBenford() {
+  const b = SUM.benford, box = $('#benfordBox');
+  if (!b.n) { box.innerHTML = '<div class="muted">Not enough data.</div>'; return; }
+  box.innerHTML = `<div class="muted">Absolute GL line amounts ≥ 10 · n = ${fmtI.format(b.n)}. Bars above the line with Z &gt; 1.96 are digit spikes worth drilling into (search the criteria tables for those amounts).</div>` +
+    Object.entries(b.tests).map(([t, info]) => `
+      <h3 style="margin:18px 0 2px;font-size:14px">${t === '1D' ? 'First digit test' : 'First-two digits test'} — MAD ${info.mad}
+      <span class="pill ${/Non/.test(info.conformity) ? 'bad' : /Marginal/.test(info.conformity) ? 'warn' : 'ok'}">${info.conformity}</span></h3>
+      <div class="legend"><span>Actual %</span><span class="e">Expected % (Benford)</span></div>
+      <div class="chart" id="ch_${t}"></div>`).join('') +
+    `<h3 style="margin:18px 0 2px;font-size:14px">First-two digits table</h3><div class="viewer" id="v-bf"></div>`;
+  Object.entries(b.tests).forEach(([t, info]) => drawBenford($('#ch_' + t), info.table));
+  viewer($('#v-bf'), 'benford_F2D');
+}
+function drawBenford(el, tbl) {
+  const ci = n => tbl.columns.indexOf(n);
+  const data = tbl.rows.map(r => ({d: r[ci('Digit')], a: r[ci('Actual_%')], e: r[ci('Expected_%')], z: r[ci('Z_Stat')], n: r[ci('Count')]}));
+  const W = Math.max(el.clientWidth || 900, 600), H = 240, m = {l: 40, r: 10, t: 10, b: 24};
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const max = Math.max(...data.map(x => Math.max(x.a, x.e))) * 1.1;
+  const bw = iw / data.length, y = v => m.t + ih - v / max * ih;
+  const ticks = [0, max / 4, max / 2, 3 * max / 4].map(v => +v.toFixed(1));
+  let svg = `<svg width="${W}" height="${H}" role="img" aria-label="Benford chart">`;
+  ticks.forEach(v => svg += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="#eceef1"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${v}%</text>`);
+  data.forEach((x, i) => {
+    const bx = m.l + i * bw + Math.max(1, bw * 0.12), w = Math.max(1, bw * 0.76), top = y(x.a);
+    const rr = Math.min(4, w / 2), hgt = m.t + ih - top;
+    svg += hgt > rr ? `<path d="M${bx},${m.t + ih} V${top + rr} Q${bx},${top} ${bx + rr},${top} H${bx + w - rr} Q${bx + w},${top} ${bx + w},${top + rr} V${m.t + ih} Z" fill="var(--series-1)"/>`
+                    : `<rect x="${bx}" y="${top}" width="${w}" height="${hgt}" fill="var(--series-1)"/>`;
+    if (data.length <= 10 || x.d % 10 === 0) svg += `<text x="${bx + w / 2}" y="${H - 8}" text-anchor="middle">${x.d}</text>`;
+  });
+  svg += `<polyline fill="none" stroke="var(--expected)" stroke-width="2" points="${data.map((x, i) => `${m.l + (i + .5) * bw},${y(x.e)}`).join(' ')}"/>`;
+  data.forEach((x, i) => svg += `<rect class="hit" data-i="${i}" x="${m.l + i * bw}" y="${m.t}" width="${bw}" height="${ih}" fill="transparent"/>`);
+  svg += '</svg><div class="tip"></div>';
+  el.innerHTML = svg;
+  const tip = el.querySelector('.tip');
+  el.querySelectorAll('.hit').forEach(r => {
+    r.addEventListener('mousemove', ev => {
+      const x = data[+r.dataset.i];
+      tip.innerHTML = `<b>Digit ${x.d}</b><br>Actual ${x.a.toFixed(2)}% (${fmtI.format(x.n)})<br>Expected ${x.e.toFixed(2)}%<br>Z ${x.z}${x.z > 1.96 && x.a > x.e ? ' — <b style="color:var(--bad)">spike</b>' : ''}`;
+      tip.style.display = 'block';
+      const bx = el.getBoundingClientRect();
+      tip.style.left = Math.min(ev.clientX - bx.left + 12, W - 160) + 'px'; tip.style.top = (ev.clientY - bx.top - 10) + 'px';
+      r.setAttribute('fill', 'rgba(0,0,0,.04)');
+    });
+    r.addEventListener('mouseleave', () => { tip.style.display = 'none'; r.setAttribute('fill', 'transparent'); });
+  });
+}
+
+// ---------------------------------------------------------------- keep-alive / exit
+// The tool runs without a console window: it stops when Exit is clicked,
+// ~20 s after its last tab is closed, or after 5 min with no open tab.
+setInterval(() => fetch('/api/ping', withToken({method: 'POST'})).catch(() => {}), 20000);
+window.addEventListener('pagehide', () => navigator.sendBeacon('/api/bye', TOKEN));
+$('#btnExit').onclick = async () => {
+  if (!confirm('Exit JE Analysis Tool? Unsaved results are cleared (download the Excel workpaper first).')) return;
+  try { await fetch('/api/shutdown', withToken({method: 'POST'})); } catch (e) {}
+  document.body.innerHTML = '<div style="max-width:520px;margin:120px auto;text-align:center;font:16px Segoe UI,Arial">' +
+    '<h2 style="color:#1f3864">JE Analysis Tool has been closed.</h2><p>You can close this browser tab.<br>' +
+    'To start again, double-click <b>JE_Analysis_Tool.exe</b>.</p></div>';
+};
+
+// ---------------------------------------------------------------- init
+(async () => {
+  fetch('/api/ping', withToken({method: 'POST'})).catch(() => {});
+  $('#btnXlsx').href = '/api/report.xlsx?t=' + encodeURIComponent(TOKEN);
+  CFG = await api('/api/config');
+  buildParams(CFG.defaults);
+  Object.entries(CFG.loaded).forEach(([k, v]) => v && showLoaded(k, v));
+  updateRunState();
+})();
+</script>
+</body>
+</html>
