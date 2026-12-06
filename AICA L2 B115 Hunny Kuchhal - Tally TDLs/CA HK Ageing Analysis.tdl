@@ -1,0 +1,836 @@
+;; ============================================================================
+;; File        : CA HK Ageing Analysis.tdl
+;; Project     : CA HK Ageing Analysis (Trade Receivables / Trade Payables)
+;; Purpose     : Gateway of Tally > "Ageing Analysis" with two party-wise, bill-date based
+;;               ageing reports: Trade Receivables (Sundry Debtors) and Trade Payables
+;;               (Sundry Creditors, with MSME / Non-MSME break-up on the Udyam number).
+;;               Up to 5 user-defined brackets (4 day limits), reset every session.
+;;               Enter on a party opens that party's bill-wise ageing.
+;; Author      : CA Hunny Kuchhal - 9034611970
+;; Created     : 28-Nov-2026   for TallyPrime Edit Log Release 7.1
+;; Version     : 1.1
+;; Change log  :
+;;   1.0  28-Nov-2026  Initial version
+;;   1.1  28-Nov-2026  Fix: every creditor showed Non-MSME. MSME now reads the ledger method
+;;                     MSMEUdyamRegNumber (the old MSMERegNumber is empty in this company).
+;;                     Fix: bill-wise drill-down came up empty. The report variables are now
+;;                     Volatile and listed in the drill-down report, and its Dr/Cr side comes
+;;                     from the party's own group.
+;;                     Change: MSME filter key Alt+M -> F6 (Alt+M is Tally's "M: Share").
+;; ----------------------------------------------------------------------------
+;; UDF register (this file)
+;;   20211  Logical  Company  CAHKAgeAnalysisEnabled   Add-On switch for Ageing Analysis
+;; Data changes: NONE. Read-only reports, nothing goes into the Edit Log.
+;; Basis       : Ageing days = As-on date - Bill date. Pending = bill-wise outstanding as on
+;;               the As-on date (Bills collection), same data as Outstandings > Receivables /
+;;               Payables. Only the normal side is bucketed (Dr bills for receivables, Cr bills
+;;               for payables); advances / On Account are shown in the memo lines below the total.
+;; ============================================================================
+
+
+;; ============================================================================
+;; 1. ADD-ON SWITCH  (F1 Help > TDL & Add-On > F6 Add-On Features)
+;; ============================================================================
+
+[System : UDF]
+	CAHKAgeAnalysisEnabled : Logical : 20211
+
+[System : Formula]
+	CAHKAgeAnaOn : $CAHKAgeAnalysisEnabled:Company:##SVCurrentCompany
+
+;; Same host part the other CA HK add-ons use (confirmed loading in Release 7.1)
+[#Part : CMP TallyShopFeatures Left]
+	Add : Line : At End : CA HK AGE Feature Line
+
+[Line : CA HK AGE Feature Line]
+	Fields : Medium Prompt, CA HK AGE Feature Field
+	Local  : Field : Medium Prompt : Info : "Enable Ageing Analysis (Receivables / Payables)"
+
+[Field : CA HK AGE Feature Field]
+	Use        : Logical Field
+	Storage    : CAHKAgeAnalysisEnabled
+	Set Always : Yes
+
+
+;; ============================================================================
+;; 2. MENU  (Gateway of Tally > Ageing Analysis > ...)
+;; ============================================================================
+
+[#Menu : Gateway of Tally]
+	Add     : Item : At End : "Ageing Analysis" : Menu : CA HK AGE Menu
+	Control : "Ageing Analysis" : @@CAHKAgeAnaOn
+
+[Menu : CA HK AGE Menu]
+	Title : "Ageing Analysis"
+	Item  : "Trade Receivables Ageing" : Display : CA HK AGE Recv Rpt
+	Item  : "Trade Payables Ageing"    : Display : CA HK AGE Pay Rpt
+	Item  : "Quit"                     : Quit
+
+
+;; ============================================================================
+;; 3. VARIABLES
+;; ============================================================================
+
+;; Day limits. A variable is only readable inside the reports that list it (tested in 7.1), and
+;; a report opened by Enter on a party only receives the caller's value when the variable is
+;; marked Volatile : Yes (Tally's documented drill-down pattern). The first version of this
+;; add-on had neither, so the bill-wise report came up empty. A change made with F5 stays while
+;; you drill into bills and come back, and resets to these defaults the next time the report is
+;; opened from the menu. 0 = limit not used (it and all later ones are ignored).
+[Variable : CAHKAgeL1]
+	Type       : Number
+	Default    : 30
+	Persistent : No
+	Volatile   : Yes
+
+[Variable : CAHKAgeL2]
+	Type       : Number
+	Default    : 60
+	Persistent : No
+	Volatile   : Yes
+
+[Variable : CAHKAgeL3]
+	Type       : Number
+	Default    : 90
+	Persistent : No
+	Volatile   : Yes
+
+[Variable : CAHKAgeL4]
+	Type       : Number
+	Default    : 180
+	Persistent : No
+	Volatile   : Yes
+
+;; R = receivables, P = payables (set by the menu entry's report)
+[Variable : CAHKAgeKind]
+	Type       : String
+	Default    : "R"
+	Persistent : No
+	Volatile   : Yes
+
+;; Payables only: All / MSME / Non-MSME
+[Variable : CAHKAgeMsmeSel]
+	Type       : String
+	Default    : "All"
+	Persistent : No
+
+;; Party chosen for the bill-wise drill-down
+[Variable : CAHKAgeParty]
+	Type       : String
+	Default    : ""
+	Persistent : No
+	Volatile   : Yes
+
+
+;; ============================================================================
+;; 4. REPORTS
+;; ============================================================================
+
+[Report : CA HK AGE Recv Rpt]
+	Use : CA HK AGE Base Rpt
+	Set : CAHKAgeKind : "R"
+
+[Report : CA HK AGE Pay Rpt]
+	Use : CA HK AGE Base Rpt
+	Set : CAHKAgeKind : "P"
+
+[Report : CA HK AGE Base Rpt]
+	Form     : CA HK AGE Form
+	Title    : if @@CAHKAgeIsRecv then $$LocaleString:"Trade Receivables Ageing" else $$LocaleString:"Trade Payables Ageing"
+	;; SVFromDate stays at Books Beginning, SVToDate is the As-on date (F2)
+	Variable : SVFromDate, SVToDate, CAHKAgeKind, CAHKAgeMsmeSel
+	Variable : CAHKAgeL1, CAHKAgeL2, CAHKAgeL3, CAHKAgeL4
+	Variable : SVPrintOrientation : String
+	Set      : SVFromDate         : @@CAHKAgeBooksBegin
+	Set      : SVToDate           : ##SVCurrentDate
+	Set      : CAHKAgeMsmeSel     : "All"
+	Set      : SVPrintOrientation : "Landscape"
+
+[Form : CA HK AGE Form]
+	Parts       : CA HK AGE Title Part, CA HK AGE Head Part, CA HK AGE Body Part
+	Width       : 100% Page
+	Height      : 100% Page
+	Button      : CA HK AGE AsOn Btn, CA HK AGE Bracket Btn, CA HK AGE Msme Btn
+	Page Break  : CA HK AGE PB Close, CA HK AGE PB Open
+
+
+;; ---------------------------------------------------------------- Title
+[Part : CA HK AGE Title Part]
+	Lines : CA HK AGE Cmp Line, CA HK AGE Name Line, CA HK AGE AsOn Line, CA HK AGE Basis Line
+
+[Line : CA HK AGE Cmp Line]
+	Field : CA HK AGE Cmp
+
+[Field : CA HK AGE Cmp]
+	Set As     : ##SVCurrentCompany
+	Style      : Normal Bold
+	Full Width : Yes
+
+[Line : CA HK AGE Name Line]
+	Field : CA HK AGE Name
+
+[Field : CA HK AGE Name]
+	Set As     : if @@CAHKAgeIsRecv then "Trade Receivables Ageing" else "Trade Payables Ageing"
+	Style      : Normal Bold
+	Full Width : Yes
+
+[Line : CA HK AGE AsOn Line]
+	Fields : CA HK AGE Pre, CA HK AGE AsOn
+	Local  : Field : CA HK AGE Pre : Set As : "As on - "
+
+[Field : CA HK AGE Pre]
+	Set As : ""
+	Width  : 10
+	Style  : Normal Bold
+
+[Field : CA HK AGE AsOn]
+	Type   : Date
+	Set As : ##SVToDate
+	Style  : Normal Bold
+	Width  : 14
+
+[Line : CA HK AGE Basis Line]
+	Field : CA HK AGE Basis
+
+[Field : CA HK AGE Basis]
+	Set As     : "Ageing on bill date" + (if @@CAHKAgeIsRecv then "" else "   |   Show: " + ##CAHKAgeMsmeSel)
+	Style      : Normal Italic
+	Full Width : Yes
+
+
+;; ---------------------------------------------------------------- Column headings
+[Part : CA HK AGE Head Part]
+	Lines : CA HK AGE Head Line
+
+[Line : CA HK AGE Head Line]
+	Fields : CA HK AGE HdParty, CA HK AGE HdType, CA HK AGE HdTotal, CA HK AGE HdS1, CA HK AGE HdS2, +
+	         CA HK AGE HdS3, CA HK AGE HdS4, CA HK AGE HdS5, CA HK AGE HdPct
+	Border : Thin Top Bottom
+
+[Field : CA HK AGE Hd]
+	Set As : ""
+	Style  : Normal Bold
+	Align  : Center
+
+[Field : CA HK AGE HdParty]
+	Use    : CA HK AGE Hd
+	Set As : "Party"
+	Width  : 32
+	Align  : Left
+
+[Field : CA HK AGE HdType]
+	Use       : CA HK AGE Hd
+	Set As    : "MSME"
+	Width     : 10
+	Border    : Thin Left
+	Invisible : @@CAHKAgeIsRecv
+
+[Field : CA HK AGE HdTotal]
+	Use    : CA HK AGE Hd
+	Set As : "Total (Rs.)"
+	Width  : 15
+	Border : Thin Left
+
+[Field : CA HK AGE HdS1]
+	Use    : CA HK AGE Hd
+	Set As : @@CAHKAgeCap1
+	Width  : 13
+	Border : Thin Left
+
+[Field : CA HK AGE HdS2]
+	Use       : CA HK AGE HdS1
+	Set As    : @@CAHKAgeCap2
+	Invisible : NOT @@CAHKAgeShow2
+
+[Field : CA HK AGE HdS3]
+	Use       : CA HK AGE HdS1
+	Set As    : @@CAHKAgeCap3
+	Invisible : NOT @@CAHKAgeShow3
+
+[Field : CA HK AGE HdS4]
+	Use       : CA HK AGE HdS1
+	Set As    : @@CAHKAgeCap4
+	Invisible : NOT @@CAHKAgeShow4
+
+[Field : CA HK AGE HdS5]
+	Use       : CA HK AGE HdS1
+	Set As    : @@CAHKAgeCap5
+	Invisible : NOT @@CAHKAgeShow5
+
+[Field : CA HK AGE HdPct]
+	Use    : CA HK AGE Hd
+	Set As : "% of Total"
+	Width  : 10
+	Border : Thin Left
+
+
+;; ---------------------------------------------------------------- Body: one line per party
+[Part : CA HK AGE Body Part]
+	Lines         : CA HK AGE Details
+	Bottom Lines  : CA HK AGE MsmeTot Line, CA HK AGE NonMsmeTot Line, CA HK AGE Total Line, +
+	                CA HK AGE Pct Line, CA HK AGE Memo1 Line, CA HK AGE Memo2 Line, CA HK AGE Memo3 Line
+	Repeat        : CA HK AGE Details : CA HK AGE Party Coll
+	Scroll        : Vertical
+	Common Border : Yes
+
+;; Cols = the column layout shared by party lines, total lines
+[Line : CA HK AGE Cols]
+	Fields : CA HK AGE Party, CA HK AGE Type, CA HK AGE Total, CA HK AGE S1, CA HK AGE S2, +
+	         CA HK AGE S3, CA HK AGE S4, CA HK AGE S5, CA HK AGE Pct
+
+;; Party line: Enter opens the party's bill-wise ageing
+[Line : CA HK AGE Details]
+	Use    : CA HK AGE Cols
+	Local  : Field : CA HK AGE Party : Display  : CA HK AGE Bills Rpt
+	Local  : Field : CA HK AGE Party : Variable : CAHKAgeParty
+	;; MSME selector (payables): hide the other section; totals below always cover everything
+	Empty  : NOT @@CAHKAgeRowSel
+
+[Field : CA HK AGE Party]
+	Set As : $CAHKParty
+	Width  : 32
+
+[Field : CA HK AGE Type]
+	Set As    : $CAHKMsmeT
+	Width     : 10
+	Align     : Center
+	Border    : Thin Left
+	Invisible : @@CAHKAgeIsRecv
+
+[Field : CA HK AGE Total]
+	Use    : Amount Field
+	Set As : $CAHKTot
+	Format : "No Zero, No Symbol"
+	Width  : 15
+	Border : Thin Left
+
+[Field : CA HK AGE S1]
+	Use    : Amount Field
+	Set As : $CAHKB1
+	Format : "No Zero, No Symbol"
+	Width  : 13
+	Border : Thin Left
+
+[Field : CA HK AGE S2]
+	Use       : CA HK AGE S1
+	Set As    : $CAHKB2
+	Invisible : NOT @@CAHKAgeShow2
+
+[Field : CA HK AGE S3]
+	Use       : CA HK AGE S1
+	Set As    : $CAHKB3
+	Invisible : NOT @@CAHKAgeShow3
+
+[Field : CA HK AGE S4]
+	Use       : CA HK AGE S1
+	Set As    : $CAHKB4
+	Invisible : NOT @@CAHKAgeShow4
+
+[Field : CA HK AGE S5]
+	Use       : CA HK AGE S1
+	Set As    : $CAHKB5
+	Invisible : NOT @@CAHKAgeShow5
+
+[Field : CA HK AGE Pct]
+	Use    : Amount Field
+	Set As : if @@CAHKAgeGrandTot = 0 then 0 else ($$Number:$CAHKTot * 100 / @@CAHKAgeGrandTot)
+	Format : "No Zero, No Symbol"
+	Width  : 10
+	Border : Thin Left
+
+
+;; ---------------------------------------------------------------- Total lines
+;; Payables: MSME and Non-MSME sub-totals, then the grand total
+[Line : CA HK AGE MsmeTot Line]
+	Use       : CA HK AGE Cols
+	Local     : Field : Default       : Style  : Normal Bold
+	Local     : Field : CA HK AGE Party : Set As : "Total - MSME"
+	Local     : Field : CA HK AGE Type  : Set As : ""
+	Local     : Field : CA HK AGE Total : Set As : @@CAHKAgeMsmeTotT
+	Local     : Field : CA HK AGE S1    : Set As : @@CAHKAgeMsmeTot1
+	Local     : Field : CA HK AGE S2    : Set As : @@CAHKAgeMsmeTot2
+	Local     : Field : CA HK AGE S3    : Set As : @@CAHKAgeMsmeTot3
+	Local     : Field : CA HK AGE S4    : Set As : @@CAHKAgeMsmeTot4
+	Local     : Field : CA HK AGE S5    : Set As : @@CAHKAgeMsmeTot5
+	Local     : Field : CA HK AGE Pct   : Set As : @@CAHKAgeMsmePct
+	Border    : Thin Top
+	Invisible : @@CAHKAgeIsRecv
+	Delete    : Empty
+
+[Line : CA HK AGE NonMsmeTot Line]
+	Use       : CA HK AGE MsmeTot Line
+	Local     : Field : CA HK AGE Party : Set As : "Total - Non-MSME"
+	Local     : Field : CA HK AGE Total : Set As : @@CAHKAgeNonTotT
+	Local     : Field : CA HK AGE S1    : Set As : @@CAHKAgeNonTot1
+	Local     : Field : CA HK AGE S2    : Set As : @@CAHKAgeNonTot2
+	Local     : Field : CA HK AGE S3    : Set As : @@CAHKAgeNonTot3
+	Local     : Field : CA HK AGE S4    : Set As : @@CAHKAgeNonTot4
+	Local     : Field : CA HK AGE S5    : Set As : @@CAHKAgeNonTot5
+	Local     : Field : CA HK AGE Pct   : Set As : @@CAHKAgeNonPct
+	Border    : No
+	Delete    : Border
+
+[Line : CA HK AGE Total Line]
+	Use    : CA HK AGE Cols
+	Local  : Field : Default           : Style  : Normal Bold
+	Local  : Field : CA HK AGE Party   : Set As : "Grand Total"
+	Local  : Field : CA HK AGE Type    : Set As : ""
+	Local  : Field : CA HK AGE Total   : Set As : @@CAHKAgeGrandTot
+	Local  : Field : CA HK AGE S1      : Set As : @@CAHKAgeTot1
+	Local  : Field : CA HK AGE S2      : Set As : @@CAHKAgeTot2
+	Local  : Field : CA HK AGE S3      : Set As : @@CAHKAgeTot3
+	Local  : Field : CA HK AGE S4      : Set As : @@CAHKAgeTot4
+	Local  : Field : CA HK AGE S5      : Set As : @@CAHKAgeTot5
+	Local  : Field : CA HK AGE Pct     : Set As : 100
+	Border : Thin Top Bottom
+	Delete : Empty
+
+[Line : CA HK AGE Pct Line]
+	Use    : CA HK AGE Cols
+	Local  : Field : Default           : Style  : Normal Italic
+	Local  : Field : CA HK AGE Party   : Set As : "% of total outstanding"
+	Local  : Field : CA HK AGE Type    : Set As : ""
+	Local  : Field : CA HK AGE Total   : Set As : ""
+	Local  : Field : CA HK AGE S1      : Set As : @@CAHKAgePctS1
+	Local  : Field : CA HK AGE S2      : Set As : @@CAHKAgePctS2
+	Local  : Field : CA HK AGE S3      : Set As : @@CAHKAgePctS3
+	Local  : Field : CA HK AGE S4      : Set As : @@CAHKAgePctS4
+	Local  : Field : CA HK AGE S5      : Set As : @@CAHKAgePctS5
+	Local  : Field : CA HK AGE Pct     : Set As : ""
+	Delete : Empty
+
+;; Memo: pending bills on the normal side - ledger group balance = advances / On Account /
+;; balances of ledgers not kept bill-by-bill. Shown so the report ties back to the Trial Balance.
+[Line : CA HK AGE Memo1 Line]
+	Fields    : CA HK AGE MemoText, CA HK AGE MemoAmt
+	Local     : Field : CA HK AGE MemoText : Set As : "Total of pending bills above"
+	Local     : Field : CA HK AGE MemoAmt  : Set As : @@CAHKAgeGrandTot
+	Space Top : 0.5
+
+[Line : CA HK AGE Memo2 Line]
+	Fields : CA HK AGE MemoText, CA HK AGE MemoAmt
+	Local  : Field : CA HK AGE MemoText : Set As : "Less: Unadjusted advances / On Account / other ledger balances"
+	Local  : Field : CA HK AGE MemoAmt  : Set As : @@CAHKAgeGrandTot - @@CAHKAgeGroupBal
+
+[Line : CA HK AGE Memo3 Line]
+	Fields : CA HK AGE MemoText, CA HK AGE MemoAmt
+	Local  : Field : CA HK AGE MemoText : Set As : if @@CAHKAgeIsRecv then "Net Receivable (Sundry Debtors balance)" else "Net Payable (Sundry Creditors balance)"
+	Local  : Field : CA HK AGE MemoAmt  : Set As : @@CAHKAgeGroupBal
+	Local  : Field : Default            : Style  : Normal Bold
+
+[Field : CA HK AGE MemoText]
+	Set As : ""
+	Width  : 70
+
+[Field : CA HK AGE MemoAmt]
+	Use    : Amount Field
+	Format : "No Symbol"
+	Width  : 15
+
+
+;; ---------------------------------------------------------------- Page breaks (print)
+[Part : CA HK AGE PB Close]
+	Line : CA HK AGE Cont Line
+
+[Line : CA HK AGE Cont Line]
+	Field  : CA HK AGE Cont
+	Border : Full Thin Top
+
+[Field : CA HK AGE Cont]
+	Set As     : "Continued..."
+	Full Width : Yes
+	Align      : Right
+
+[Part : CA HK AGE PB Open]
+	Parts    : CA HK AGE Title Part, CA HK AGE Head Part
+	Vertical : Yes
+
+
+;; ============================================================================
+;; 5. BILL-WISE DRILL-DOWN  (Enter on a party)
+;; ============================================================================
+
+[Report : CA HK AGE Bills Rpt]
+	Form     : CA HK AGE Bills Form
+	Title    : "Bill-wise Ageing"
+	;; same variables as the party report: values come from the caller (Volatile, section 3)
+	Variable : CAHKAgeParty, CAHKAgeKind, CAHKAgeL1, CAHKAgeL2, CAHKAgeL3, CAHKAgeL4
+	Variable : SVPrintOrientation : String
+	Set      : SVPrintOrientation : "Landscape"
+
+[Form : CA HK AGE Bills Form]
+	Parts  : CA HK AGE BTitle Part, CA HK AGE BHead Part, CA HK AGE BBody Part
+	Width  : 100% Page
+	Height : 100% Page
+
+[Part : CA HK AGE BTitle Part]
+	Lines : CA HK AGE BCmp Line, CA HK AGE BParty Line, CA HK AGE BAsOn Line
+
+[Line : CA HK AGE BCmp Line]
+	Field : CA HK AGE Cmp
+
+[Line : CA HK AGE BParty Line]
+	Field : CA HK AGE BParty
+
+[Field : CA HK AGE BParty]
+	Set As     : ##CAHKAgeParty
+	Style      : Normal Bold
+	Full Width : Yes
+
+[Line : CA HK AGE BAsOn Line]
+	Fields : CA HK AGE Pre, CA HK AGE AsOn
+	Local  : Field : CA HK AGE Pre : Set As : "As on - "
+
+[Part : CA HK AGE BHead Part]
+	Lines : CA HK AGE BHead Line
+
+[Line : CA HK AGE BHead Line]
+	Fields : CA HK AGE HdDate, CA HK AGE HdRef, CA HK AGE HdDays, CA HK AGE HdTotal, CA HK AGE HdS1, +
+	         CA HK AGE HdS2, CA HK AGE HdS3, CA HK AGE HdS4, CA HK AGE HdS5
+	Border : Thin Top Bottom
+
+[Field : CA HK AGE HdDate]
+	Use    : CA HK AGE Hd
+	Set As : "Bill Date"
+	Width  : 12
+
+[Field : CA HK AGE HdRef]
+	Use    : CA HK AGE Hd
+	Set As : "Bill Reference"
+	Width  : 28
+	Border : Thin Left
+
+[Field : CA HK AGE HdDays]
+	Use    : CA HK AGE Hd
+	Set As : "Days"
+	Width  : 8
+	Border : Thin Left
+
+[Part : CA HK AGE BBody Part]
+	Lines         : CA HK AGE BDetails
+	Bottom Lines  : CA HK AGE BTotal Line
+	Repeat        : CA HK AGE BDetails : CA HK AGE Party Bills Coll
+	Scroll        : Vertical
+	Common Border : Yes
+
+[Line : CA HK AGE BCols]
+	Fields : CA HK AGE BDate, CA HK AGE BRef, CA HK AGE BDays, CA HK AGE BPend, CA HK AGE BS1, +
+	         CA HK AGE BS2, CA HK AGE BS3, CA HK AGE BS4, CA HK AGE BS5
+
+[Line : CA HK AGE BDetails]
+	Use : CA HK AGE BCols
+
+[Field : CA HK AGE BDate]
+	Type   : Date
+	Set As : $BillDate
+	Width  : 12
+
+[Field : CA HK AGE BRef]
+	Set As : $Name
+	Width  : 28
+	Border : Thin Left
+
+[Field : CA HK AGE BDays]
+	Use    : Number Field
+	Set As : $CAHKDays
+	Format : "No Comma"
+	Width  : 8
+	Border : Thin Left
+
+[Field : CA HK AGE BPend]
+	Use    : Amount Field
+	Set As : $CAHKPend
+	Format : "No Zero, No Symbol"
+	Width  : 15
+	Border : Thin Left
+
+[Field : CA HK AGE BS1]
+	Use    : Amount Field
+	Set As : if $CAHKBkt = 1 then $CAHKPend else 0
+	Format : "No Zero, No Symbol"
+	Width  : 13
+	Border : Thin Left
+
+[Field : CA HK AGE BS2]
+	Use       : CA HK AGE BS1
+	Set As    : if $CAHKBkt = 2 then $CAHKPend else 0
+	Invisible : NOT @@CAHKAgeShow2
+
+[Field : CA HK AGE BS3]
+	Use       : CA HK AGE BS1
+	Set As    : if $CAHKBkt = 3 then $CAHKPend else 0
+	Invisible : NOT @@CAHKAgeShow3
+
+[Field : CA HK AGE BS4]
+	Use       : CA HK AGE BS1
+	Set As    : if $CAHKBkt = 4 then $CAHKPend else 0
+	Invisible : NOT @@CAHKAgeShow4
+
+[Field : CA HK AGE BS5]
+	Use       : CA HK AGE BS1
+	Set As    : if $CAHKBkt = 5 then $CAHKPend else 0
+	Invisible : NOT @@CAHKAgeShow5
+
+[Line : CA HK AGE BTotal Line]
+	Use    : CA HK AGE BCols
+	Local  : Field : Default         : Style  : Normal Bold
+	Local  : Field : CA HK AGE BDate : Type   : String
+	Local  : Field : CA HK AGE BDate : Set As : ""
+	Local  : Field : CA HK AGE BRef  : Set As : "Total"
+	Local  : Field : CA HK AGE BDays : Type   : String
+	Local  : Field : CA HK AGE BDays : Set As : ""
+	Local  : Field : CA HK AGE BPend : Set As : @@CAHKAgeBTotT
+	Local  : Field : CA HK AGE BS1   : Set As : @@CAHKAgeBTot1
+	Local  : Field : CA HK AGE BS2   : Set As : @@CAHKAgeBTot2
+	Local  : Field : CA HK AGE BS3   : Set As : @@CAHKAgeBTot3
+	Local  : Field : CA HK AGE BS4   : Set As : @@CAHKAgeBTot4
+	Local  : Field : CA HK AGE BS5   : Set As : @@CAHKAgeBTot5
+	Border : Thin Top Bottom
+
+
+;; ============================================================================
+;; 6. BUTTONS
+;;    F2     As on date
+;;    F5     Ageing brackets (up to 5 brackets, 4 day limits)
+;;    F6     Payables: All / MSME / Non-MSME  (Alt+M is Tally's own "M: Share", so it never showed)
+;; ============================================================================
+
+[Button : CA HK AGE AsOn Btn]
+	Key    : F2
+	Title  : $$LocaleString:"As on Date"
+	Action : Modify Variables : CA HK AGE AsOn Rpt
+
+[Button : CA HK AGE Bracket Btn]
+	Key    : F5
+	Title  : $$LocaleString:"Ageing Brackets"
+	Action : Modify Variables : CA HK AGE Bracket Rpt
+
+;; Title shows what the next press will select
+[Button : CA HK AGE Msme Btn]
+	Key      : F6
+	Title    : if ##CAHKAgeMsmeSel = "All" then "Show MSME" else if ##CAHKAgeMsmeSel = "MSME" then "Show Non-MSME" else "Show All"
+	Action   : Set : CAHKAgeMsmeSel : if ##CAHKAgeMsmeSel = "All" then "MSME" else if ##CAHKAgeMsmeSel = "MSME" then "Non-MSME" else "All"
+	Inactive : @@CAHKAgeIsRecv
+
+;; ---- As on date (auto-mode report: changes SVToDate of the calling report only)
+[Report : CA HK AGE AsOn Rpt]
+	Form  : CA HK AGE AsOn Rpt
+	Title : $$LocaleString:"As on Date"
+
+[Form : CA HK AGE AsOn Rpt]
+	Part : CA HK AGE AsOn Rpt
+
+[Part : CA HK AGE AsOn Rpt]
+	Line : CA HK AGE AsOn Rpt
+
+[Line : CA HK AGE AsOn Rpt]
+	Fields : Medium Prompt, CA HK AGE AsOn Input
+	Local  : Field : Medium Prompt : Info : "Ageing as on"
+
+[Field : CA HK AGE AsOn Input]
+	Use      : Short Date Field
+	Modifies : SVToDate
+	Variable : SVToDate
+
+;; ---- Brackets (auto-mode report: changes the 4 day limits)
+[Report : CA HK AGE Bracket Rpt]
+	Form  : CA HK AGE Bracket Rpt
+	Title : $$LocaleString:"Ageing Brackets (days)"
+
+[Form : CA HK AGE Bracket Rpt]
+	Part : CA HK AGE Bracket Rpt
+
+[Part : CA HK AGE Bracket Rpt]
+	Lines : CA HK AGE BrHint1, CA HK AGE BrHint2, CA HK AGE BrL1 Ln, CA HK AGE BrL2 Ln, +
+	        CA HK AGE BrL3 Ln, CA HK AGE BrL4 Ln
+
+[Line : CA HK AGE BrHint1]
+	Field : CA HK AGE BrHint1
+
+[Field : CA HK AGE BrHint1]
+	Info  : "Upper limit of each bracket in days, in ascending order. The last bracket is 'above' the last limit."
+	Style : Normal Italic
+	Width : 70
+
+[Line : CA HK AGE BrHint2]
+	Field : CA HK AGE BrHint2
+
+[Field : CA HK AGE BrHint2]
+	Info  : "Enter 0 to stop - that limit and all later ones are not used (maximum 5 brackets). Resets when Tally restarts."
+	Style : Normal Italic
+	Width : 70
+
+[Line : CA HK AGE BrL1 Ln]
+	Fields : Medium Prompt, CA HK AGE BrL1 In
+	Local  : Field : Medium Prompt : Info : "Bracket 1 up to (days)"
+
+[Line : CA HK AGE BrL2 Ln]
+	Fields : Medium Prompt, CA HK AGE BrL2 In
+	Local  : Field : Medium Prompt : Info : "Bracket 2 up to (days)"
+
+[Line : CA HK AGE BrL3 Ln]
+	Fields : Medium Prompt, CA HK AGE BrL3 In
+	Local  : Field : Medium Prompt : Info : "Bracket 3 up to (days)"
+
+[Line : CA HK AGE BrL4 Ln]
+	Fields : Medium Prompt, CA HK AGE BrL4 In
+	Local  : Field : Medium Prompt : Info : "Bracket 4 up to (days)"
+
+[Field : CA HK AGE BrL1 In]
+	Use      : Number Field
+	Format   : "No Comma"
+	Modifies : CAHKAgeL1
+	Variable : CAHKAgeL1
+	Validate : $$Value >= 0
+
+[Field : CA HK AGE BrL2 In]
+	Use      : CA HK AGE BrL1 In
+	Modifies : CAHKAgeL2
+	Variable : CAHKAgeL2
+	Validate : $$Value = 0 OR $$Value > #CAHKAGEBrL1In
+
+[Field : CA HK AGE BrL3 In]
+	Use      : CA HK AGE BrL1 In
+	Modifies : CAHKAgeL3
+	Variable : CAHKAgeL3
+	Validate : $$Value = 0 OR $$Value > #CAHKAGEBrL2In
+
+[Field : CA HK AGE BrL4 In]
+	Use      : CA HK AGE BrL1 In
+	Modifies : CAHKAgeL4
+	Variable : CAHKAgeL4
+	Validate : $$Value = 0 OR $$Value > #CAHKAGEBrL3In
+
+
+;; ============================================================================
+;; 7. DATA
+;; ============================================================================
+
+;; ---- 7.1 Pending bills of Sundry Debtors / Sundry Creditors as on SVToDate (normal side only)
+[Collection : CA HK AGE Bills Coll]
+	Type    : Bills
+	Filter  : CAHKAgeInGroupF, CAHKAgeBillDateF, CAHKAgeSideF
+	Fetch   : Name, Parent, BillDate, OpeningBalance, ClosingBalance
+	Compute : CAHKPend : $$Abs:$ClosingBalance
+	Compute : CAHKDays : @@CAHKAgeDays
+	Compute : CAHKBkt  : @@CAHKAgeBkt
+	Compute : CAHKMsme : @@CAHKAgeMsmeFlag
+
+;; ---- 7.2 Party-wise totals per bracket
+[Collection : CA HK AGE Party Coll]
+	Source Collection : CA HK AGE Bills Coll
+	By                : CAHKParty : $Parent
+	By                : CAHKMsmeT : $CAHKMsme
+	Aggr Compute      : CAHKTot   : Sum : $CAHKPend
+	Aggr Compute      : CAHKB1    : Sum : if $CAHKBkt = 1 then $CAHKPend else 0
+	Aggr Compute      : CAHKB2    : Sum : if $CAHKBkt = 2 then $CAHKPend else 0
+	Aggr Compute      : CAHKB3    : Sum : if $CAHKBkt = 3 then $CAHKPend else 0
+	Aggr Compute      : CAHKB4    : Sum : if $CAHKBkt = 4 then $CAHKPend else 0
+	Aggr Compute      : CAHKB5    : Sum : if $CAHKBkt = 5 then $CAHKPend else 0
+	Sort              : Default   : $CAHKMsmeT, $CAHKParty
+
+;; ---- 7.3 One party's pending bills (drill-down)
+;; Built straight on Bills (a Source Collection with a plain Filter returned nothing in 7.1 tests)
+[Collection : CA HK AGE Party Bills Coll]
+	Type    : Bills
+	;; The side (Dr / Cr) comes from the chosen party's own group, not from the Kind variable, so
+	;; this list can never come up empty because of a variable that was not passed down.
+	Filter  : CAHKAgePartyF, CAHKAgeBillDateF, CAHKAgePartySideF
+	Fetch   : Name, Parent, BillDate, OpeningBalance, ClosingBalance
+	Compute : CAHKPend : $$Abs:$ClosingBalance
+	Compute : CAHKDays : @@CAHKAgeDays
+	Compute : CAHKBkt  : @@CAHKAgeBkt
+	Sort    : Default : $BillDate, $Name
+
+
+;; ============================================================================
+;; 8. FORMULAE
+;; ============================================================================
+
+[System : Formula]
+	CAHKAgeBooksBegin : $BooksFrom:Company:##SVCurrentCompany
+	CAHKAgeIsRecv     : ##CAHKAgeKind = "R"
+
+	;; ---- bill filters
+	CAHKAgeInGroupF   : if @@CAHKAgeIsRecv then $$IsLedOfGrp:$Parent:$$GroupSundryDebtors else $$IsLedOfGrp:$Parent:$$GroupSundryCreditors
+	;; $$Date: makes the As-on value a true date whether it arrives as a date or as text
+	CAHKAgeBillDateF  : $BillDate <= $$Date:##SVToDate
+	;; Debit pending for receivables, credit pending for payables ($$IsCr is not available in 7.1)
+	CAHKAgeSideF      : NOT ($$IsEmpty:$ClosingBalance) AND (if @@CAHKAgeIsRecv then $$IsDr:$ClosingBalance else NOT $$IsDr:$ClosingBalance)
+	CAHKAgePartyF     : $Parent = ##CAHKAgeParty
+	CAHKAgePartyIsRecv : $$IsLedOfGrp:##CAHKAgeParty:$$GroupSundryDebtors
+	CAHKAgePartySideF : NOT ($$IsEmpty:$ClosingBalance) AND (if @@CAHKAgePartyIsRecv then $$IsDr:$ClosingBalance else NOT $$IsDr:$ClosingBalance)
+
+	;; ---- days and bracket number (evaluated on each bill; uses the day limits)
+	CAHKAgeDays       : if $BillDate > $$Date:##SVToDate then 0 else $$Number:($$Date:##SVToDate - $BillDate)
+	CAHKAgeK1         : ##CAHKAgeL1 > 0
+	CAHKAgeK2         : @@CAHKAgeK1 AND ##CAHKAgeL2 > ##CAHKAgeL1
+	CAHKAgeK3         : @@CAHKAgeK2 AND ##CAHKAgeL3 > ##CAHKAgeL2
+	CAHKAgeK4         : @@CAHKAgeK3 AND ##CAHKAgeL4 > ##CAHKAgeL3
+	CAHKAgeBkt        : if NOT @@CAHKAgeK1 then 1 else if $CAHKDays <= ##CAHKAgeL1 then 1 else if NOT @@CAHKAgeK2 then 2 else if $CAHKDays <= ##CAHKAgeL2 then 2 else if NOT @@CAHKAgeK3 then 3 else if $CAHKDays <= ##CAHKAgeL3 then 3 else if NOT @@CAHKAgeK4 then 4 else if $CAHKDays <= ##CAHKAgeL4 then 4 else 5
+
+	;; ---- which bracket columns exist
+	CAHKAgeShow2      : @@CAHKAgeK1
+	CAHKAgeShow3      : @@CAHKAgeK2
+	CAHKAgeShow4      : @@CAHKAgeK3
+	CAHKAgeShow5      : @@CAHKAgeK4
+
+	;; ---- captions: 0-30, 31-60, 61-90, 91-180, Above 180
+	CAHKAgeCap1       : if @@CAHKAgeK1 then "0-" + $$String:##CAHKAgeL1 + " days" else "All"
+	CAHKAgeCap2       : if @@CAHKAgeK2 then $$String:(##CAHKAgeL1 + 1) + "-" + $$String:##CAHKAgeL2 else "Above " + $$String:##CAHKAgeL1
+	CAHKAgeCap3       : if @@CAHKAgeK3 then $$String:(##CAHKAgeL2 + 1) + "-" + $$String:##CAHKAgeL3 else "Above " + $$String:##CAHKAgeL2
+	CAHKAgeCap4       : if @@CAHKAgeK4 then $$String:(##CAHKAgeL3 + 1) + "-" + $$String:##CAHKAgeL4 else "Above " + $$String:##CAHKAgeL3
+	CAHKAgeCap5       : "Above " + $$String:##CAHKAgeL4
+
+	;; ---- MSME = the creditor ledger has a UDYAM registration number filled in. The number is
+	;; held in the ledger method MSMEUdyamRegNumber (shown as "UDYAM Reg No." in Update Party MSME
+	;; Registration Details). The older MSMERegNumber method is empty in this company, which is
+	;; why the first version showed every creditor as Non-MSME.
+	CAHKAgeMsmeFlag   : if $$IsEmpty:$MSMEUdyamRegNumber:Ledger:$Parent then "Non-MSME" else "MSME"
+	;; MSME selector row test (payables); receivables always show every row
+	CAHKAgeRowSel     : @@CAHKAgeIsRecv OR ##CAHKAgeMsmeSel = "All" OR $CAHKMsmeT = ##CAHKAgeMsmeSel
+
+	;; ---- totals over the party collection
+	CAHKAgeGrandTot   : $$CollAmtTotal:CAHKAGEPartyColl:$CAHKTot
+	CAHKAgeTot1       : $$CollAmtTotal:CAHKAGEPartyColl:$CAHKB1
+	CAHKAgeTot2       : $$CollAmtTotal:CAHKAGEPartyColl:$CAHKB2
+	CAHKAgeTot3       : $$CollAmtTotal:CAHKAGEPartyColl:$CAHKB3
+	CAHKAgeTot4       : $$CollAmtTotal:CAHKAGEPartyColl:$CAHKB4
+	CAHKAgeTot5       : $$CollAmtTotal:CAHKAGEPartyColl:$CAHKB5
+
+	CAHKAgeMsmeTotT   : $$CollAmtTotal:CAHKAGEPartyColl:(if $CAHKMsmeT = "MSME" then $CAHKTot else 0)
+	CAHKAgeMsmeTot1   : $$CollAmtTotal:CAHKAGEPartyColl:(if $CAHKMsmeT = "MSME" then $CAHKB1 else 0)
+	CAHKAgeMsmeTot2   : $$CollAmtTotal:CAHKAGEPartyColl:(if $CAHKMsmeT = "MSME" then $CAHKB2 else 0)
+	CAHKAgeMsmeTot3   : $$CollAmtTotal:CAHKAGEPartyColl:(if $CAHKMsmeT = "MSME" then $CAHKB3 else 0)
+	CAHKAgeMsmeTot4   : $$CollAmtTotal:CAHKAGEPartyColl:(if $CAHKMsmeT = "MSME" then $CAHKB4 else 0)
+	CAHKAgeMsmeTot5   : $$CollAmtTotal:CAHKAGEPartyColl:(if $CAHKMsmeT = "MSME" then $CAHKB5 else 0)
+	CAHKAgeNonTotT    : @@CAHKAgeGrandTot - @@CAHKAgeMsmeTotT
+	CAHKAgeNonTot1    : @@CAHKAgeTot1 - @@CAHKAgeMsmeTot1
+	CAHKAgeNonTot2    : @@CAHKAgeTot2 - @@CAHKAgeMsmeTot2
+	CAHKAgeNonTot3    : @@CAHKAgeTot3 - @@CAHKAgeMsmeTot3
+	CAHKAgeNonTot4    : @@CAHKAgeTot4 - @@CAHKAgeMsmeTot4
+	CAHKAgeNonTot5    : @@CAHKAgeTot5 - @@CAHKAgeMsmeTot5
+	CAHKAgeMsmePct    : if @@CAHKAgeGrandTot = 0 then 0 else (@@CAHKAgeMsmeTotT * 100 / @@CAHKAgeGrandTot)
+	CAHKAgeNonPct     : if @@CAHKAgeGrandTot = 0 then 0 else (@@CAHKAgeNonTotT * 100 / @@CAHKAgeGrandTot)
+
+	;; ---- % of total outstanding per bracket
+	CAHKAgePctS1      : if @@CAHKAgeGrandTot = 0 then 0 else (@@CAHKAgeTot1 * 100 / @@CAHKAgeGrandTot)
+	CAHKAgePctS2      : if @@CAHKAgeGrandTot = 0 then 0 else (@@CAHKAgeTot2 * 100 / @@CAHKAgeGrandTot)
+	CAHKAgePctS3      : if @@CAHKAgeGrandTot = 0 then 0 else (@@CAHKAgeTot3 * 100 / @@CAHKAgeGrandTot)
+	CAHKAgePctS4      : if @@CAHKAgeGrandTot = 0 then 0 else (@@CAHKAgeTot4 * 100 / @@CAHKAgeGrandTot)
+	CAHKAgePctS5      : if @@CAHKAgeGrandTot = 0 then 0 else (@@CAHKAgeTot5 * 100 / @@CAHKAgeGrandTot)
+
+	;; ---- memo: group closing balance as on SVToDate, shown positive on its normal side
+	CAHKAgeGroupBal   : $$Abs:(if @@CAHKAgeIsRecv then $ClosingBalance:Group:$$GroupSundryDebtors else $ClosingBalance:Group:$$GroupSundryCreditors)
+
+	;; ---- drill-down totals
+	CAHKAgeBTotT      : $$CollAmtTotal:CAHKAGEPartyBillsColl:$CAHKPend
+	CAHKAgeBTot1      : $$CollAmtTotal:CAHKAGEPartyBillsColl:(if $CAHKBkt = 1 then $CAHKPend else 0)
+	CAHKAgeBTot2      : $$CollAmtTotal:CAHKAGEPartyBillsColl:(if $CAHKBkt = 2 then $CAHKPend else 0)
+	CAHKAgeBTot3      : $$CollAmtTotal:CAHKAGEPartyBillsColl:(if $CAHKBkt = 3 then $CAHKPend else 0)
+	CAHKAgeBTot4      : $$CollAmtTotal:CAHKAGEPartyBillsColl:(if $CAHKBkt = 4 then $CAHKPend else 0)
+	CAHKAgeBTot5      : $$CollAmtTotal:CAHKAGEPartyBillsColl:(if $CAHKBkt = 5 then $CAHKPend else 0)
+
+;; ============================================================================
+;; End of file
+;; ============================================================================
