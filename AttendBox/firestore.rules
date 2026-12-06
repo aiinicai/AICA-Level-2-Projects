@@ -1,0 +1,365 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== PRIMITIVES ====================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSha256(hash) {
+      return hash is string && hash.size() == 64 && hash.matches('^[a-f0-9]{64}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // No admin e-mail is hard-coded. The very first verified user to sign in on a fresh database
+    // may claim ownership: config/setup and admins/{uid} must be created together in one batch,
+    // and config/setup must not exist yet, so only one claim can ever succeed.
+    function isFirstAdminClaim(uid) {
+      return isVerifiedUser() &&
+        uid == request.auth.uid &&
+        !exists(/databases/$(database)/documents/config/setup) &&
+        existsAfter(/databases/$(database)/documents/config/setup) &&
+        getAfter(/databases/$(database)/documents/config/setup).data.ownerUid == request.auth.uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function hasBinding() {
+      return exists(/databases/$(database)/documents/userBindings/$(request.auth.uid));
+    }
+
+    function boundEmpId() {
+      return get(/databases/$(database)/documents/userBindings/$(request.auth.uid)).data.empId;
+    }
+
+    function isBoundTo(empId) {
+      return hasBinding() && boundEmpId() == empId;
+    }
+
+    function isActiveBoundEmployee(empId) {
+      return isBoundTo(empId) && get(/databases/$(database)/documents/employees/$(empId)).data.active == true;
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+    function isValidAdmin(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidLoginLookup(data) {
+      return data.keys().hasAll(['empId', 'code', 'active']) &&
+        data.keys().hasOnly(['empId', 'code', 'active']) &&
+        isValidId(data.empId) &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 32 &&
+        data.active is bool;
+    }
+
+    function isValidBinding(data, uid) {
+      return data.keys().hasAll(['uid', 'empId', 'pinHash', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'empId', 'pinHash', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        isValidId(data.empId) &&
+        isValidSha256(data.pinHash) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEmployee(data, empId) {
+      return data.keys().hasAll(['id', 'code', 'name', 'phone', 'pinHash', 'role', 'siteIds', 'shiftId', 'allowGps', 'allowWifi', 'active']) &&
+        data.keys().hasOnly(['id', 'code', 'name', 'phone', 'pinHash', 'role', 'siteIds', 'shiftId', 'allowGps', 'allowWifi', 'active']) &&
+        isValidId(data.id) &&
+        data.id == empId &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 32 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 32 &&
+        isValidSha256(data.pinHash) &&
+        data.role in ['admin', 'employee'] &&
+        data.siteIds is list && data.siteIds.size() <= 50 &&
+        (data.siteIds.size() == 0 || (data.siteIds[0] is string && data.siteIds[0].size() >= 1 && data.siteIds[0].size() <= 128)) &&
+        data.shiftId is string && data.shiftId.size() <= 128 &&
+        data.allowGps is bool &&
+        data.allowWifi is bool &&
+        data.active is bool;
+    }
+
+    function isValidSite(data, siteId) {
+      return data.keys().hasAll(['id', 'name', 'lat', 'lng', 'radiusM', 'officeIps']) &&
+        data.keys().hasOnly(['id', 'name', 'lat', 'lng', 'radiusM', 'officeIps']) &&
+        isValidId(data.id) &&
+        data.id == siteId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        data.radiusM is number && data.radiusM >= 20 && data.radiusM <= 50000 &&
+        data.officeIps is list && data.officeIps.size() <= 20 &&
+        (data.officeIps.size() == 0 || (data.officeIps[0] is string && data.officeIps[0].size() >= 1 && data.officeIps[0].size() <= 64));
+    }
+
+    function isValidShift(data, shiftId) {
+      return data.keys().hasAll(['id', 'name', 'start', 'end', 'graceMin']) &&
+        data.keys().hasOnly(['id', 'name', 'start', 'end', 'graceMin']) &&
+        isValidId(data.id) &&
+        data.id == shiftId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.start is string && data.start.size() == 5 && data.start.matches('^[0-2][0-9]:[0-5][0-9]$') &&
+        data.end is string && data.end.size() == 5 && data.end.matches('^[0-2][0-9]:[0-5][0-9]$') &&
+        data.graceMin is number && data.graceMin >= 0 && data.graceMin <= 240;
+    }
+
+    function isValidPunch(data, punchId) {
+      return data.keys().hasAll(['id', 'empId', 'empName', 'ownerUid', 'type', 'ts', 'serverTs', 'date', 'mode', 'siteId', 'siteName', 'device']) &&
+        data.keys().hasOnly(['id', 'empId', 'empName', 'ownerUid', 'type', 'ts', 'serverTs', 'date', 'mode', 'siteId', 'siteName', 'lat', 'lng', 'accuracyM', 'distanceM', 'ip', 'selfie', 'late', 'device', 'note']) &&
+        isValidId(data.id) &&
+        data.id == punchId &&
+        isValidId(data.empId) &&
+        data.empName is string && data.empName.size() >= 1 && data.empName.size() <= 120 &&
+        isValidId(data.ownerUid) &&
+        data.type in ['IN', 'OUT'] &&
+        data.ts is string && data.ts.size() >= 10 && data.ts.size() <= 40 &&
+        data.serverTs is timestamp &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.mode in ['GPS', 'WIFI', 'KIOSK', 'REGULARISED'] &&
+        data.siteId is string && data.siteId.size() <= 128 &&
+        data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 120 &&
+        (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
+        (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
+        (!('accuracyM' in data) || (data.accuracyM is number && data.accuracyM >= 0 && data.accuracyM <= 100000)) &&
+        (!('distanceM' in data) || (data.distanceM is number && data.distanceM >= 0 && data.distanceM <= 500000)) &&
+        (!('ip' in data) || (data.ip is string && data.ip.size() >= 1 && data.ip.size() <= 64)) &&
+        (!('selfie' in data) || (data.selfie is string && data.selfie.size() <= 100000)) &&
+        (!('late' in data) || data.late is bool) &&
+        data.device is string && data.device.size() >= 1 && data.device.size() <= 120 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 500));
+    }
+
+    function isValidRequest(data, requestId) {
+      return data.keys().hasAll(['id', 'empId', 'empName', 'ownerUid', 'date', 'type', 'time', 'reason', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'empId', 'empName', 'ownerUid', 'date', 'type', 'time', 'reason', 'status', 'createdAt', 'decidedBy', 'decidedAt']) &&
+        isValidId(data.id) &&
+        data.id == requestId &&
+        isValidId(data.empId) &&
+        data.empName is string && data.empName.size() >= 1 && data.empName.size() <= 120 &&
+        isValidId(data.ownerUid) &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.type in ['IN', 'OUT'] &&
+        data.time is string && data.time.size() == 5 && data.time.matches('^[0-2][0-9]:[0-5][0-9]$') &&
+        data.reason is string && data.reason.size() >= 5 && data.reason.size() <= 500 &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        data.createdAt is timestamp &&
+        (!('decidedBy' in data) || (data.decidedBy is string && data.decidedBy.size() >= 1 && data.decidedBy.size() <= 120)) &&
+        (!('decidedAt' in data) || data.decidedAt is timestamp);
+    }
+
+    // ==================== COLLECTIONS ====================
+
+    match /config/{docId} {
+      // One-time ownership marker. Readable by signed-in users so the app can tell if the database is already claimed.
+      allow get: if isVerifiedUser() && docId == 'setup';
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        docId == 'setup' &&
+        !exists(/databases/$(database)/documents/config/setup) &&
+        incoming().keys().hasOnly(['ownerUid', 'createdAt']) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/admins/$(request.auth.uid));
+      allow update, delete: if false;
+    }
+
+    match /admins/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (uid == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(uid) &&
+        isValidAdmin(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        (isAdmin() || (isFirstAdminClaim(uid) && incoming().email == request.auth.token.email));
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(uid) && isAdmin() && uid != request.auth.uid;
+    }
+
+    match /loginLookups/{lookupId} {
+      // Strictly get-only by exact sha256(CODE:PIN) hash; never listable
+      allow get: if isVerifiedUser() && isValidSha256(lookupId);
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidSha256(lookupId) &&
+        isValidLoginLookup(incoming()) &&
+        isAdmin() &&
+        existsAfter(/databases/$(database)/documents/employees/$(incoming().empId));
+      allow update: if isVerifiedUser() &&
+        isValidSha256(lookupId) &&
+        isValidLoginLookup(incoming()) &&
+        isAdmin() &&
+        incoming().empId == existing().empId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['code', 'active']);
+      allow delete: if isVerifiedUser() && isValidSha256(lookupId) && isAdmin();
+    }
+
+    match /userBindings/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (uid == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(uid) &&
+        isValidBinding(incoming(), uid) &&
+        uid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/loginLookups/$(incoming().pinHash)) &&
+        get(/databases/$(database)/documents/loginLookups/$(incoming().pinHash)).data.empId == incoming().empId &&
+        get(/databases/$(database)/documents/loginLookups/$(incoming().pinHash)).data.active == true;
+      allow update: if isVerifiedUser() &&
+        isValidId(uid) &&
+        isValidBinding(incoming(), uid) &&
+        uid == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['empId', 'pinHash', 'updatedAt']) &&
+        exists(/databases/$(database)/documents/loginLookups/$(incoming().pinHash)) &&
+        get(/databases/$(database)/documents/loginLookups/$(incoming().pinHash)).data.empId == incoming().empId &&
+        get(/databases/$(database)/documents/loginLookups/$(incoming().pinHash)).data.active == true;
+      allow delete: if isVerifiedUser() && isValidId(uid) && (uid == request.auth.uid || isAdmin());
+    }
+
+    match /employees/{empId} {
+      allow get: if isVerifiedUser() && isValidId(empId) && (isAdmin() || isBoundTo(empId));
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(empId) &&
+        isValidEmployee(incoming(), empId) &&
+        isAdmin() &&
+        existsAfter(/databases/$(database)/documents/loginLookups/$(incoming().pinHash));
+      allow update: if isVerifiedUser() &&
+        isValidId(empId) &&
+        isValidEmployee(incoming(), empId) &&
+        isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'phone', 'pinHash', 'role', 'siteIds', 'shiftId', 'allowGps', 'allowWifi', 'active']) &&
+        existsAfter(/databases/$(database)/documents/loginLookups/$(incoming().pinHash));
+      allow delete: if isVerifiedUser() && isValidId(empId) && isAdmin();
+    }
+
+    match /sites/{siteId} {
+      allow get: if isVerifiedUser() && isValidId(siteId) && (
+        isAdmin() ||
+        (hasBinding() &&
+          get(/databases/$(database)/documents/employees/$(boundEmpId())).data.active == true &&
+          siteId in get(/databases/$(database)/documents/employees/$(boundEmpId())).data.siteIds)
+      );
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(siteId) &&
+        isValidSite(incoming(), siteId) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(siteId) &&
+        isValidSite(incoming(), siteId) &&
+        isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'lat', 'lng', 'radiusM', 'officeIps']);
+      allow delete: if isVerifiedUser() && isValidId(siteId) && isAdmin();
+    }
+
+    match /shifts/{shiftId} {
+      allow get: if isVerifiedUser() && isValidId(shiftId) && (
+        isAdmin() ||
+        (hasBinding() &&
+          get(/databases/$(database)/documents/employees/$(boundEmpId())).data.active == true &&
+          get(/databases/$(database)/documents/employees/$(boundEmpId())).data.shiftId == shiftId)
+      );
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(shiftId) &&
+        isValidShift(incoming(), shiftId) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(shiftId) &&
+        isValidShift(incoming(), shiftId) &&
+        isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'start', 'end', 'graceMin']);
+      allow delete: if isVerifiedUser() && isValidId(shiftId) && isAdmin();
+    }
+
+    match /punches/{punchId} {
+      allow get: if isVerifiedUser() && isValidId(punchId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(punchId) &&
+        isValidPunch(incoming(), punchId) &&
+        incoming().serverTs == request.time &&
+        exists(/databases/$(database)/documents/employees/$(incoming().empId)) &&
+        (
+          isAdmin() ||
+          (
+            incoming().ownerUid == request.auth.uid &&
+            incoming().mode in ['GPS', 'WIFI'] &&
+            isActiveBoundEmployee(incoming().empId) &&
+            isValidId(incoming().siteId) &&
+            incoming().siteId in get(/databases/$(database)/documents/employees/$(incoming().empId)).data.siteIds &&
+            exists(/databases/$(database)/documents/sites/$(incoming().siteId))
+          )
+        );
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(punchId) && isAdmin();
+    }
+
+    match /requests/{requestId} {
+      allow get: if isVerifiedUser() && isValidId(requestId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(requestId) &&
+        isValidRequest(incoming(), requestId) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        incoming().createdAt == request.time &&
+        !('decidedBy' in incoming()) &&
+        !('decidedAt' in incoming()) &&
+        exists(/databases/$(database)/documents/employees/$(incoming().empId)) &&
+        (isAdmin() || isActiveBoundEmployee(incoming().empId));
+      allow update: if isVerifiedUser() &&
+        isValidId(requestId) &&
+        isValidRequest(incoming(), requestId) &&
+        isAdmin() &&
+        existing().status == 'PENDING' &&
+        incoming().status in ['APPROVED', 'REJECTED'] &&
+        incoming().id == existing().id &&
+        incoming().empId == existing().empId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        'decidedBy' in incoming() &&
+        'decidedAt' in incoming() &&
+        incoming().decidedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedAt']) &&
+        existing().ownerUid != request.auth.uid &&
+        (!hasBinding() || existing().empId != boundEmpId());
+      allow delete: if isVerifiedUser() && isValidId(requestId) && isAdmin();
+    }
+  }
+}
