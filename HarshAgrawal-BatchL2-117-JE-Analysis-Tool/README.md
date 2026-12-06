@@ -195,3 +195,4 @@ Windows setup, and it gives them:
 * a Start-menu entry and an optional desktop shortcut,
 * an entry in Settings > Apps, with an uninstaller,
 * no admin rights needed (it installs under the user's AppData\Local\Programs).
+**Download Tool**https://github.com/Harsh-ag91/AICA-Level-2B117-JE-Analysis-Tool/releases/download/v1.0/JE_Analysis_Tool.exe
