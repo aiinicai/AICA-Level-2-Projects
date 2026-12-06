@@ -196,3 +196,4 @@ Windows setup, and it gives them:
 * an entry in Settings > Apps, with an uninstaller,
 * no admin rights needed (it installs under the user's AppData\Local\Programs).
 **Download Tool**https://github.com/Harsh-ag91/AICA-Level-2B117-JE-Analysis-Tool/releases/download/v1.0/JE_Analysis_Tool.exe
+**Harsh Agrawal** - AICA Level 2 capstone project.  Demo video: [[https://drive.google.com/file/d/1R2zbkiIlXyON8dPbq-w58uITxcwzpoZv/view?usp=sharing](https://youtu.be/AbCdEf12345)]
