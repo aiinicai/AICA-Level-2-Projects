@@ -1,35 +1,89 @@
-# Lordship Africa Payroll (Kenya)
+# NiftyThetaAI Flashy Multi-Index
 
-A desktop payroll app for Kenya written in Python. It uses only the standard library (Tkinter and SQLite), so there's nothing to install.
-
-## Run
-Double-click `Run_Payroll.bat`, or run `python app.py`. The first time it opens, it asks you to create the Admin login.
-
-Run the tests with `python -m unittest test_payroll -v`.
-
-## Statutory deductions (defaults as of Oct 2026, editable in Settings > Statutory Rates)
-| Item | Rule |
-|---|---|
-| PAYE | Monthly bands: 10% up to 24,000; 25% up to 32,333; 30% up to 500,000; 32.5% up to 800,000; 35% above. Personal relief 2,400 |
-| NSSF | 6% from the employee and 6% from the employer. Tier I goes up to the LEL and Tier II runs from the LEL to the UEL. Limits are applied by date: Feb 2026 onwards is 9,000 / 108,000 (max 6,480 each side) |
-| SHIF | 2.75% of gross, minimum 300. Deductible before PAYE |
-| Housing Levy | 1.5% from the employee and 1.5% from the employer. The employee's share is deductible before PAYE |
-| Allowable deductions | Pension up to 30,000, mortgage interest up to 30,000, post-retirement medical fund up to 15,000, disability exemption 150,000 |
-| Reliefs | Insurance relief at 15% of premiums, capped at 5,000 |
-| Benefits | Non-cash benefits of 5,000 or less are exempt. Car and housing benefits are always taxable |
-| Other | Secondary employment is taxed at a flat 35% with no relief. Consultants pay 5% WHT. NITA is 50 per employee |
-| Employment Act | Overtime at 1.5x and 2x. The app warns if deductions exceed 2/3 of wages or pay is below the minimum wage |
+Modern dark-themed desktop dashboard for **Nifty, BankNifty and Sensex**.
 
 ## Features
-- Employee master record with KRA PIN validation, CSV import and export, and pay for joiners and leavers pro-rated by days worked
-- Loans that count down and stop when paid off, plus recurring SACCO, HELB, welfare and union deductions
-- Monthly inputs: overtime, bonus, arrears, leave pay, absence and leave days, entered on screen or by CSV import
-- Payroll runs as a draft first, then the period is closed and locked (Admin only). Closing reduces loan balances and reopening restores them
-- Reports: payslips with year-to-date totals (HTML, print to PDF), payroll register, KRA P10, NSSF, SHIF and Housing Levy returns, a bank and M-Pesa payment file, the GL journal, a statutory summary with due dates (the 9th), and the P9A card
-- PAYE calculator that works both ways: from gross to net, and from a target net back to the gross needed
-- User accounts with roles, PBKDF2-hashed passwords, a full audit trail and database backup
 
-## Notes
-- Paste the P10 CSV into KRA's official iTax P10 Excel template and validate it there before uploading.
-- Check the rates whenever a new Finance Act or Legal Notice comes out. Changing a rate only affects payrolls you run after the change.
-- `payroll.db` holds confidential salary data, so keep it in a secure location and back it up regularly.
+* Flashy gradient UI
+* Live data fetch for NIFTY / BANKNIFTY / SENSEX
+* Metric cards (Spot, VIX, PCR, ATM IV)
+* Simple regime analysis in plain language
+* One-click launcher
+
+## Run
+
+Double-click **Run\_Flashy.bat**
+
+Or:
+
+```bash
+pip install -r requirements.txt
+python flashy\\\\\\\_app.py
+```
+
+Data source: NSE public endpoints (may be blocked sometimes). Manual override not included in this flashy version — fetch first then analyze.
+
+
+
+1\. Range-Bound Score (higher = better for selling options)
+
+| Condition | Points Added |
+
+| --- | --- |
+
+| India VIX < 13 | +30 |
+
+| India VIX between 13 and 16 | +15 |
+
+| India VIX > 16 | 0 (adds to trending instead) |
+
+| PCR between 1.05 and 1.40 | +25 |
+
+| PCR between 0.90 and 1.50 (but outside 1.05–1.40) | +10 |
+
+| PCR < 0.90 or > 1.50 | 0 (adds to trending) |
+
+| ATM IV < 15% | +20 |
+
+| ATM IV > 20% | 0 (adds to trending) |
+
+| Put OI Change much higher than Call OI Change (ratio > 0.3) | +15 |
+
+| Call OI Change much higher than Put OI Change (ratio < -0.3) | 0 (adds to trending) |
+
+| Opening Range < 50 points | +10 |
+
+| Opening Range > 100 points | 0 (adds to trending) |
+
+
+
+2\. Final Decision Logic
+
+
+
+Range probability is calculated from the total score.
+
+Then the app decides:
+
+
+
+| Range Probability | Result Shown | Advice |
+
+| --- | --- | --- |
+
+| ≥ 65% | Market is likely to stay in a range | Good day to sell options (Short Straddle/Strangle) |
+
+| 45% – 64% | Market is mixed / unclear | Okay for small position only |
+
+| < 45% | Market is likely to trend or be volatile | Avoid selling options today |
+
+
+
+
+
+3\. Simple Language Output
+
+The app converts the above into plain English with a short reason (mainly based on VIX and PCR).
+
+These are the only rules used. No machine learning — pure rule-based scoring.
+
