@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import icon %}
+{% block title %}Trends{% endblock %}
+{% block heading %}Trends{% endblock %}
+{% block content %}
+<section class="card">
+  <form class="trend-controls" id="trendForm">
+    <label class="field"><span>Scope</span>
+      <select name="scope" id="scope">
+        <option value="all">Whole organisation</option>
+        <option value="dept">Team</option>
+        <option value="emp">Employee</option>
+      </select></label>
+    <label class="field" id="deptField" hidden><span>Team</span>
+      <select name="dept">{% for d in depts %}<option>{{ d }}</option>{% endfor %}</select></label>
+    <label class="field" id="empField" hidden><span>Employee</span>
+      <select name="emp">{% for e in emps %}<option value="{{ e.id }}">{{ e.name }} ({{ e.emp_code }})</option>{% endfor %}</select></label>
+    <div class="field"><span>Period</span>
+      <div class="seg" role="radiogroup" aria-label="Period">
+        <label><input type="radio" name="gran" value="day"><span>Daily</span></label>
+        <label><input type="radio" name="gran" value="week" checked><span>Weekly</span></label>
+        <label><input type="radio" name="gran" value="month"><span>Monthly</span></label>
+      </div></div>
+    <label class="field"><span>From</span><input type="date" name="start" value="{{ default_start }}"></label>
+    <label class="field"><span>To</span><input type="date" name="end" value="{{ today.isoformat() }}" max="{{ today.isoformat() }}"></label>
+  </form>
+</section>
+
+<section class="kpis" id="trendKpis"></section>
+
+<section class="card">
+  <div class="card-head"><h3 id="trendTitle">Attendance by type</h3>
+    <div class="seg" role="radiogroup" aria-label="Chart style">
+      <label><input type="radio" name="style" value="stack" checked><span>Stacked</span></label>
+      <label><input type="radio" name="style" value="line"><span>Lines</span></label>
+      <label><input type="radio" name="style" value="share"><span>100%</span></label>
+    </div>
+  </div>
+  <div class="chart-box tall"><canvas id="trendChart"></canvas></div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h3>Office share over time</h3><span class="muted small">WFO ÷ (WFO + WFH). Dashed line = 40% (2 of 5 working days)</span></div>
+  <div class="chart-box"><canvas id="pctChart"></canvas></div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const form = document.getElementById('trendForm');
+  const scope = document.getElementById('scope');
+  const kpis = document.getElementById('trendKpis');
+  let data = null;
+  const styleVal = () => document.querySelector('input[name=style]:checked').value;
+  async function load() {
+    document.getElementById('deptField').hidden = scope.value !== 'dept';
+    document.getElementById('empField').hidden = scope.value !== 'emp';
+    const fd = new FormData(form), p = new URLSearchParams();
+    p.set('gran', fd.get('gran')); p.set('start', fd.get('start')); p.set('end', fd.get('end'));
+    if (scope.value === 'dept') p.set('dept', fd.get('dept'));
+    if (scope.value === 'emp') p.set('emp', fd.get('emp'));
+    const res = await fetch('/api/trend?' + p);
+    data = await res.json();
+    const sel = scope.value === 'dept' ? fd.get('dept') : scope.value === 'emp' ? form.emp.selectedOptions[0].text : 'Whole organisation';
+    document.getElementById('trendTitle').textContent = 'Attendance by type · ' + sel;
+    render();
+  }
+  function render() {
+    YP.stackedChart('trendChart', data, {mode: styleVal()});
+    YP.pctChart('pctChart', data);
+    const tot = {}; let all = 0;
+    Object.entries(data.series).forEach(([k, v]) => { tot[k] = v.reduce((a, b) => a + b, 0); all += tot[k]; });
+    kpis.innerHTML = Object.entries(data.meta).map(([k, m]) =>
+      `<div class="kpi" style="--c:${m.color}"><small>${m.label}</small><strong>${tot[k]}</strong><span class="muted small">${all ? Math.round(100 * tot[k] / all) : 0}% of marked days</span></div>`).join('');
+  }
+  form.addEventListener('change', load);
+  document.querySelectorAll('input[name=style]').forEach(r => r.addEventListener('change', render));
+  load();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import icon, month_nav %}
+{% block title %}WFO defaulters{% endblock %}
+{% block heading %}WFO defaulters{% endblock %}
+{% block content %}
+{% set extra = '&dept=' ~ (dept or '') ~ '&show=' ~ show %}
+<section class="policy card">
+  <span class="kpi-ic" style="--c: #e11d48">{{ icon('alert', 20) }}</span>
+  <div>
+    <strong>Policy: at least {{ MIN_WFO }} Work-from-Office days in every 5-day work week (Mon–Fri). Saturday and Sunday are weekly offs.</strong>
+    <p class="muted small">A week is a <em>default</em> when office days fall short. Sick leave, leave and holidays on working days lower the requirement (e.g. 4 days of leave → 1 office day). Unmarked days don't. Only completed weeks are judged; each week counts in the month that holds its Thursday.</p>
+  </div>
+</section>
+
+<div class="toolbar">
+  {{ month_nav(url_for('admin_defaulters'), ym, prev, next, extra) }}
+  <form class="filters" method="get">
+    <input type="hidden" name="month" value="{{ ym }}">
+    <select name="dept" onchange="this.form.submit()"><option value="">All teams</option>{% for x in depts %}<option {{ 'selected' if x == dept }}>{{ x }}</option>{% endfor %}</select>
+    <select name="show" onchange="this.form.submit()"><option value="defaulters" {{ 'selected' if show != 'all' }}>Defaulters in {{ month_label(ym) }}</option><option value="all" {{ 'selected' if show == 'all' }}>Everyone</option></select>
+  </form>
+  <div class="toolbar-actions">
+    <a class="btn ghost" href="?month={{ ym }}{{ extra }}&format=csv">{{ icon('download', 16) }} CSV</a>
+    <a class="btn primary" href="?month={{ ym }}{{ extra }}&format=notices">{{ icon('mail', 16) }} Month-end notices (CSV)</a>
+  </div>
+</div>
+
+<div class="toast {{ 'success' if month_done else 'error' }} inline notice-info">{{ icon('mail' if month_done else 'alert', 18) }}<span>
+  {% if month_done %}{{ month_label(ym) }} is closed. Each defaulter sees their month-end notice on their <strong>Today</strong> page throughout {{ month_label(next) }}. Use <strong>Notice</strong> on a row to review, copy or email it.
+  {% else %}{{ month_label(ym) }} is still in progress — notices below are drafts based on completed weeks and are shown to employees only after the month closes.{% endif %}</span></div>
+
+<section class="kpis four">
+  <div class="kpi big" style="--c: #e11d48"><small>Defaulters · {{ month_label(ym) }}</small><strong>{{ d.month_people[ym] }}</strong><span class="muted small">of {{ headcount }} employees</span></div>
+  <div class="kpi big" style="--c: #f59e0b"><small>Default weeks · {{ month_label(ym) }}</small><strong>{{ d.month_totals[ym] }}</strong><span class="muted small">across {{ d.weeks_judged }} completed week{{ 's' if d.weeks_judged != 1 }}</span></div>
+  <div class="kpi big" style="--c: #7c3aed"><small>Repeat defaulters</small><strong>{{ repeat }}</strong><span class="muted small">defaulted in 3+ of last 6 months</span></div>
+  <div class="kpi big" style="--c: #4f46e5"><small>Defaulters per month</small><div class="chart-box xs"><canvas id="defTrend"></canvas></div></div>
+</section>
+
+<section class="card flush">
+  <div class="table-wrap">
+    <table class="table heat">
+      <thead><tr>
+        <th>Employee</th><th class="hide-sm">Team</th>
+        {% for m in d.months %}<th class="num{{ ' current' if m == ym }}">{{ month_label(m) }}</th>{% endfor %}
+        <th class="num">6-mo total</th><th class="hide-sm">Weeks in {{ month_label(ym) }}</th><th>Notice</th>
+      </tr></thead>
+      <tbody>
+      {% for r in rows %}
+      <tr class="{{ 'row-flag' if r.current }}">
+        <td><a class="person" href="{{ url_for('admin_employee', emp_id=r.emp.id, view='weekly', month=ym) }}"><span class="avatar sm">{{ r.emp.name|initials }}</span><span><strong>{{ r.emp.name }}</strong><small>{{ r.emp.emp_code }} · {{ r.emp.phone }}</small></span></a></td>
+        <td class="hide-sm">{{ r.emp.department }}</td>
+        {% for m in d.months %}
+        {% set c = r.counts[m] %}
+        <td class="num{{ ' current' if m == ym }}"><span class="heat-cell h{{ [c, 4]|min }}" title="{{ c }} of {{ r.judged[m] }} weeks below goal">{{ c if r.judged[m] else '–' }}</span></td>
+        {% endfor %}
+        <td class="num"><strong>{{ r.total }}</strong></td>
+        <td class="hide-sm"><div class="week-pills">{% for w in r.weeks %}<span class="wk {{ 'bad' if w.default else 'ok' }}" title="Week of {{ w.start.strftime('%d %b') }}: {{ w.wfo }}/{{ w.required }} office days">{{ w.wfo }}/{{ w.required }}</span>{% endfor %}</div></td>
+        <td>{% if r.notice %}
+          <button type="button" class="btn ghost sm notice-btn sev-{{ r.notice.severity }}" data-idx="{{ loop.index0 }}">{{ icon('mail', 14) }} Notice</button>
+          <template id="notice-{{ loop.index0 }}" data-name="{{ r.emp.name }}" data-email="{{ r.emp.email or '' }}" data-subject="{{ r.notice.subject }}" data-severity="{{ r.notice.severity }}">{{ r.notice.body }}</template>
+        {% else %}<span class="muted">—</span>{% endif %}</td>
+      </tr>
+      {% else %}<tr><td colspan="11" class="empty">No defaulters in {{ month_label(ym) }}. 🎉</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+<dialog id="noticeDlg" class="dialog wide">
+  <div class="stack">
+    <div class="card-head"><h3 id="nTitle">Notice</h3><span class="pill" id="nSev"></span></div>
+    <label class="field"><span>Subject</span><input id="nSubject" readonly></label>
+    <label class="field"><span>Message</span><textarea id="nBody" rows="16" readonly></textarea></label>
+    <div class="dlg-actions">
+      <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Close</button>
+      <button type="button" class="btn ghost" id="nCopy">{{ icon('copy', 16) }} Copy</button>
+      <a class="btn primary" id="nMail" href="#">{{ icon('mail', 16) }} Open in email</a>
+    </div>
+  </div>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+  const months = {{ d.months|tojson }}, people = {{ d.month_people|tojson }};
+  YP.sparkBar('defTrend', months.map(YP.monthLabel), months.map(m => people[m]), '#e11d48');
+  const dlg = document.getElementById('noticeDlg');
+  const sevText = {high: 'Escalation', medium: 'Warning', low: 'Reminder'};
+  document.querySelectorAll('.notice-btn').forEach(b => b.addEventListener('click', () => {
+    const t = document.getElementById('notice-' + b.dataset.idx);
+    const body = t.content.textContent.trim();
+    document.getElementById('nTitle').textContent = 'Notice for ' + t.dataset.name;
+    const sev = document.getElementById('nSev');
+    sev.textContent = sevText[t.dataset.severity]; sev.className = 'pill ' + ({high: 'bad', medium: 'warn', low: 'ok'})[t.dataset.severity];
+    document.getElementById('nSubject').value = t.dataset.subject;
+    document.getElementById('nBody').value = body;
+    document.getElementById('nMail').href = 'mailto:' + encodeURIComponent(t.dataset.email) +
+      '?subject=' + encodeURIComponent(t.dataset.subject) + '&body=' + encodeURIComponent(body);
+    dlg.showModal();
+  }));
+  document.getElementById('nCopy').addEventListener('click', async e => {
+    const text = document.getElementById('nSubject').value + '\n\n' + document.getElementById('nBody').value;
+    try { await navigator.clipboard.writeText(text); } catch (_) { document.getElementById('nBody').select(); document.execCommand('copy'); }
+    e.currentTarget.lastChild.textContent = ' Copied';
+  });
+</script>
+{% endblock %}

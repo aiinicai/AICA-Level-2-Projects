@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import icon, month_nav, type_bar %}
+{% block title %}Monthly summary{% endblock %}
+{% block heading %}Monthly summary{% endblock %}
+{% block content %}
+<div class="toolbar">
+  {{ month_nav(url_for('admin_monthly'), ym, prev, next) }}
+  <div class="toolbar-actions">
+    <a class="btn ghost" href="?month={{ ym }}&format=csv">{{ icon('download', 16) }} Summary CSV</a>
+    <a class="btn ghost" href="{{ url_for('export_attendance', month=ym) }}">{{ icon('download', 16) }} Raw attendance</a>
+  </div>
+</div>
+
+<section class="kpis four">
+  <div class="kpi big" style="--c: #4f46e5"><small>Headcount</small><strong>{{ headcount }}</strong><span class="muted small">{{ workdays }} working days so far (Mon–Fri)</span></div>
+  <div class="kpi big" style="--c: #0d9488"><small>Office share</small><strong>{{ tot.wfo_pct }}%</strong><span class="muted small">WFO ÷ (WFO + WFH)</span></div>
+  <div class="kpi big" style="--c: #16a34a"><small>Weekly compliance</small><strong>{{ comp if comp is not none else '—' }}{{ '%' if comp is not none }}</strong><span class="muted small">completed weeks only</span></div>
+  <div class="kpi big" style="--c: var(--nm)"><small>Unmarked days</small><strong>{{ tot.NM }}</strong><span class="muted small">working-day check-ins missed</span></div>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><h3>Attendance mix · {{ month_label(ym) }}</h3></div>
+    <div class="chart-box"><canvas id="mixChart"></canvas></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h3>Month over month</h3></div>
+    <div class="chart-box"><canvas id="momChart"></canvas></div>
+  </section>
+</div>
+
+<section class="card flush">
+  <div class="card-head padded"><h3>By team</h3></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Team</th><th class="num">People</th>
+        {% for code, label, color, ic in TYPES %}<th class="num" title="{{ label }}"><span class="th-dot" style="background: {{ color }}"></span>{{ code }}</th>{% endfor %}
+        <th class="num">NM</th><th class="hide-sm">Mix</th><th class="num">WFO %</th></tr></thead>
+      <tbody>
+      {% for d in depts %}
+      <tr><td><strong>{{ d.dept }}</strong></td><td class="num">{{ d.headcount }}</td>
+        {% for code, label, color, ic in TYPES %}<td class="num">{{ d.totals[code] }}</td>{% endfor %}
+        <td class="num muted">{{ d.totals.NM }}</td><td class="hide-sm mix">{{ type_bar(d.totals, d.totals.NM) }}</td><td class="num"><strong>{{ d.totals.wfo_pct }}%</strong></td></tr>
+      {% endfor %}
+      <tr class="total-row"><td>All teams</td><td class="num">{{ headcount }}</td>
+        {% for code, label, color, ic in TYPES %}<td class="num">{{ tot[code] }}</td>{% endfor %}
+        <td class="num">{{ tot.NM }}</td><td class="hide-sm mix">{{ type_bar(tot, tot.NM) }}</td><td class="num">{{ tot.wfo_pct }}%</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card flush">
+  <div class="card-head padded"><h3>Last 6 months</h3><a class="link" href="{{ url_for('admin_employees', month=ym) }}">Per-employee view {{ icon('right', 14) }}</a></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Month</th>{% for code, label, color, ic in TYPES %}<th class="num"><span class="th-dot" style="background: {{ color }}"></span>{{ code }}</th>{% endfor %}<th class="num">NM</th><th class="num">WFO %</th><th class="num">Compliance</th></tr></thead>
+      <tbody>
+      {% for h in history|reverse %}
+      <tr class="{{ 'row-current' if h.ym == ym }}"><td><a href="?month={{ h.ym }}"><strong>{{ month_label(h.ym) }}</strong></a></td>
+        {% for code, label, color, ic in TYPES %}<td class="num">{{ h.tot[code] }}</td>{% endfor %}
+        <td class="num muted">{{ h.tot.NM }}</td><td class="num">{{ h.tot.wfo_pct }}%</td><td class="num">{{ h.comp if h.comp is not none else '—' }}{{ '%' if h.comp is not none }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  const TYPES = {{ TYPES|tojson }};
+  const tot = {{ tot|tojson }};
+  YP.doughnut('mixChart', TYPES.map(t => t[1]).concat(['Not marked']), TYPES.map(t => tot[t[0]]).concat([tot.NM]), TYPES.map(t => t[2]).concat(['#cbd5e1']));
+  const hist = {{ history|tojson }};
+  YP.stackedChart('momChart', {
+    labels: hist.map(h => YP.monthLabel(h.ym)),
+    series: Object.fromEntries(TYPES.map(t => [t[0], hist.map(h => h.tot[t[0]])])),
+    wfo_pct: hist.map(h => h.tot.wfo_pct),
+    meta: {{ TYPE_META|tojson }}
+  }, {showPct: true});
+</script>
+{% endblock %}

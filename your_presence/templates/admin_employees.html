@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import icon, badge, month_nav, type_bar %}
+{% block title %}Employees{% endblock %}
+{% block heading %}Employees{% endblock %}
+{% block content %}
+{% set extra = '&dept=' ~ (dept or '') ~ '&q=' ~ q ~ '&sort=' ~ sort %}
+<div class="toolbar">
+  {{ month_nav(url_for('admin_employees'), ym, prev, next, extra) }}
+  <form class="filters" method="get">
+    <input type="hidden" name="month" value="{{ ym }}">
+    <div class="input-ic">{{ icon('search', 16) }}<input name="q" value="{{ q }}" placeholder="Name, code or phone"></div>
+    <select name="dept" onchange="this.form.submit()"><option value="">All teams</option>{% for d in depts %}<option {{ 'selected' if d == dept }}>{{ d }}</option>{% endfor %}</select>
+    <select name="sort" onchange="this.form.submit()">
+      {% for k, l in [('name','Sort: Name'),('wfo','Most office days'),('wfo_pct','Highest office %'),('defaults','Most defaults'),('nm','Most unmarked')] %}<option value="{{ k }}" {{ 'selected' if sort == k }}>{{ l }}</option>{% endfor %}
+    </select>
+  </form>
+  <div class="toolbar-actions">
+    <a class="btn ghost" href="?month={{ ym }}{{ extra }}&format=csv">{{ icon('download', 16) }} CSV</a>
+    <a class="btn primary" href="{{ url_for('admin_employee_form') }}">{{ icon('plus', 16) }} Add</a>
+  </div>
+</div>
+
+<section class="kpis">
+  {% for code, label, color, ic in TYPES %}<div class="kpi" style="--c: {{ color }}"><span class="kpi-ic">{{ icon(ic, 18) }}</span><small>{{ label }}</small><strong>{{ tot[code] }}</strong></div>{% endfor %}
+  <div class="kpi" style="--c: var(--nm)"><span class="kpi-ic">{{ icon('dash', 18) }}</span><small>Not marked</small><strong>{{ tot.NM }}</strong></div>
+  <div class="kpi" style="--c: #4f46e5"><span class="kpi-ic">{{ icon('users', 18) }}</span><small>Showing</small><strong>{{ rows|length }}</strong></div>
+</section>
+
+<section class="card flush">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr>
+        <th>Employee</th><th class="hide-sm">Team</th>
+        {% for code, label, color, ic in TYPES %}<th class="num" title="{{ label }}"><span class="th-dot" style="background: {{ color }}"></span>{{ code }}</th>{% endfor %}
+        <th class="num" title="Not marked">NM</th><th class="hide-sm">Mix</th><th class="num">WFO %</th><th class="num" title="Weeks below {{ MIN_WFO }} office days">Defaults</th>
+      </tr></thead>
+      <tbody>
+      {% for r in rows %}
+      <tr class="{{ 'row-flag' if r.defaults }}">
+        <td><a class="person" href="{{ url_for('admin_employee', emp_id=r.emp.id, month=ym) }}"><span class="avatar sm">{{ r.emp.name|initials }}</span><span><strong>{{ r.emp.name }}</strong><small>{{ r.emp.emp_code }} · {{ r.emp.phone }}</small></span></a></td>
+        <td class="hide-sm">{{ r.emp.department }}</td>
+        {% for code, label, color, ic in TYPES %}<td class="num">{{ r.counts[code] or '·' }}</td>{% endfor %}
+        <td class="num muted">{{ r.not_marked or '·' }}</td>
+        <td class="hide-sm mix">{{ type_bar(r.counts, r.not_marked) }}</td>
+        <td class="num"><strong>{{ r.wfo_pct }}%</strong></td>
+        <td class="num">{% if r.defaults %}<span class="count-badge">{{ r.defaults }}</span>{% else %}<span class="ok-dot">{{ icon('check', 14) }}</span>{% endif %}</td>
+      </tr>
+      {% else %}<tr><td colspan="12" class="empty">No employees match.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

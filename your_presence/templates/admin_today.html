@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import icon, badge, type_bar %}
+{% block title %}Daily status{% endblock %}
+{% block heading %}Daily status{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <div class="month-nav">
+    <a class="btn icon-btn ghost" href="?day={{ prev_day.isoformat() }}&dept={{ dept or '' }}&status={{ status or '' }}" aria-label="Previous working day">{{ icon('left') }}</a>
+    <span class="month-label">{{ day|dmy }}</span>
+    <a class="btn icon-btn ghost" href="?day={{ next_day.isoformat() }}&dept={{ dept or '' }}&status={{ status or '' }}" aria-label="Next working day">{{ icon('right') }}</a>
+  </div>
+  <form class="filters" method="get">
+    <input type="date" name="day" value="{{ day.isoformat() }}" onchange="this.form.submit()">
+    <select name="dept" onchange="this.form.submit()"><option value="">All teams</option>{% for d in depts %}<option {{ 'selected' if d == dept }}>{{ d }}</option>{% endfor %}</select>
+    <input type="hidden" name="status" value="{{ status or '' }}">
+  </form>
+</div>
+
+{% if snap.off %}<div class="toast error inline">{{ icon('alert', 18) }}<span>{{ day.strftime('%A') }} is a weekly off — no attendance is recorded.</span></div>{% endif %}
+
+<div class="chips">
+  <a class="chip{{ ' active' if not status }}" href="?day={{ day.isoformat() }}&dept={{ dept or '' }}">All <b>{{ snap.total }}</b></a>
+  {% for code, label, color, ic in TYPES %}
+  <a class="chip{{ ' active' if status == code }}" style="--c: {{ color }}" href="?day={{ day.isoformat() }}&dept={{ dept or '' }}&status={{ code }}">{{ icon(ic, 14) }} {{ label }} <b>{{ snap.counts[code] }}</b></a>
+  {% endfor %}
+  <a class="chip{{ ' active' if status == 'NM' }}" style="--c: var(--muted)" href="?day={{ day.isoformat() }}&dept={{ dept or '' }}&status=NM">{{ icon('dash', 14) }} Not marked <b>{{ snap.not_marked }}</b></a>
+</div>
+
+<section class="card flush">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Employee</th><th class="hide-sm">Team</th><th class="hide-sm">Phone</th><th>Status</th><th>Time</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+      <tr class="{{ 'row-missing' if r.type == 'NM' }}">
+        <td><a class="person" href="{{ url_for('admin_employee', emp_id=r.emp.id) }}"><span class="avatar sm">{{ r.emp.name|initials }}</span><span><strong>{{ r.emp.name }}</strong><small>{{ r.emp.emp_code }}</small></span></a></td>
+        <td class="hide-sm">{{ r.emp.department }}</td>
+        <td class="hide-sm muted">{{ r.emp.phone }}</td>
+        <td>{{ badge(r.type, true) }}</td>
+        <td class="muted">{{ r.marked_at or '—' }}</td>
+      </tr>
+      {% else %}<tr><td colspan="5" class="empty">No one matches this filter.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

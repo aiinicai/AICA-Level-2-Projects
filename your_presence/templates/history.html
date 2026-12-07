@@ -1,0 +1,140 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import icon, badge, month_nav, type_bar %}
+{% block title %}{{ emp.name if admin_view else 'My attendance' }}{% endblock %}
+{% block heading %}{{ 'Employee · ' ~ emp.name if admin_view else 'My attendance' }}{% endblock %}
+{% block content %}
+{% if admin_view %}
+<a class="back" href="{{ url_for('admin_employees', month=ym) }}">{{ icon('left', 16) }} All employees</a>
+<section class="profile card">
+  <span class="avatar lg">{{ emp.name|initials }}</span>
+  <div class="profile-main">
+    <h1>{{ emp.name }}{% if not emp.active %} <span class="pill">Inactive</span>{% endif %}</h1>
+    <p class="muted">{{ emp.emp_code }} · {{ emp.designation }} · {{ emp.department }}</p>
+    <p class="muted small">{{ icon('phone', 14) }} {{ emp.phone or '—' }} &nbsp; ✉ {{ emp.email or '—' }}</p>
+  </div>
+  <a class="btn ghost" href="{{ url_for('admin_employee_form', emp_id=emp.id) }}">{{ icon('edit', 16) }} Edit</a>
+</section>
+{% endif %}
+
+<div class="toolbar">
+  <div class="tabs" role="tablist">
+    {% for v in ['daily', 'weekly', 'monthly'] %}
+    <a role="tab" class="{{ 'active' if view == v }}" href="{{ base_url }}?view={{ v }}&month={{ ym }}">{{ v|capitalize }}</a>
+    {% endfor %}
+  </div>
+  {{ month_nav(base_url, ym, prev, next, '&view=' ~ view) }}
+</div>
+
+{% if summary %}
+<section class="kpis">
+  {% for code, label, color, ic in TYPES %}
+  <div class="kpi" style="--c: {{ color }}"><span class="kpi-ic">{{ icon(ic, 18) }}</span><small>{{ label }}</small><strong>{{ summary.counts[code] }}</strong></div>
+  {% endfor %}
+  <div class="kpi" style="--c: var(--nm)"><span class="kpi-ic">{{ icon('dash', 18) }}</span><small>Not marked</small><strong>{{ summary.not_marked }}</strong></div>
+  <div class="kpi" style="--c: {{ '#e11d48' if defaults else '#16a34a' }}"><span class="kpi-ic">{{ icon('alert' if defaults else 'check', 18) }}</span><small>Weeks below {{ MIN_WFO }} WFO</small><strong>{{ defaults }}</strong></div>
+</section>
+{% endif %}
+
+{% if view == 'monthly' %}
+<div class="grid-2 wide-left">
+  <section class="card">
+    <div class="card-head"><h3>{{ month_label(ym) }}</h3><div class="legend">{% for code, label, color, ic in TYPES %}<span><i style="background: {{ color }}"></i>{{ code }}</span>{% endfor %}</div></div>
+    <div class="calendar">
+      {% for wd in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<div class="cal-h">{{ wd }}</div>{% endfor %}
+      {% for c in cells %}
+      {% set m = meta(c.rec.type) if c.rec else None %}
+      <div class="cal-cell{{ ' out' if not c.in_month }}{{ ' weekend' if c.weekend }}{{ ' is-today' if c.day == today }}{{ ' future' if c.future }}{{ ' missing' if not c.rec and not c.future and not c.weekend and c.in_month }}"
+           {% if m %}style="--c: {{ m.color }}"{% endif %} title="{{ c.day|dmy }}{% if m %} — {{ m.label }}{% if c.rec.note %}: {{ c.rec.note }}{% endif %}{% elif c.weekend %} — Weekly off{% endif %}"
+           {% if admin_view and c.in_month and not c.future and not c.weekend %}data-day="{{ c.day.isoformat() }}" data-type="{{ c.rec.type if c.rec else '' }}" tabindex="0" role="button"{% endif %}>
+        <span class="cal-num">{{ c.day.day }}</span>
+        {% if m %}<span class="cal-tag">{{ icon(m.icon, 14) }}<b>{{ c.rec.type }}</b></span>{% elif c.weekend and c.in_month %}<span class="cal-tag off">Off</span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% if admin_view %}<p class="muted small">Tip: click a working day to correct it. Saturday and Sunday are weekly offs.</p>{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-head"><h3>Last 6 months</h3></div>
+    <div class="chart-box"><canvas id="empTrend"></canvas></div>
+  </section>
+</div>
+
+{% elif view == 'weekly' %}
+<section class="card">
+  <div class="card-head"><h3>Weeks in {{ month_label(ym) }}</h3><span class="muted small">Goal: {{ MIN_WFO }} office days per Mon–Fri week (less when on leave/holiday). Sat–Sun are weekly offs.</span></div>
+  <div class="week-list">
+    {% for w in weeks %}
+    <div class="week-row">
+      <div class="week-dates"><strong>{{ w.start.strftime('%d %b') }} – {{ (w.days[4].day).strftime('%d %b') }}</strong>
+        {% if not w.complete %}<span class="pill warn">In progress</span>{% elif w.default %}<span class="pill bad">Below goal</span>{% else %}<span class="pill ok">Met</span>{% endif %}</div>
+      <div class="week-strip compact">
+        {% for d in w.days %}{% set m = meta(d.type) %}
+        <div class="wday{{ ' weekend' if d.type == 'OFF' }}{{ ' future' if d.day > today }}"><small>{{ d.day.strftime('%a')[0] }}</small>
+          <span class="dot{{ ' off' if d.type == 'OFF' }}" style="--c: {{ m.color if d.type != 'NM' else 'transparent' }}" title="{{ d.day|dmy }} — {{ m.label }}">{% if d.type != 'NM' %}{{ icon(m.icon, 14) }}{% endif %}</span></div>
+        {% endfor %}
+      </div>
+      <div class="week-score"><strong>{{ w.wfo }}</strong><small>/ {{ w.required }} WFO</small></div>
+    </div>
+    {% else %}<p class="empty">No weeks to show yet.</p>{% endfor %}
+  </div>
+</section>
+
+{% else %}
+<section class="card">
+  <div class="card-head"><h3>Day by day</h3><span class="muted small">Working days only (Mon–Fri)</span></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Date</th><th>Status</th><th>Marked at</th><th>Note</th>{% if admin_view %}<th></th>{% endif %}</tr></thead>
+      <tbody>
+      {% for d in daily %}
+      <tr class="{{ 'row-missing' if not d.rec }}">
+        <td>{{ d.day|dmy }}</td>
+        <td>{{ badge(d.rec.type if d.rec else 'NM', true) }}</td>
+        <td class="muted">{{ d.rec.marked_at[11:16] if d.rec else '—' }}{% if d.rec and d.rec.marked_by == 'admin' %} <span class="pill sm">admin</span>{% endif %}</td>
+        <td class="muted">{{ d.rec.note if d.rec and d.rec.note else '' }}</td>
+        {% if admin_view %}<td><button class="btn ghost sm" data-day="{{ d.day.isoformat() }}" data-type="{{ d.rec.type if d.rec else '' }}" aria-label="Correct">{{ icon('edit', 14) }}</button></td>{% endif %}
+      </tr>
+      {% else %}<tr><td colspan="5" class="empty">Nothing recorded for this month yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if admin_view %}
+<dialog id="editDlg" class="dialog">
+  <form method="post" action="{{ url_for('admin_set_attendance', emp_id=emp.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="back" value="{{ request.full_path }}">
+    <h3>Correct attendance</h3>
+    <label class="field"><span>Date (Mon–Fri)</span><input type="date" name="day" id="dlgDay" max="{{ today.isoformat() }}" required></label>
+    <div class="radio-tiles">
+      {% for code, label, color, ic in TYPES %}
+      <label style="--c: {{ color }}"><input type="radio" name="type" value="{{ code }}" required><span>{{ icon(ic, 18) }} {{ label }}</span></label>
+      {% endfor %}
+      <label style="--c: var(--muted)"><input type="radio" name="type" value="CLEAR"><span>{{ icon('x', 18) }} Clear</span></label>
+    </div>
+    <label class="field"><span>Note</span><input name="note" maxlength="200" placeholder="Reason for correction"></label>
+    <div class="dlg-actions"><button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Cancel</button><button class="btn primary">Save</button></div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  {% if view == 'monthly' %}YP.stackedChart('empTrend', {{ trend|tojson }}, {showPct: true});{% endif %}
+  {% if admin_view %}
+  document.querySelectorAll('[data-day]').forEach(el => {
+    const open = () => {
+      const dlg = document.getElementById('editDlg');
+      dlg.querySelector('#dlgDay').value = el.dataset.day;
+      dlg.querySelectorAll('input[name=type]').forEach(r => r.checked = r.value === el.dataset.type);
+      dlg.showModal();
+    };
+    el.addEventListener('click', open);
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') open(); });
+  });
+  {% endif %}
+</script>
+{% endblock %}
