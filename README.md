@@ -1,35 +1,61 @@
-# Lordship Africa Payroll (Kenya)
+# Month-End MIS & Audit Analytics Tool for a Textile Processing Unit
 
-A desktop payroll app for Kenya written in Python. It uses only the standard library (Tkinter and SQLite), so there's nothing to install.
+**AICA Level 2 Capstone Project** | CA Abhishek Jain | Batch [__], [City]
 
-## Run
-Double-click `Run_Payroll.bat`, or run `python app.py`. The first time it opens, it asks you to create the Admin login.
+**Video walkthrough:** [ADD YOUTUBE UNLISTED / DRIVE LINK]
 
-Run the tests with `python -m unittest test_payroll -v`.
+## In one line
+A Windows desktop tool that turns a month's trial balance into a GST-inclusive and GST-exclusive P&L, process-wise profitability, receivable/payable exceptions, ageing with MSME s.43B(h) checks, TB ratio analysis and tax-audit ledger scrutiny, as Excel and PDF reports, in minutes.
 
-## Statutory deductions (defaults as of Oct 2026, editable in Settings > Statutory Rates)
-| Item | Rule |
-|---|---|
-| PAYE | Monthly bands: 10% up to 24,000; 25% up to 32,333; 30% up to 500,000; 32.5% up to 800,000; 35% above. Personal relief 2,400 |
-| NSSF | 6% from the employee and 6% from the employer. Tier I goes up to the LEL and Tier II runs from the LEL to the UEL. Limits are applied by date: Feb 2026 onwards is 9,000 / 108,000 (max 6,480 each side) |
-| SHIF | 2.75% of gross, minimum 300. Deductible before PAYE |
-| Housing Levy | 1.5% from the employee and 1.5% from the employer. The employee's share is deductible before PAYE |
-| Allowable deductions | Pension up to 30,000, mortgage interest up to 30,000, post-retirement medical fund up to 15,000, disability exemption 150,000 |
-| Reliefs | Insurance relief at 15% of premiums, capped at 5,000 |
-| Benefits | Non-cash benefits of 5,000 or less are exempt. Car and housing benefits are always taxable |
-| Other | Secondary employment is taxed at a flat 35% with no relief. Consultants pay 5% WHT. NITA is 50 per employee |
-| Employment Act | Overtime at 1.5x and 2x. The app warns if deductions exceed 2/3 of wages or pay is below the minimum wage |
+## The problem
+A dyeing & printing job-work unit with four process lines keeps its books in accounting software. Every month the CA team rebuilt the P&L in Excel by hand, prepared GST-inclusive and GST-exclusive views separately, allocated common costs to each process line manually, and found receivable/payable problems (credit balances in debtors, MSME dues past 45 days, round sums, duplicates) only at year-end. Ledger scrutiny for the tax audit was also manual.
 
-## Features
-- Employee master record with KRA PIN validation, CSV import and export, and pay for joiners and leavers pro-rated by days worked
-- Loans that count down and stop when paid off, plus recurring SACCO, HELB, welfare and union deductions
-- Monthly inputs: overtime, bonus, arrears, leave pay, absence and leave days, entered on screen or by CSV import
-- Payroll runs as a draft first, then the period is closed and locked (Admin only). Closing reduces loan balances and reopening restores them
-- Reports: payslips with year-to-date totals (HTML, print to PDF), payroll register, KRA P10, NSSF, SHIF and Housing Levy returns, a bank and M-Pesa payment file, the GL journal, a statutory summary with due dates (the 9th), and the P9A card
-- PAYE calculator that works both ways: from gross to net, and from a target net back to the gross needed
-- User accounts with roles, PBKDF2-hashed passwords, a full audit trail and database backup
+## The solution
+Attach the Excel exports, type the few figures that are not in the books (consumption of colour, coal, power, gas, diesel; labour and master salary; production metres) and press Run.
 
-## Notes
-- Paste the P10 CSV into KRA's official iTax P10 Excel template and validate it there before uploading.
-- Check the rates whenever a new Finance Act or Legal Notice comes out. Changing a rate only affects payrolls you run after the change.
-- `payroll.db` holds confidential salary data, so keep it in a secure location and back it up regularly.
+| Module | Output | Value for the CA |
+| --- | --- | --- |
+| Monthly P&L | Without / with GST, month-wise, YTD, per metre | Management MIS in minutes |
+| Master-wise P&L | Profit per process line with the allocation driver of each line | Pricing and capacity decisions |
+| Debtors & Creditors Exceptions | Severity-rated exceptions with suggested action | Clean-up before audit |
+| Ageing | Buckets, provision matrix, MSME 45-day check, TB reconciliation | s.43B(h) and bad-debt review |
+| TB Analysis | Integrity checks, abnormal balances, ratios, expense trend | Bank / credit review |
+| Ledger Scrutiny | s.40A(3), 269ST, 269SS, TDS thresholds, round sums, holidays, duplicates | Tax audit (Form 3CD) support |
+| Mapping Master | Ledger to P&L head, treatment, GST rate; new ledgers flagged | No code change when the chart of accounts changes |
+
+Built-in controls: TB tie-out (TB profit to P&L profit, difference must be nil), unmapped / new ledger flags, purchase vs consumption test, colour / chemical swap test, totals check.
+
+## How AI was used (AICA Level 2 learning applied)
+- **AI agent as developer (Modules 1, 2, 10):** I wrote the requirements and accounting rules in plain language; Claude, an AI coding agent, generated, tested and revised the code over several iterations. Prompts are in `02_Prompts`.
+- **Python for CAs (Module 6):** pandas, openpyxl, reportlab, Tkinter; packaged as one .exe with PyInstaller.
+- **Data confidentiality (Module 2):** the tool runs offline on the office PC with no internet or API calls. Everything in this submission is synthetic; no client is identifiable.
+
+My role: problem definition, accounting / GST rules, allocation bases, scrutiny limits, validation of outputs against the trial balance. AI's role: writing and debugging the code and drafting the user guide.
+
+## Folder guide
+| Folder | Contents |
+| --- | --- |
+| `01_Project_Summary` | Project summary document |
+| `02_Prompts` | Prompts and requirements given to the AI |
+| `03_Example_Files` | Synthetic input Excel files and the reports the tool produced from them |
+| `04_Source_Code` | Python source, build files, configuration |
+| `05_Executable` | How to get / build MISTool.exe |
+| `06_Supporting_Docs` | User guide |
+| `07_Video` | Script of the video walkthrough |
+
+## Run it
+```
+cd 04_Source_Code
+pip install -r requirements.txt
+python mis_app.py
+```
+Or double-click `build.bat` on Windows to create `dist\MISTool.exe`. Command-line examples are in `04_Source_Code/README.md`.
+
+## Future scope
+- Pull the trial balance straight from Tally through an MCP connector (Modules 5 and 10).
+- Email the monthly MIS to management automatically with n8n (Module 9).
+- Owner's web dashboard on Lovable + Supabase (Module 7).
+- The same approach for a saree manufacturer's production MIS: work-in-process by stage, yarn requirement vs stock, unsold stock and repeat demand.
+
+## Declaration
+This tool was designed, specified, tested and validated by me for use in my practice. The code was generated with Claude, an AI coding agent, from my requirements, as taught in AICA Level 2. All data in this submission is synthetic.
