@@ -1,0 +1,752 @@
+<title>MSME Compliance Hub Design</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Sans:wght@500;600;700&display=swap">
+<style>
+/* Layout: sticky section index on the left, long-form spec on the right; wireframes drawn as grey "paper" frames */
+:root{
+  --bg:#f6f7f9; --surface:#ffffff; --fg:#17202b; --muted:#5b6675; --line:#d9dee5;
+  --accent:#1f4e79; --accent-soft:#e4edf6;
+  --ok:#2e7d4f; --ok-soft:#e3f3e9; --warn:#a86400; --warn-soft:#fbf0dc; --bad:#b3261e; --bad-soft:#fbe4e2;
+  --wf:#eef0f3; --wf-ink:#4a5361; --wf-block:#d5dae1;
+  --f-head:"Instrument Sans","Segoe UI",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#11151b; --surface:#181e26; --fg:#e4e8ee; --muted:#9aa5b3; --line:#2b3440;
+  --accent:#7fb0e0; --accent-soft:#1d2c3d;
+  --ok:#6cc392; --ok-soft:#183025; --warn:#e3a94a; --warn-soft:#33270f; --bad:#f08a80; --bad-soft:#3a1c1a;
+  --wf:#1f262f; --wf-ink:#b3bcc8; --wf-block:#323b47; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11151b; --surface:#181e26; --fg:#e4e8ee; --muted:#9aa5b3; --line:#2b3440;
+  --accent:#7fb0e0; --accent-soft:#1d2c3d;
+  --ok:#6cc392; --ok-soft:#183025; --warn:#e3a94a; --warn-soft:#33270f; --bad:#f08a80; --bad-soft:#3a1c1a;
+  --wf:#1f262f; --wf-ink:#b3bcc8; --wf-block:#323b47; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.6}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:40px}
+nav.toc{position:sticky;top:calc(env(safe-area-inset-top,0px) + 16px);align-self:start;font-size:13px}
+nav.toc a{display:block;color:var(--muted);text-decoration:none;padding:4px 0 4px 10px;border-left:2px solid var(--line)}
+nav.toc a:hover,nav.toc a:focus-visible{color:var(--accent);border-left-color:var(--accent);outline:none}
+nav.toc .lbl{font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+main{min-width:0}
+header.top{border-bottom:1px solid var(--line);padding-bottom:24px;margin-bottom:8px}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+h1{font-family:var(--f-head);font-size:clamp(28px,4vw,40px);line-height:1.15;margin:8px 0 12px;text-wrap:balance}
+h2{font-family:var(--f-head);font-size:24px;margin:48px 0 12px;text-wrap:balance;scroll-margin-top:16px}
+h3{font-family:var(--f-head);font-size:17px;margin:24px 0 8px}
+p{max-width:72ch;margin:0 0 12px}
+.lead{font-size:17px;color:var(--muted);max-width:68ch}
+.meta{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:13px;color:var(--muted);margin-top:12px}
+.meta b{color:var(--fg);font-weight:500}
+.status{display:inline-block;font-family:var(--f-mono);font-size:11px;padding:2px 8px;border-radius:3px;background:var(--warn-soft);color:var(--warn);letter-spacing:.04em}
+.tw{overflow-x:auto;margin:12px 0 20px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:12px;letter-spacing:.03em;color:var(--muted);background:var(--bg)}
+tr:last-child td{border-bottom:none}
+td code,p code,li code{font-family:var(--f-mono);font-size:12.5px;background:var(--accent-soft);color:var(--accent);padding:1px 5px;border-radius:3px}
+.num{font-variant-numeric:tabular-nums;text-align:right}
+ul{padding-left:20px;margin:0 0 12px}li{margin:3px 0;max-width:72ch}
+.mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin:14px 0}
+.mod{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px 16px;min-width:0}
+.mod .id{font-family:var(--f-mono);font-size:11px;color:var(--accent);letter-spacing:.06em}
+.mod h4{font-family:var(--f-head);font-size:15px;margin:2px 0 6px}
+.mod ul{font-size:13px;margin:0;padding-left:16px}
+.mod.future{border-style:dashed}
+.mod.future .id{color:var(--warn)}
+.formula{font-family:var(--f-mono);background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);padding:12px 16px;margin:12px 0;font-size:13.5px;overflow-x:auto;white-space:pre}
+.note{background:var(--accent-soft);border-radius:6px;padding:12px 16px;font-size:14px;margin:12px 0;max-width:80ch}
+.callout-warn{background:var(--warn-soft);border-radius:6px;padding:12px 16px;font-size:14px;margin:12px 0}
+pre.mermaid{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;overflow-x:auto}
+/* Wireframes */
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 0}
+.tabs button{font:500 13px var(--f-body);background:var(--surface);color:var(--fg);border:1px solid var(--line);border-bottom:none;border-radius:6px 6px 0 0;padding:7px 12px;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--wf);color:var(--accent);border-color:var(--accent)}
+.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.wfwrap{overflow-x:auto;border:1px solid var(--line);border-radius:0 6px 6px 6px;background:var(--wf)}
+.wf{min-width:860px;display:grid;grid-template-columns:170px 1fr;font-size:12.5px;color:var(--wf-ink)}
+.wf .side{background:var(--wf-block);padding:12px 10px;display:flex;flex-direction:column;gap:4px}
+.wf .side .logo{font-family:var(--f-head);font-weight:700;color:var(--fg);margin-bottom:8px}
+.wf .side span{padding:5px 8px;border-radius:4px}
+.wf .side span.on{background:var(--surface);color:var(--accent);font-weight:600}
+.wf .body{padding:14px 16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.wf .bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.wf .bar .t{font-family:var(--f-head);font-size:16px;font-weight:600;color:var(--fg)}
+.wf .ctl{display:flex;gap:6px;flex-wrap:wrap}
+.wf .ctl span{border:1px dashed var(--wf-ink);border-radius:4px;padding:3px 8px;background:var(--surface)}
+.wf .ctl span.pri{background:var(--accent);color:var(--surface);border-style:solid;border-color:var(--accent)}
+.wf .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.wf .kpi{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:8px 10px}
+.wf .kpi b{display:block;font-family:var(--f-head);font-size:18px;color:var(--fg);font-variant-numeric:tabular-nums}
+.wf .kpi.bad b{color:var(--bad)} .wf .kpi.warn b{color:var(--warn)} .wf .kpi.ok b{color:var(--ok)}
+.wf .g2{display:grid;grid-template-columns:1.4fr 1fr;gap:10px}
+.wf .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.wf .panel{background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:10px;min-width:0}
+.wf .panel .h{font-weight:600;color:var(--fg);margin-bottom:6px;display:flex;justify-content:space-between}
+.wf .chart{height:110px;display:flex;align-items:flex-end;gap:6px;border-bottom:1px solid var(--line);padding-top:6px}
+.wf .chart i{flex:1;background:var(--wf-block);display:block;border-radius:2px 2px 0 0}
+.wf .chart i.a{background:var(--warn)} .wf .chart i.b{background:var(--bad)}
+.wf table{font-size:12px} .wf th{background:var(--wf);font-size:11px} .wf td,.wf th{padding:5px 8px}
+.pill{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:10px;font-weight:600;white-space:nowrap}
+.p-bad{background:var(--bad-soft);color:var(--bad)} .p-warn{background:var(--warn-soft);color:var(--warn)} .p-ok{background:var(--ok-soft);color:var(--ok)} .p-n{background:var(--wf);color:var(--wf-ink)}
+.wf .line{height:8px;background:var(--wf-block);border-radius:3px;margin:5px 0}
+.wf .fld{display:grid;grid-template-columns:130px 1fr;gap:4px 8px;align-items:center}
+.wf .fld .v{background:var(--wf);border:1px solid var(--line);border-radius:3px;padding:3px 6px;color:var(--fg)}
+.wf .steps{display:flex;gap:6px;flex-wrap:wrap}
+.wf .steps span{background:var(--surface);border:1px solid var(--line);padding:4px 10px;border-radius:12px}
+.wf .steps span.done{background:var(--ok-soft);color:var(--ok);border-color:transparent}
+.wf .steps span.cur{border-color:var(--accent);color:var(--accent);font-weight:600}
+.wfcap{font-size:13px;color:var(--muted);margin:8px 0 0}
+.roadmap{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:12px 0}
+.phase{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+.phase .w{font-family:var(--f-mono);font-size:11px;color:var(--muted)}
+.phase h4{font-family:var(--f-head);margin:2px 0 6px;font-size:15px}
+.phase ul{font-size:13px;padding-left:16px;margin:0}
+footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+@media (max-width:860px){.wrap{grid-template-columns:1fr;gap:16px}nav.toc{position:static;display:none}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+html{scroll-behavior:smooth}
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="Sections">
+  <div class="lbl">Contents</div>
+  <a href="#scope">1. Objective &amp; scope</a>
+  <a href="#users">2. Users &amp; roles</a>
+  <a href="#arch">3. Architecture</a>
+  <a href="#modules">4. Modules</a>
+  <a href="#rules">5. Business rules</a>
+  <a href="#wire">6. Wireframes</a>
+  <a href="#reports">7. Reports &amp; disclosures</a>
+  <a href="#data">8. Data model</a>
+  <a href="#sap">9. S/4HANA OData services</a>
+  <a href="#treds">10. TReDS readiness</a>
+  <a href="#help">11. Help &amp; assistant</a>
+  <a href="#stack">12. Tech stack &amp; hosting</a>
+  <a href="#nfr">13. Security &amp; controls</a>
+  <a href="#plan">14. Phasing</a>
+  <a href="#open">15. Decisions (agreed)</a>
+</nav>
+
+<main>
+<header class="top">
+  <div class="eyebrow">Solution design · v1.0 · decisions agreed 29-Nov-2026</div>
+  <h1>MSME Compliance Hub</h1>
+  <p class="lead">A web application that tracks every payable to micro and small suppliers from acceptance to payment, raises action before items fall due, computes Sec 16 interest from a dated rate master, and produces the statutory disclosures (MSME-1, Sec 22, Schedule III ageing, 43B(h), BRSR) from one reconciled dataset loaded from S/4HANA.</p>
+  <div class="meta"><span>Owner <b>Finance &amp; Accounts (KK)</b></span><span>Source system <b>SAP S/4HANA</b></span><span>Stack <b>React + Supabase Free → paid / AWS later</b></span><span>Status <span class="status">DESIGN AGREED · BUILD NOT STARTED</span></span></div>
+</header>
+
+<h2 id="scope">1. Objective &amp; scope</h2>
+<div class="tw"><table>
+<tr><th style="width:26%">Objective</th><th>What the application does</th></tr>
+<tr><td>Act before due date</td><td>Daily due-date engine flags items <b>becoming due</b> (T-7, T-3, T-1) and <b>overdue</b>; creates tasks with owner, reason code and escalation; daily digest to AP / Purchase / Plant heads.</td></tr>
+<tr><td>MSME master data</td><td>One record per vendor (BP) with Udyam number, year-wise classification, major activity, PSL-only flag, derived <i>MSE status</i>, 3-year upward-move protection, verification evidence and full change history.</td></tr>
+<tr><td>Interest rate master</td><td>Dated table of repo rate, bank rate (MSF), multiplier (3×) and derived MSME rate with RBI reference; maker-checker approval; rates are never overwritten.</td></tr>
+<tr><td>Interest calculation</td><td>Sec 16 compound interest with monthly rests, split across rate changes and part payments; period runs are frozen and can post accruals back to SAP.</td></tr>
+<tr><td>Dashboard</td><td>Exposure, ageing, interest, 43B(h) at-risk amount, compliance calendar and data-quality health in one view, by company code and plant.</td></tr>
+<tr><td>Disclosure reports</td><td>MSME-1 (half-yearly), Sec 22 note, Schedule III ageing, Form 3CD cl. 22/26, 43B(h) and deferred tax schedule, BRSR MSME sourcing % and payable days, Audit Committee pack.</td></tr>
+<tr><td>Help</td><td>In-app help centre built from the <i>MSME Compliance Reference</i>: searchable articles, FAQs, glossary, and a "?" on each screen that opens the matching section.</td></tr>
+<tr><td>Hub Assistant (chat)</td><td>Chat panel that answers only MSME Compliance Hub questions, using the help content and live Hub data through purpose-built MCP tools, with citations and links to the records it used.</td></tr>
+<tr><td>Future: TReDS</td><td>Data model and adapter layer reserved now so invoice upload, acceptance and NACH settlement can be added without redesign.</td></tr>
+</table></div>
+<p><b>Out of scope for this app:</b> making payments (stays in SAP F110), posting vendor invoices, and building the S/4 OData services (separate ABAP workstream; interface contracts are in section 9).</p>
+
+<h2 id="users">2. Users &amp; roles</h2>
+<div class="tw"><table>
+<tr><th>Role</th><th>Can do</th><th>Typical user</th></tr>
+<tr><td>Compliance Admin</td><td>Configuration, rate master (maker), user/role mapping, rule parameters, period close</td><td>F&amp;A – Compliance</td></tr>
+<tr><td>Approver (Checker)</td><td>Approve rate changes, master overrides, interest run freeze, waiver/exception notes</td><td>CFO / Financial Controller</td></tr>
+<tr><td>AP Accountant</td><td>Work action queue, record reasons, upload files, run interest, download reports</td><td>Accounts Payable</td></tr>
+<tr><td>Vendor Master Team</td><td>Update Udyam data, attach certificates, run verification batch, push tag to SAP</td><td>MDM / Purchase</td></tr>
+<tr><td>Plant / Purchase user</td><td>See own plant's items, clear GRN/QC holds, give delay reason</td><td>Plant accounts, buyers</td></tr>
+<tr><td>Viewer / Auditor</td><td>Read-only dashboard, reports and audit trail</td><td>Statutory/internal auditors, CS</td></tr>
+</table></div>
+<p>Data is scoped by <b>company code and plant</b> through row-level security, so a plant user only sees their own items.</p>
+
+<h2 id="arch">3. Architecture</h2>
+<p>S/4HANA stays the system of record for vendors, invoices and payments. The Hub holds a dated copy of what it needs, adds the MSME-specific logic SAP does not have (acceptance-based due dates, Sec 16 interest, disclosures), and writes back only two things: the vendor MSE tag and interest accrual entries.</p>
+<pre class="mermaid">
+flowchart LR
+  subgraph S4["SAP S/4HANA (on-prem)"]
+    A1[BP / BUT0ID / LFA1]
+    A2[Open &amp; cleared items · ACDOCA / BSIK / BSAK]
+    A3[PO terms, GRN, QC · EKKO / MSEG / QALS]
+    A4[Payments F110 · REGUH / PAYR]
+    OD[[Z OData services · SEGW / RAP]]
+    A1 --> OD
+    A2 --> OD
+    A3 --> OD
+    A4 --> OD
+  end
+  subgraph EDGE["Integration agent (on-prem DMZ)"]
+    IA[Node.js sync worker · pull deltas, push results]
+  end
+  subgraph SB["Supabase Free (Mumbai) → paid or AWS later"]
+    ST[(Staging schema)]
+    CORE[(Core schema · PostgreSQL)]
+    FN[Edge Functions · validation, calc API]
+    CRON[pg_cron jobs · daily due-date, alerts]
+    STO[Storage · Udyam PDFs, reports]
+    AUTH[Auth + SSO · Azure AD / SAML]
+  end
+  UI[React web app]
+  MAIL[Email / Teams alerts]
+  XL[Manual Excel upload · fallback]
+  TR[TReDS platforms · RXIL, M1xchange, Invoicemart · future]
+  OD <--> IA
+  IA --> ST
+  XL --> ST
+  ST --> FN --> CORE
+  CRON --> CORE
+  CORE --> UI
+  UI --> AUTH
+  CRON --> MAIL
+  CORE -. tag + accrual JE .-> IA
+  FN -. future adapter .-> TR
+  UI --> CH[Chat orchestrator · Edge Function]
+  CH --> LLM[Claude API]
+  CH --> MCP[MSME Hub MCP server]
+  MCP --> CORE
+</pre>
+<div class="note"><b>Why an on-prem agent:</b> a cloud Supabase project cannot call an on-prem S/4 system directly. A small Node.js worker inside the network calls the Z OData services, pushes data to Supabase over HTTPS with a service key, and pulls back write-back requests. If Supabase is self-hosted on-prem, the same worker runs beside it. No inbound firewall opening to S/4 is needed.</div>
+
+<h2 id="modules">4. Modules &amp; features</h2>
+<div class="mods">
+  <div class="mod"><div class="id">M1</div><h4>Data Integration Hub</h4><ul>
+    <li>Scheduled pull from S/4 OData (daily delta, month-end full)</li>
+    <li>Excel/CSV upload fallback with column-mapping templates</li>
+    <li>Staging → validation → posting; error log per row</li>
+    <li>Control totals: Hub open items vs SAP vendor balance (FBL1N/FAGLB03)</li>
+    <li>Import of Udyam verification batch output (e.g. the verifier tool's <code>msme_batch_*.xlsx</code>)</li>
+  </ul></div>
+  <div class="mod"><div class="id">M2</div><h4>MSME Vendor Master</h4><ul>
+    <li>Udyam no., enterprise name, org type, major activity, NIC, registration date</li>
+    <li>Classification history by FY with dates</li>
+    <li>Derived MSE status (rules in §5) with effective-from date</li>
+    <li>Flags: PSL-only trader, upward-move protection to date, missing year</li>
+    <li>Certificate / declaration attachments, re-verify due date</li>
+    <li>Change log; mismatch report vs SAP <code>BUT0ID</code> (MSME01/02/03)</li>
+    <li>Push corrected tag to SAP (maker-checker)</li>
+  </ul></div>
+  <div class="mod"><div class="id">M3</div><h4>Interest Rate Master</h4><ul>
+    <li>Effective date, repo rate, MSF/bank rate, multiplier, derived rate</li>
+    <li>RBI MPC reference, circular link, remarks</li>
+    <li>Maker-checker; history locked once used in a frozen run</li>
+    <li>Configurable: compounding (monthly rests), part-month basis (actual days / 30)</li>
+  </ul></div>
+  <div class="mod"><div class="id">M4</div><h4>Due-Date Engine</h4><ul>
+    <li>Acceptance date = GRN/service entry date, or defect-removal date if written objection ≤ 15 days</li>
+    <li>Credit days from PO/contract; none → 15; capped at 45</li>
+    <li>Appointed day per invoice line; dispute, retention and hold flags</li>
+    <li>Daily status: Not due / Due ≤ 7d / Overdue / Paid late / Paid on time</li>
+  </ul></div>
+  <div class="mod"><div class="id">M5</div><h4>Interest Calculation</h4><ul>
+    <li>Sec 16 compound interest, monthly rests, split by rate period</li>
+    <li>Part payments and debit notes reduce principal from their dates</li>
+    <li>Runs: ad-hoc (what-if), month-end (accrual), year-end (frozen)</li>
+    <li>Invoice-level working sheet for auditors</li>
+    <li>Accrual JE file / API to SAP; interest paid vs accrued register</li>
+  </ul></div>
+  <div class="mod"><div class="id">M6</div><h4>Alerts &amp; Action Queue</h4><ul>
+    <li>Rules: T-7/T-3/T-1, overdue day 1, 30, 45+</li>
+    <li>Task per item or vendor bundle; owner by plant/purchase group</li>
+    <li>Reason codes (GRN pending, QC hold, dispute, budget, bank)</li>
+    <li>Escalation matrix (AP → Plant head → CFO); daily email digest, Teams card</li>
+    <li>Delayed-payment approval note with interest shown</li>
+  </ul></div>
+  <div class="mod"><div class="id">M7</div><h4>Dashboard</h4><ul>
+    <li>KPIs: MSE dues, overdue, due in 7 days, interest accrued, 43B(h) at risk</li>
+    <li>Ageing from due date (Schedule III buckets)</li>
+    <li>Top overdue vendors, plant heat-map, trend by month</li>
+    <li>Compliance calendar and data-quality score</li>
+  </ul></div>
+  <div class="mod"><div class="id">M8</div><h4>Reports &amp; Disclosures</h4><ul>
+    <li>MSME-1, Sec 22, Schedule III ageing, 43B(h), 3CD, BRSR, AC pack</li>
+    <li>Period snapshot frozen with the data used; Excel + PDF output</li>
+    <li>Drill-down from every figure to invoice lines</li>
+  </ul></div>
+  <div class="mod"><div class="id">M9</div><h4>Compliance Calendar</h4><ul>
+    <li>MSME-1 (30 Apr, 31 Oct), quarter-end AC pack, year-end notes, tax audit, BRSR, April re-verification</li>
+    <li>Owner, status, evidence upload, reminders</li>
+  </ul></div>
+  <div class="mod"><div class="id">M10</div><h4>Administration</h4><ul>
+    <li>Users, roles, company code/plant scope</li>
+    <li>Rule parameters, reason codes, escalation matrix, templates</li>
+    <li>Audit trail of every change and report run</li>
+  </ul></div>
+  <div class="mod"><div class="id">M12</div><h4>Help Centre</h4><ul>
+    <li>Reference document split into versioned articles (sections 1–12, FAQs A–D)</li>
+    <li>Full-text search; glossary (appointed day, MSE, MSF, FU…)</li>
+    <li>Context help: each screen and field links to its article</li>
+    <li>Admin editor with maker-checker; "last reviewed" date per article</li>
+  </ul></div>
+  <div class="mod"><div class="id">M13</div><h4>Hub Assistant (chat)</h4><ul>
+    <li>Chat panel on every screen; knows the current screen and filters</li>
+    <li>Answers from help articles + live data via MCP tools</li>
+    <li>Scope locked to MSME Compliance Hub; declines other topics</li>
+    <li>Cites article sections; links to vendors/invoices it used</li>
+    <li>Runs with the user's own access (row-level security)</li>
+    <li>Read-only in v1; task creation with confirmation in v2</li>
+  </ul></div>
+  <div class="mod future"><div class="id">M11 · FUTURE</div><h4>TReDS Integration</h4><ul>
+    <li>TReDS-enabled vendor flag and platform ID</li>
+    <li>Factoring unit upload and acceptance workflow</li>
+    <li>NACH debit reconciliation; exclusion from F110 list</li>
+    <li>See §10</li>
+  </ul></div>
+</div>
+
+<h2 id="rules">5. Business rules</h2>
+<h3>5.1 Vendor MSE status (derived, not typed)</h3>
+<div class="tw"><table>
+<tr><th>#</th><th>Test (in order)</th><th>Result tag</th><th>Sec 15/16, Sec 22, MSME-1, 43B(h)</th><th>BRSR MSME %</th></tr>
+<tr><td>1</td><td>No valid Udyam number</td><td><span class="pill p-n">NON-MSME</span></td><td>No (pay within 45 days as policy)</td><td>No</td></tr>
+<tr><td>2</td><td>Major activity "Trading – PSL only"</td><td><span class="pill p-n">TRADER-PSL</span></td><td>No</td><td>Per company policy</td></tr>
+<tr><td>3</td><td>Classification Micro or Small for the year</td><td><span class="pill p-ok">MSE</span></td><td>Yes</td><td>Yes</td></tr>
+<tr><td>4</td><td>Medium, moved up from Micro/Small within 3 years</td><td><span class="pill p-warn">MED-PROTECTED</span></td><td>Sec 15/16 yes; 43B(h) flagged as unsettled</td><td>Yes</td></tr>
+<tr><td>5</td><td>Medium otherwise</td><td><span class="pill p-n">MEDIUM</span></td><td>No</td><td>Yes</td></tr>
+</table></div>
+<ul>
+  <li>Reclassification takes effect from <b>1 April of the following year</b>; a missing latest year carries the last classification forward.</li>
+  <li>Supplies <b>before Udyam registration date</b> are not covered (configurable switch, pending the Supreme Court reference in NBCC v. State of West Bengal).</li>
+  <li>Status is evaluated <b>per invoice date</b>, so a vendor can be MSE for some invoices and not others.</li>
+</ul>
+
+<h3>5.2 Appointed day</h3>
+<div class="formula">acceptance_date = objection_within_15d ? defect_removal_date : delivery_or_service_date
+credit_days     = min(agreed_days ?? 15, 45)
+appointed_day   = acceptance_date + credit_days
+interest_from   = appointed_day + 1</div>
+
+<h3>5.3 Interest (Sec 16)</h3>
+<div class="formula">I = P × [ (1 + r₁/12)^m₁ × (1 + r₂/12)^m₂ × … − 1 ]
+r  = multiplier (3) × bank rate in force for each slice
+m  = months in the slice; part month = days ÷ days-in-month (configurable)
+P  = amount payable to supplier (incl. GST, less TDS deposited in time) – policy switch</div>
+<p>Example from the rate master: bank rate 5.50% (16.50% p.a.) until the October 2026 MPC change, then 5.75% (17.25% p.a.). An item overdue across that date is computed in two slices. Part payments close the slice and restart on the reduced principal.</p>
+
+<h3>5.4 Derived flags</h3>
+<ul>
+  <li><b>43B(h) at risk:</b> MSE, revenue expense, unpaid beyond appointed day at 31 March.</li>
+  <li><b>MSME-1 reportable:</b> MSE, pending more than 45 days from acceptance at any point in the half-year.</li>
+  <li><b>Capital creditor:</b> from GL / account group; included in Sec 22 and MSME-1, excluded from 43B(h).</li>
+</ul>
+
+<h2 id="wire">6. Wireframes</h2>
+<p>Low-fidelity layouts for sign-off of content and flow. Figures are illustrative samples.</p>
+<div class="tabs" role="tablist" aria-label="Screens">
+  <button role="tab" id="t-dash" aria-selected="true" aria-controls="w-dash">Dashboard</button>
+  <button role="tab" id="t-act" aria-selected="false" aria-controls="w-act">Action queue</button>
+  <button role="tab" id="t-ven" aria-selected="false" aria-controls="w-ven">Vendor master</button>
+  <button role="tab" id="t-rate" aria-selected="false" aria-controls="w-rate">Rate master</button>
+  <button role="tab" id="t-int" aria-selected="false" aria-controls="w-int">Interest run</button>
+  <button role="tab" id="t-rep" aria-selected="false" aria-controls="w-rep">Reports</button>
+  <button role="tab" id="t-up" aria-selected="false" aria-controls="w-up">Data upload</button>
+  <button role="tab" id="t-help" aria-selected="false" aria-controls="w-help">Help &amp; assistant</button>
+</div>
+<div class="wfwrap">
+
+<!-- DASHBOARD -->
+<div class="wf" role="tabpanel" id="w-dash" aria-labelledby="t-dash">
+  <div class="side"><div class="logo">MSME Hub</div><span class="on">Dashboard</span><span>Action queue</span><span>Vendors</span><span>Invoices</span><span>Interest</span><span>Rate master</span><span>Reports</span><span>Calendar</span><span>Data uploads</span><span>Admin</span></div>
+  <div class="body">
+    <div class="bar"><span class="t">Dashboard</span><div class="ctl"><span>Company code: 1000 ▾</span><span>Plant: All ▾</span><span>As on: 29-Nov-2026</span><span>Last SAP sync 06:00 ✓</span></div></div>
+    <div class="kpis">
+      <div class="kpi">MSE outstanding<b>₹ 85.3 Cr</b>1,912 invoices</div>
+      <div class="kpi warn">Due in 7 days<b>₹ 6.4 Cr</b>244 invoices</div>
+      <div class="kpi bad">Overdue<b>₹ 5.5 Cr</b>131 invoices · 64 vendors</div>
+      <div class="kpi bad">Interest accrued (FY)<b>₹ 18.7 L</b>@ 17.25% current</div>
+      <div class="kpi warn">43B(h) at risk<b>₹ 4.9 Cr</b>if unpaid by 31-Mar</div>
+    </div>
+    <div class="g2">
+      <div class="panel"><div class="h">Ageing from due date (MSE) <span>Undisputed / Disputed ▾</span></div>
+        <div class="chart"><i style="height:90%"></i><i style="height:40%"></i><i class="a" style="height:28%"></i><i class="b" style="height:18%"></i><i class="b" style="height:8%"></i><i class="b" style="height:3%"></i></div>
+        <div style="display:flex;justify-content:space-between;font-size:10.5px;margin-top:4px"><span>Unbilled</span><span>Not due</span><span>&lt;1 yr</span><span>1–2 yr</span><span>2–3 yr</span><span>&gt;3 yr</span></div></div>
+      <div class="panel"><div class="h">Overdue by plant</div>
+        <table><tr><th>Plant</th><th class="num">₹ L</th><th class="num">Items</th></tr><tr><td>Lumshnong</td><td class="num">212.4</td><td class="num">48</td></tr><tr><td>Guwahati GU</td><td class="num">138.0</td><td class="num">31</td></tr><tr><td>Siliguri</td><td class="num">96.7</td><td class="num">27</td></tr><tr><td>Others</td><td class="num">102.7</td><td class="num">25</td></tr></table></div>
+    </div>
+    <div class="g3">
+      <div class="panel"><div class="h">Top overdue vendors <span>View all →</span></div><div class="line" style="width:90%"></div><div class="line" style="width:75%"></div><div class="line" style="width:60%"></div><div class="line" style="width:45%"></div></div>
+      <div class="panel"><div class="h">Compliance calendar</div>
+        <div><span class="pill p-warn">12 d</span> AC quarterly pack – Q3</div>
+        <div><span class="pill p-n">153 d</span> MSME-1 Oct–Mar (30-Apr)</div>
+        <div><span class="pill p-ok">Done</span> MSME-1 Apr–Sep (31-Oct)</div></div>
+      <div class="panel"><div class="h">Data quality</div>
+        <div><span class="pill p-bad">37</span> Vendors: SAP tag ≠ Udyam</div>
+        <div><span class="pill p-warn">112</span> Missing acceptance date</div>
+        <div><span class="pill p-warn">58</span> Re-verification due</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ACTION QUEUE -->
+<div class="wf" role="tabpanel" id="w-act" aria-labelledby="t-act" hidden>
+  <div class="side"><div class="logo">MSME Hub</div><span>Dashboard</span><span class="on">Action queue</span><span>Vendors</span><span>Invoices</span><span>Interest</span><span>Rate master</span><span>Reports</span><span>Calendar</span><span>Data uploads</span><span>Admin</span></div>
+  <div class="body">
+    <div class="bar"><span class="t">Action queue</span><div class="ctl"><span>My items ▾</span><span>Status: Open ▾</span><span>Bucket: All ▾</span><span>Export</span><span class="pri">Send reminder</span></div></div>
+    <div class="ctl"><span>Overdue 131</span><span>Due ≤ 3 d 58</span><span>Due 4–7 d 186</span><span>Blocked (no GRN/QC) 42</span><span>Escalated 9</span></div>
+    <table>
+      <tr><th>☐</th><th>Vendor</th><th>Invoice</th><th>Accepted</th><th>Due</th><th class="num">Amount ₹</th><th>Status</th><th class="num">Interest ₹</th><th>Owner</th><th>Reason</th></tr>
+      <tr><td>☐</td><td>Premier Cryogenics (Small)</td><td>51000004 / 9087</td><td>12-Sep</td><td>27-Oct</td><td class="num">8,42,500</td><td><span class="pill p-bad">33 d overdue</span></td><td class="num">13,410</td><td>AP-Lumshnong</td><td>QC hold ▾</td></tr>
+      <tr><td>☐</td><td>Aggarwal Trading Co.</td><td>—</td><td>—</td><td>—</td><td class="num">—</td><td><span class="pill p-n">Trader-PSL · excluded</span></td><td class="num">—</td><td>—</td><td>—</td></tr>
+      <tr><td>☐</td><td>Advanced Contractors &amp; Engrs (Small)</td><td>51000231 / 774</td><td>20-Oct</td><td>01-Dec</td><td class="num">3,15,000</td><td><span class="pill p-warn">Due in 2 d</span></td><td class="num">0</td><td>AP-Guwahati</td><td>— select —</td></tr>
+      <tr><td>☐</td><td>Vendor C (Micro)</td><td>51001877 / 115</td><td>30-Oct</td><td>14-Nov</td><td class="num">96,200</td><td><span class="pill p-bad">15 d overdue</span></td><td class="num">660</td><td>Purchase-PG12</td><td>Dispute ▾</td></tr>
+    </table>
+    <div class="panel"><div class="h">Item detail (side drawer)</div>Timeline: PO 30 days → GRN 12-Sep → QC objection 18-Sep → defect cleared — → MIRO 15-Sep → Due 27-Oct → Escalated to Plant Head 05-Nov · Comments · Attach evidence · <b>Request delayed-payment approval</b></div>
+  </div>
+</div>
+
+<!-- VENDOR MASTER -->
+<div class="wf" role="tabpanel" id="w-ven" aria-labelledby="t-ven" hidden>
+  <div class="side"><div class="logo">MSME Hub</div><span>Dashboard</span><span>Action queue</span><span class="on">Vendors</span><span>Invoices</span><span>Interest</span><span>Rate master</span><span>Reports</span><span>Calendar</span><span>Data uploads</span><span>Admin</span></div>
+  <div class="body">
+    <div class="bar"><span class="t">Vendor master › UDYAM-AS-03-0001587</span><div class="ctl"><span>Re-verify on portal</span><span>Upload certificate</span><span class="pri">Push tag to SAP</span></div></div>
+    <div class="g2">
+      <div class="panel"><div class="h">Profile</div><div class="fld">
+        <span>Enterprise</span><span class="v">PREMIER CRYOGENICS LIMITED</span>
+        <span>SAP BP(s)</span><span class="v">51000004</span>
+        <span>Org type</span><span class="v">Public Limited Company</span>
+        <span>Major activity</span><span class="v">Manufacturing</span>
+        <span>Udyam reg. date</span><span class="v">05-Dec-2020</span>
+        <span>Derived status</span><span class="v"><span class="pill p-ok">MSE · Small</span> from 01-Apr-2026</span>
+        <span>SAP tag (BUT0ID)</span><span class="v">MSME02 · valid to 31-Mar-2026 <span class="pill p-warn">Expired – renew</span></span>
+        <span>Next re-verify</span><span class="v">01-Apr-2027</span></div></div>
+      <div class="panel"><div class="h">Classification history</div>
+        <table><tr><th>FY</th><th>Type</th><th>Date</th></tr><tr><td>2026-27</td><td>Small</td><td>22-04-2026</td></tr><tr><td>2025-26</td><td>Small</td><td>01-04-2025</td></tr><tr><td>2024-25</td><td>Medium</td><td>27-04-2024</td></tr><tr><td>2023-24</td><td>Medium</td><td>09-05-2023</td></tr><tr><td>2022-23</td><td>Medium</td><td>26-06-2022</td></tr></table></div>
+    </div>
+    <div class="g3">
+      <div class="panel"><div class="h">Documents</div>Udyam certificate.pdf · 22-Apr-2026<br>Vendor declaration.pdf<br>Portal screenshot 28-Nov-2026</div>
+      <div class="panel"><div class="h">Exposure</div>Open ₹ 18.6 L · Overdue ₹ 8.4 L<br>FY purchases ₹ 2.1 Cr<br>Interest accrued ₹ 13,410</div>
+      <div class="panel"><div class="h">Change log</div>22-Apr Medium→Small (batch import)<br>10-Nov SAP tag mismatch raised<br>…</div>
+    </div>
+  </div>
+</div>
+
+<!-- RATE MASTER -->
+<div class="wf" role="tabpanel" id="w-rate" aria-labelledby="t-rate" hidden>
+  <div class="side"><div class="logo">MSME Hub</div><span>Dashboard</span><span>Action queue</span><span>Vendors</span><span>Invoices</span><span>Interest</span><span class="on">Rate master</span><span>Reports</span><span>Calendar</span><span>Data uploads</span><span>Admin</span></div>
+  <div class="body">
+    <div class="bar"><span class="t">Interest rate master</span><div class="ctl"><span>Parameters</span><span class="pri">+ New rate</span></div></div>
+    <table>
+      <tr><th>Effective from</th><th>To</th><th class="num">Repo %</th><th class="num">Bank rate (MSF) %</th><th class="num">Multiplier</th><th class="num">MSME rate % p.a.</th><th>RBI reference</th><th>Status</th><th>Used in frozen run</th></tr>
+      <tr><td>Oct-2026 MPC date</td><td>—</td><td class="num">5.50</td><td class="num">5.75</td><td class="num">3</td><td class="num"><b>17.25</b></td><td>MPC statement Oct-2026</td><td><span class="pill p-warn">Pending approval</span></td><td>No</td></tr>
+      <tr><td>(earlier date)</td><td>day before Oct MPC</td><td class="num">5.25</td><td class="num">5.50</td><td class="num">3</td><td class="num">16.50</td><td>MPC statement</td><td><span class="pill p-ok">Approved</span></td><td>Yes · locked</td></tr>
+      <tr><td>…</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    </table>
+    <div class="g2">
+      <div class="panel"><div class="h">New rate form</div><div class="fld"><span>Effective from</span><span class="v">dd-mm-yyyy</span><span>Repo rate %</span><span class="v">5.50</span><span>MSF spread %</span><span class="v">0.25 (default)</span><span>Bank rate %</span><span class="v">5.75 (auto, editable)</span><span>Multiplier</span><span class="v">3</span><span>Reference / file</span><span class="v">Attach RBI release</span></div></div>
+      <div class="panel"><div class="h">Calculation parameters</div><div class="fld"><span>Compounding</span><span class="v">Monthly rests</span><span>Part month</span><span class="v">Actual days ÷ days in month</span><span>Base</span><span class="v">Invoice incl. GST less TDS</span><span>Rounding</span><span class="v">Nearest rupee per invoice</span></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- INTEREST RUN -->
+<div class="wf" role="tabpanel" id="w-int" aria-labelledby="t-int" hidden>
+  <div class="side"><div class="logo">MSME Hub</div><span>Dashboard</span><span>Action queue</span><span>Vendors</span><span>Invoices</span><span class="on">Interest</span><span>Rate master</span><span>Reports</span><span>Calendar</span><span>Data uploads</span><span>Admin</span></div>
+  <div class="body">
+    <div class="bar"><span class="t">Interest run · Nov-2026 month-end</span><div class="ctl"><span>Simulate</span><span>Export working</span><span class="pri">Submit for freeze</span></div></div>
+    <div class="steps"><span class="done">1 Select period</span><span class="done">2 Data check</span><span class="cur">3 Calculate</span><span>4 Review</span><span>5 Approve &amp; freeze</span><span>6 Post accrual to SAP</span></div>
+    <div class="kpis">
+      <div class="kpi">Items in scope<b>412</b></div><div class="kpi">Principal delayed<b>₹ 7.9 Cr</b></div><div class="kpi bad">Interest this month<b>₹ 3.2 L</b></div><div class="kpi">Interest FY to date<b>₹ 18.7 L</b></div><div class="kpi">Paid to vendors<b>₹ 0.4 L</b></div>
+    </div>
+    <table>
+      <tr><th>Invoice</th><th>Vendor</th><th>Appointed day</th><th>Paid / As on</th><th class="num">Principal</th><th>Slices</th><th class="num">Interest ₹</th></tr>
+      <tr><td>9087</td><td>Premier Cryogenics</td><td>27-Oct-26</td><td>30-Nov-26</td><td class="num">8,42,500</td><td>Oct MPC → 17.25% × 1.1 m</td><td class="num">13,410</td></tr>
+      <tr><td>115</td><td>Vendor C</td><td>14-Nov-26</td><td>30-Nov-26</td><td class="num">96,200</td><td>17.25% × 0.53 m</td><td class="num">735</td></tr>
+    </table>
+    <div class="panel"><div class="h">Accrual entry preview</div>Dr Interest on MSME dues (non-deductible) · Cr Interest payable – MSME · by company code / profit centre</div>
+  </div>
+</div>
+
+<!-- REPORTS -->
+<div class="wf" role="tabpanel" id="w-rep" aria-labelledby="t-rep" hidden>
+  <div class="side"><div class="logo">MSME Hub</div><span>Dashboard</span><span>Action queue</span><span>Vendors</span><span>Invoices</span><span>Interest</span><span>Rate master</span><span class="on">Reports</span><span>Calendar</span><span>Data uploads</span><span>Admin</span></div>
+  <div class="body">
+    <div class="bar"><span class="t">Reports &amp; disclosures</span><div class="ctl"><span>Company code 1000 ▾</span><span>Period: FY 2026-27 ▾</span></div></div>
+    <table>
+      <tr><th>Report</th><th>Period</th><th>Snapshot</th><th>Status</th><th>Output</th></tr>
+      <tr><td>Form MSME-1 (half-yearly)</td><td>Apr–Sep 2026</td><td>31-Oct 18:20</td><td><span class="pill p-ok">Frozen · filed</span></td><td>Excel · PDF</td></tr>
+      <tr><td>MSMED Sec 22 note (5 lines)</td><td>31-Mar-2027</td><td>—</td><td><span class="pill p-n">Draft</span></td><td>Excel</td></tr>
+      <tr><td>Schedule III trade payables ageing</td><td>Q3</td><td>—</td><td><span class="pill p-n">Draft</span></td><td>Excel</td></tr>
+      <tr><td>43B(h) / Sec 37(2)(g) disallowance + DTA</td><td>FY</td><td>—</td><td><span class="pill p-n">Draft</span></td><td>Excel</td></tr>
+      <tr><td>Form 3CD cl. 22 &amp; 26 schedule</td><td>FY</td><td>—</td><td><span class="pill p-n">Draft</span></td><td>Excel</td></tr>
+      <tr><td>BRSR – MSME sourcing %, payable days</td><td>FY</td><td>—</td><td><span class="pill p-n">Draft</span></td><td>Excel</td></tr>
+      <tr><td>Audit Committee MSE overdue pack</td><td>Q3</td><td>—</td><td><span class="pill p-warn">Due 15-Jan</span></td><td>PDF</td></tr>
+    </table>
+    <div class="panel"><div class="h">Sec 22 preview</div>(i) Principal unpaid ▢ · interest due thereon ▢ &nbsp;|&nbsp; (ii) Interest paid u/s 16 ▢ · amount paid beyond appointed day ▢ &nbsp;|&nbsp; (iii) Interest due for delay ▢ &nbsp;|&nbsp; (iv) Interest accrued &amp; unpaid ▢ &nbsp;|&nbsp; (v) Further interest remaining due ▢ — each figure clickable to invoice list</div>
+  </div>
+</div>
+
+<!-- UPLOAD -->
+<div class="wf" role="tabpanel" id="w-up" aria-labelledby="t-up" hidden>
+  <div class="side"><div class="logo">MSME Hub</div><span>Dashboard</span><span>Action queue</span><span>Vendors</span><span>Invoices</span><span>Interest</span><span>Rate master</span><span>Reports</span><span>Calendar</span><span class="on">Data uploads</span><span>Admin</span></div>
+  <div class="body">
+    <div class="bar"><span class="t">Data uploads &amp; SAP sync</span><div class="ctl"><span>Download templates</span><span class="pri">Upload file</span></div></div>
+    <table>
+      <tr><th>Feed</th><th>Source</th><th>Mode</th><th>Last run</th><th class="num">Rows</th><th class="num">Errors</th><th>Control total</th></tr>
+      <tr><td>Vendor MSME IDs</td><td>OData ZMSME_VENDOR</td><td>Daily delta</td><td>29-Nov 06:00</td><td class="num">5,281</td><td class="num">0</td><td><span class="pill p-ok">OK</span></td></tr>
+      <tr><td>Udyam verification batch</td><td>Excel upload</td><td>On demand</td><td>11-Nov 14:00</td><td class="num">5,058</td><td class="num">14</td><td><span class="pill p-warn">Review</span></td></tr>
+      <tr><td>Open vendor items</td><td>OData ZMSME_OPENITEM</td><td>Daily delta</td><td>29-Nov 06:02</td><td class="num">1,912</td><td class="num">0</td><td><span class="pill p-ok">Ties to GL</span></td></tr>
+      <tr><td>Cleared items / payments</td><td>OData ZMSME_CLEARED</td><td>Daily delta</td><td>29-Nov 06:04</td><td class="num">326</td><td class="num">0</td><td><span class="pill p-ok">OK</span></td></tr>
+      <tr><td>GRN / QC acceptance</td><td>OData ZMSME_ACCEPT</td><td>Daily delta</td><td>29-Nov 06:05</td><td class="num">2,040</td><td class="num">3</td><td><span class="pill p-warn">3 missing</span></td></tr>
+    </table>
+    <div class="steps"><span class="done">Upload</span><span class="done">Map columns</span><span class="cur">Validate (row errors shown)</span><span>Preview changes</span><span>Post</span></div>
+  </div>
+</div>
+
+<!-- HELP & ASSISTANT -->
+<div class="wf" role="tabpanel" id="w-help" aria-labelledby="t-help" hidden>
+  <div class="side"><div class="logo">MSME Hub</div><span>Dashboard</span><span>Action queue</span><span>Vendors</span><span>Invoices</span><span>Interest</span><span>Rate master</span><span>Reports</span><span>Calendar</span><span>Data uploads</span><span class="on">Help</span><span>Admin</span></div>
+  <div class="body">
+    <div class="bar"><span class="t">Help centre</span><div class="ctl"><span>Search help…</span><span>Reference v2026-11-29</span><span class="pri">Ask the Hub ▸</span></div></div>
+    <div style="display:grid;grid-template-columns:180px 1fr 300px;gap:10px">
+      <div class="panel"><div class="h">Articles</div>1 Purpose &amp; summary<br>2 Classification &amp; Udyam<br><b>3 MSMED payment obligations</b><br>4 Income-tax (43B(h))<br>5 Companies Act disclosures<br>6 BRSR<br>7 TReDS &amp; 2026 Act<br>8 Vendor classification<br>9 Annual report review<br>10 Controls &amp; calendar<br>11 FAQs<br>Glossary</div>
+      <div class="panel"><div class="h">3 · MSMED Act payment obligations <span>Reviewed 29-Nov-2026</span></div>
+        <div class="line" style="width:95%"></div><div class="line" style="width:88%"></div><div class="line" style="width:70%"></div>
+        <div style="margin:6px 0;font-family:var(--f-mono)">I = P[(1 + 3×BR/12)^m − 1]</div>
+        <div class="line" style="width:92%"></div><div class="line" style="width:60%"></div>
+        <div style="margin-top:6px">Used on screens: <span class="pill p-n">Rate master</span> <span class="pill p-n">Interest run</span> <span class="pill p-n">Action queue</span></div></div>
+      <div class="panel" style="display:flex;flex-direction:column;gap:6px"><div class="h">Ask the Hub <span>×</span></div>
+        <div style="align-self:flex-end;background:var(--accent-soft);color:var(--fg);padding:5px 8px;border-radius:6px;max-width:90%">Which Lumshnong items go overdue this week and what interest if paid on 10-Dec?</div>
+        <div style="font-size:11px;color:var(--muted)">Used: get_upcoming_dues · calculate_interest</div>
+        <div style="background:var(--wf);padding:6px 8px;border-radius:6px;color:var(--fg)">6 items (₹ 14.2 L) fall due by 05-Dec. If paid on 10-Dec, interest ≈ ₹ 3,180 at 17.25%. Largest: Premier Cryogenics inv 9112, ₹ 6.1 L. <u>Open in action queue</u><br><span style="font-size:11px;color:var(--muted)">Source: Ref §3 Sec 16 · rate master Oct-2026</span></div>
+        <div style="align-self:flex-end;background:var(--accent-soft);color:var(--fg);padding:5px 8px;border-radius:6px">What's the weather tomorrow?</div>
+        <div style="background:var(--wf);padding:6px 8px;border-radius:6px;color:var(--fg)">I can only help with MSME Compliance Hub topics: vendors, dues, interest, reports and the compliance reference.</div>
+        <div class="ctl"><span style="flex:1">Ask about vendors, dues, interest, reports…</span><span class="pri">Send</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<p class="wfcap">Navigation is identical on every screen; the left rail collapses to icons on tablets. Plant users see only their plant's items.</p>
+
+<h2 id="reports">7. Reports &amp; disclosures</h2>
+<div class="tw"><table>
+<tr><th>Report</th><th>Law / format</th><th>Population</th><th>Frequency</th><th>Key logic</th></tr>
+<tr><td>Form MSME-1</td><td>Specified Companies Order 2019 (amended 2024)</td><td>MSE dues pending &gt; 45 days from acceptance</td><td>Half-yearly: 30 Apr, 31 Oct</td><td>Supplier-wise amount due, date from which due, reason for delay</td></tr>
+<tr><td>Sec 22 note</td><td>MSMED Act Sec 22</td><td>MSE (incl. capital creditors)</td><td>Annual</td><td>Five lines; principal ties to trade payables + other financial liabilities</td></tr>
+<tr><td>Schedule III ageing</td><td>Schedule III Div II</td><td>MSE vs Others, disputed vs undisputed</td><td>Quarterly / annual</td><td>Buckets from <b>due date</b>: unbilled, not due, &lt;1, 1–2, 2–3, &gt;3 years</td></tr>
+<tr><td>43B(h) schedule + DTA</td><td>IT Act 1961 43B(h) / IT Act 2025 Sec 37(2)(g)</td><td>MSE, revenue expenses</td><td>Annual + quarterly estimate</td><td>Unpaid beyond appointed day at year-end; reversal in year of payment</td></tr>
+<tr><td>Form 3CD</td><td>Cl. 22, cl. 26</td><td>MSE</td><td>Annual</td><td>Sec 16 interest not allowable; 43B items</td></tr>
+<tr><td>BRSR</td><td>SEBI LODR Reg 34(2)(f), BRSR Core</td><td>MSME incl. medium + small producers</td><td>Annual</td><td>MSME purchase %; payable days = AP × 365 ÷ procurement; vendor-wise evidence</td></tr>
+<tr><td>Audit Committee pack</td><td>Internal governance</td><td>MSE</td><td>Quarterly</td><td>Overdue trend, reasons, interest, actions</td></tr>
+<tr><td>Interest register</td><td>Internal / audit</td><td>MSE</td><td>Monthly</td><td>Invoice-level working, rate slices, paid vs accrued</td></tr>
+</table></div>
+<p>Every report run stores a <b>frozen snapshot</b> (data version, rate master version, rule parameters, user, timestamp) so filed figures can be reproduced later.</p>
+
+<h2 id="data">8. Data model (core tables)</h2>
+<pre class="mermaid">
+erDiagram
+  VENDOR ||--o{ VENDOR_BP : maps
+  VENDOR ||--o{ UDYAM_CLASSIFICATION : has
+  VENDOR ||--o{ VENDOR_DOCUMENT : has
+  VENDOR ||--o{ INVOICE : supplies
+  INVOICE ||--o{ INVOICE_EVENT : lifecycle
+  INVOICE ||--o{ PAYMENT_ALLOCATION : cleared_by
+  INVOICE ||--o{ INTEREST_LINE : accrues
+  INTEREST_RUN ||--o{ INTEREST_LINE : contains
+  RATE_MASTER ||--o{ INTEREST_LINE : priced_by
+  INVOICE ||--o{ ACTION_TASK : triggers
+  REPORT_SNAPSHOT }o--|| INTEREST_RUN : uses
+  INVOICE ||--o| TREDS_FACTORING_UNIT : future
+</pre>
+<div class="tw"><table>
+<tr><th>Table</th><th>Key fields</th></tr>
+<tr><td>vendor</td><td>udyam_no (PK, 19 chars), name, org_type, major_activity, psl_only, nic_codes, reg_date, derived_status, status_from, protected_till, reverify_due</td></tr>
+<tr><td>vendor_bp</td><td>bp_number, company_code, udyam_no, sap_id_type (MSME01/02/03), valid_from, valid_to, treds_enabled*, treds_platform_id*</td></tr>
+<tr><td>udyam_classification</td><td>udyam_no, fy, class_type, class_date, source (batch/portal/manual), verified_on</td></tr>
+<tr><td>invoice</td><td>company_code, fiscal_year, doc_no, line, bp_number, plant, po_no, gl_type (revenue/capital), invoice_date, gross_amt, gst, tds, net_payable, acceptance_date, objection_date, defect_cleared_date, credit_days, appointed_day, dispute_flag, status, treds_status*</td></tr>
+<tr><td>payment_allocation</td><td>invoice_id, clearing_doc, clearing_date, amount, mode (F110/manual/TReDS*)</td></tr>
+<tr><td>rate_master</td><td>effective_from, effective_to, repo_rate, msf_spread, bank_rate, multiplier, msme_rate, reference, status, approved_by, locked</td></tr>
+<tr><td>interest_run / interest_line</td><td>run_type, period, status, frozen_at · invoice_id, slice_from, slice_to, principal, rate, months, interest, rate_id</td></tr>
+<tr><td>action_task</td><td>invoice_id/vendor, bucket, owner, reason_code, due_by, escalation_level, comments, closed_at</td></tr>
+<tr><td>report_snapshot</td><td>report_code, period, params_json, data_hash, file_path, created_by, frozen</td></tr>
+<tr><td>audit_log</td><td>table, record_id, field, old, new, user, at (trigger-based, append-only)</td></tr>
+</table></div>
+<p>* reserved for TReDS; nullable until M11 is built. Amounts stored as <code>numeric(18,2)</code>, rates as <code>numeric(7,4)</code>.</p>
+
+<h2 id="sap">9. S/4HANA OData services (separate ABAP workstream)</h2>
+<div class="tw"><table>
+<tr><th>Service</th><th>Direction</th><th>Content</th><th>Main SAP sources</th><th>Frequency</th></tr>
+<tr><td><code>ZMSME_VENDOR_SRV</code></td><td>S/4 → Hub</td><td>BP, company code, MSME ID type, Udyam no., valid from/to, account group, PAN, region</td><td>BUT000, BUT0ID, LFA1, LFB1</td><td>Daily delta (change pointers)</td></tr>
+<tr><td><code>ZMSME_OPENITEM_SRV</code></td><td>S/4 → Hub</td><td>Open vendor line items: doc, line, PO, plant, GL, amount, GST, TDS, baseline date, payment terms, block key</td><td>ACDOCA / BSIK, BSEG, WITH_ITEM</td><td>Daily delta + month-end full</td></tr>
+<tr><td><code>ZMSME_CLEARED_SRV</code></td><td>S/4 → Hub</td><td>Cleared items, clearing doc/date, partial payments, debit notes</td><td>BSAK / ACDOCA, REGUH</td><td>Daily delta</td></tr>
+<tr><td><code>ZMSME_ACCEPT_SRV</code></td><td>S/4 → Hub</td><td>GRN date, service entry date, QC usage decision/objection date, PO credit days</td><td>MSEG/MATDOC, ESSR, QALS/QAVE, EKKO/T052</td><td>Daily delta</td></tr>
+<tr><td><code>ZMSME_PURCH_SRV</code></td><td>S/4 → Hub</td><td>Annual purchase value by vendor (for BRSR)</td><td>ACDOCA / EKBE</td><td>Monthly</td></tr>
+<tr><td><code>ZMSME_TAG_SRV</code></td><td>Hub → S/4</td><td>Create/update BP identification (MSME01/02/03, validity)</td><td>BAPI_IDENTIFICATION_CHANGE / BP API</td><td>On approval</td></tr>
+<tr><td><code>ZMSME_ACCRUAL_SRV</code></td><td>Hub → S/4</td><td>Interest accrual JE (header + lines), returns doc no.</td><td>BAPI_ACC_DOCUMENT_POST</td><td>Month-end</td></tr>
+</table></div>
+<ul>
+  <li>Delta by <code>$filter=ChangedOn ge datetime'…'</code> with server-side paging; each response carries a run ID and control total.</li>
+  <li>Technical user with read-only authorisation for inbound services; write services restricted to the two Z objects.</li>
+  <li>Until the services are ready, the same layouts are accepted as Excel uploads, so the Hub can go live on files first.</li>
+</ul>
+
+<h2 id="treds">10. TReDS readiness (future extension)</h2>
+<p>Today a non-CPSE company above ₹250 crore turnover only has to be onboarded on a TReDS platform. Sec 15A (2026 amendment) makes TReDS settlement mandatory for CPSEs and can be extended to other companies by notification. The design reserves the following so that extension is configuration plus one adapter, not a rebuild.</p>
+<div class="tw"><table>
+<tr><th>Area</th><th>Built now</th><th>Added in M11</th></tr>
+<tr><td>Vendor</td><td><code>treds_enabled</code>, platform IDs per platform</td><td>Onboarding status sync</td></tr>
+<tr><td>Invoice</td><td><code>treds_status</code>, factoring unit link (nullable)</td><td>FU upload, acceptance/rejection with 15-day objection rule</td></tr>
+<tr><td>Pre-acceptance check</td><td>Debit notes / deductions visible on invoice</td><td>Block acceptance until all deductions settled (acceptance is irrevocable)</td></tr>
+<tr><td>Settlement</td><td>Payment mode field incl. TReDS</td><td>NACH debit reconciliation, F110 exclusion list to SAP</td></tr>
+<tr><td>Adapter layer</td><td>Interface <code>TredsAdapter</code> (upload, accept, status, settlement)</td><td>Platform adapters: RXIL, M1xchange, Invoicemart, C2treds, DTX</td></tr>
+<tr><td>Reporting</td><td>Report framework</td><td>Sec 15A disclosure, Ind AS 7/107 supplier-finance note</td></tr>
+</table></div>
+<p>Paying on the TReDS due date within the Sec 15 limit also satisfies Sec 15 and 43B(h), so TReDS items stay inside the same due-date and interest engine.</p>
+
+<h2 id="help">11. Help centre &amp; Hub Assistant</h2>
+<h3>11.1 Help content</h3>
+<ul>
+  <li><b>Source:</b> <code>MSME_Compliance_Reference.docx</code> is imported once into <code>help_article</code> rows (one per section and FAQ), keeping headings, tables and the source list. Later edits are made in the Hub's admin editor, with maker-checker and a "last reviewed" date; the Word file is no longer the master.</li>
+  <li><b>Search:</b> PostgreSQL full-text search (built in, free). The document is small (about 12 sections, ~60 FAQ/rule chunks), so vector search is not needed in v1; <code>pgvector</code> can be added later without changing the screens.</li>
+  <li><b>Context help:</b> each screen and key field carries a help key (e.g. <code>rate.multiplier</code> → §3 Sec 16) so "?" opens the right paragraph.</li>
+  <li><b>Review flag:</b> articles with legal positions marked "open point" (§12 of the reference) show a banner until the Admin marks them resolved.</li>
+</ul>
+
+<h3>11.2 How the assistant works</h3>
+<pre class="mermaid">
+sequenceDiagram
+  participant U as User (chat panel)
+  participant O as Chat orchestrator (Edge Function)
+  participant C as Claude API
+  participant M as MSME Hub MCP server
+  participant D as Supabase DB (RLS)
+  U->>O: question + screen context + user JWT
+  O->>O: scope check, rate limit, mask PII
+  O->>C: system prompt (Hub-only) + tool list from MCP
+  C->>O: tool call e.g. list_overdue_items
+  O->>M: call tool with user JWT
+  M->>D: parameterised query as that user
+  D-->>M: rows the user may see
+  M-->>O: result JSON + record links
+  O->>C: tool result
+  C-->>O: answer with citations
+  O-->>U: streamed answer, links, sources
+  O->>D: log question, tools used, tokens
+</pre>
+<ul>
+  <li><b>Scope lock:</b> a fixed system prompt limits the assistant to the Hub's data, the help articles and MSME compliance; anything else gets a short refusal. A cheap pre-check (keyword + small-model classification) rejects clearly off-topic questions before any data tool runs.</li>
+  <li><b>No free SQL:</b> the model can only call the named tools below; each tool runs a fixed, parameterised query under the user's own login, so row-level security applies and a plant user cannot see another plant through chat.</li>
+  <li><b>Grounded answers:</b> figures come only from tool results; legal statements cite a help article. If neither covers the question, the assistant says so.</li>
+  <li><b>Not advice:</b> answers on legal or tax positions end with the reference's disclaimer line and a link to the article.</li>
+  <li><b>Cost control:</b> per-user daily message cap, token budget per month, cheaper model for simple look-ups, larger model for explanations. All chats logged for audit.</li>
+</ul>
+
+<h3>11.3 MCP server: <code>msme-hub-mcp</code> (to be developed)</h3>
+<p>A TypeScript MCP server (official MCP SDK, Streamable HTTP transport) that exposes the Hub to the chat orchestrator. It authenticates with the caller's Supabase token, so the same server can later be connected to Claude Desktop or other MCP clients for finance users without new code.</p>
+<div class="tw"><table>
+<tr><th>Tool</th><th>Purpose</th><th>Key inputs</th><th>Returns</th><th>Version</th></tr>
+<tr><td><code>search_help</code></td><td>Find reference articles / FAQs</td><td>query, limit</td><td>article id, title, snippet, section</td><td>v1</td></tr>
+<tr><td><code>get_help_article</code></td><td>Full text of a section</td><td>article_id</td><td>markdown, last reviewed, sources</td><td>v1</td></tr>
+<tr><td><code>search_vendors</code></td><td>Find vendor by name, BP, Udyam no.</td><td>text, status filter</td><td>vendor list with derived status</td><td>v1</td></tr>
+<tr><td><code>get_vendor_status</code></td><td>Explain why a vendor is MSE / not</td><td>udyam_no or bp</td><td>classification history, rule applied, SAP tag mismatch</td><td>v1</td></tr>
+<tr><td><code>list_overdue_items</code></td><td>Overdue MSE items</td><td>company code, plant, vendor, min days</td><td>items, amounts, days, owner, reason</td><td>v1</td></tr>
+<tr><td><code>get_upcoming_dues</code></td><td>Items falling due in a window</td><td>from, to, plant</td><td>items, appointed day, amount</td><td>v1</td></tr>
+<tr><td><code>get_invoice_timeline</code></td><td>Acceptance → due → payment trail</td><td>invoice id</td><td>events, appointed day logic, interest so far</td><td>v1</td></tr>
+<tr><td><code>calculate_interest</code></td><td>What-if Sec 16 interest</td><td>invoice id or amount + dates</td><td>slices, rates, interest (no data saved)</td><td>v1</td></tr>
+<tr><td><code>get_rate_history</code></td><td>Rates in force for a period</td><td>from, to</td><td>rate rows with references</td><td>v1</td></tr>
+<tr><td><code>get_dashboard_summary</code></td><td>Headline KPIs</td><td>company code, plant, as-on</td><td>outstanding, overdue, interest, 43B(h)</td><td>v1</td></tr>
+<tr><td><code>get_report_figures</code></td><td>Figures of MSME-1, Sec 22, ageing, 43B(h), BRSR</td><td>report code, period</td><td>figures + snapshot id (frozen or draft)</td><td>v1</td></tr>
+<tr><td><code>get_compliance_calendar</code></td><td>Upcoming filings and status</td><td>window</td><td>events, owner, status</td><td>v1</td></tr>
+<tr><td><code>get_data_quality_issues</code></td><td>Mismatches and gaps</td><td>type</td><td>counts and records</td><td>v1</td></tr>
+<tr><td><code>create_action_task</code></td><td>Create a follow-up task</td><td>invoice/vendor, owner, note</td><td>task id (after user confirms in chat)</td><td>v2</td></tr>
+<tr><td><code>add_task_comment</code> / <code>send_reminder</code></td><td>Update task, nudge owner</td><td>task id, text</td><td>status</td><td>v2</td></tr>
+</table></div>
+<p>The server also publishes <b>resources</b> (help articles as <code>msme://help/{id}</code>) and <b>prompts</b> such as "MSME-1 readiness check", "Explain vendor status" and "Month-end review", so common requests run the same steps each time. No tool can change rates, master data, frozen runs or SAP.</p>
+<p>New tables: <code>help_article</code> (id, section, title, body_md, tsvector, version, reviewed_on, status), <code>chat_session</code>, <code>chat_message</code> (user, text, tools_used, tokens, cost, at).</p>
+
+<h2 id="stack">12. Tech stack &amp; hosting</h2>
+<div class="tw"><table>
+<tr><th>Layer</th><th>Choice</th><th>Notes</th></tr>
+<tr><td>Frontend</td><td>React 18 + TypeScript + Vite</td><td>shadcn/ui + Tailwind, TanStack Table (large grids), TanStack Query, React Hook Form + Zod, Apache ECharts for charts</td></tr>
+<tr><td>Backend / DB</td><td>Supabase: PostgreSQL 15+</td><td>Separate <code>staging</code>, <code>core</code>, <code>audit</code> schemas; calculation logic in SQL functions (testable, set-based)</td></tr>
+<tr><td>APIs</td><td>Supabase PostgREST + Edge Functions (Deno/TypeScript)</td><td>Upload validation, interest calc API, report generation, TReDS adapters later</td></tr>
+<tr><td>Scheduling</td><td>pg_cron (+ pg_net)</td><td>06:30 due-date refresh, 07:00 alerts, month-end interest run</td></tr>
+<tr><td>Auth</td><td>Supabase Auth: Microsoft (Azure / Entra ID) OAuth sign-in on Free plan; SAML SSO after upgrade</td><td>Roles in JWT claims; row-level security by company code and plant</td></tr>
+<tr><td>Files</td><td>Supabase Storage</td><td>Udyam certificates, declarations, frozen report outputs (private buckets, signed URLs)</td></tr>
+<tr><td>SAP connector</td><td>Node.js 20 worker (on-prem)</td><td>Calls Z OData services, pushes to Supabase, picks write-back queue; runs as Windows service or Docker</td></tr>
+<tr><td>Reports</td><td>ExcelJS (xlsx), Playwright/HTML-to-PDF</td><td>Templates per disclosure, figures linked to snapshot</td></tr>
+<tr><td>Notifications</td><td>SMTP (O365) + Teams incoming webhook</td><td>Daily digest, escalation mails</td></tr>
+<tr><td>Help search</td><td>PostgreSQL full-text search</td><td><code>pgvector</code> optional later</td></tr>
+<tr><td>Assistant</td><td>Claude API (Anthropic) via chat orchestrator Edge Function</td><td>Streaming answers; smaller model for look-ups, larger for explanations</td></tr>
+<tr><td>MCP server</td><td>TypeScript, official MCP SDK, Streamable HTTP</td><td>Hosted as an Edge Function now; container on AWS later</td></tr>
+<tr><td>Hosting</td><td><b>Supabase Free plan</b> (Mumbai region), upgrade to Pro or move to AWS later</td><td>Agreed 29-Nov-2026; constraints below</td></tr>
+<tr><td>DevOps</td><td>Git + GitHub Actions / Azure DevOps</td><td>Supabase CLI migrations, dev → QA → prod projects, pgTAP + Vitest + Playwright tests</td></tr>
+</table></div>
+
+<h3>12.1 Working within the Free plan</h3>
+<div class="tw"><table>
+<tr><th>Free plan limit</th><th>Effect on the Hub</th><th>Design response</th></tr>
+<tr><td>500 MB database per project</td><td>Roughly 1–2 years of invoice lines with indexes</td><td>Store only MSE / grey-area vendor lines; archive closed years to CSV in Storage; size alert at 70%</td></tr>
+<tr><td>1 GB file storage</td><td>Udyam PDFs and report outputs</td><td>Compress PDFs; keep only frozen report files; older files to on-prem share</td></tr>
+<tr><td>Project pauses after 7 days of inactivity</td><td>App unavailable until resumed from the dashboard</td><td>The on-prem agent's daily sync keeps it active; monitor with a heartbeat check</td></tr>
+<tr><td>2 active projects</td><td>No separate QA project in the cloud</td><td>Prod on Free; dev/QA on local Supabase (Docker, via Supabase CLI)</td></tr>
+<tr><td>No managed backups (verify)</td><td>Risk of data loss</td><td>Nightly <code>pg_dump</code> by the on-prem agent to a company file server</td></tr>
+<tr><td>500K Edge Function calls / month, 5 GB egress</td><td>Enough for ~50 users and chat</td><td>Cache dashboard results; monitor usage</td></tr>
+<tr><td>No SAML SSO</td><td>Use Microsoft OAuth sign-in instead</td><td>Switch to SAML on upgrade</td></tr>
+</table></div>
+<p><b>Upgrade triggers:</b> database above 350 MB, more than ~50 users, need for point-in-time recovery or SAML, or going live for statutory filings (recommended: move to Pro before the first MSME-1 filed from the Hub).</p>
+
+<h3>12.2 Staying portable to AWS</h3>
+<div class="tw"><table>
+<tr><th>Supabase part</th><th>AWS equivalent</th><th>How the design keeps it portable</th></tr>
+<tr><td>PostgreSQL + RLS + pg_cron</td><td>Amazon RDS / Aurora PostgreSQL (pg_cron, pgvector supported)</td><td>All logic in SQL migrations; no Supabase-only SQL features</td></tr>
+<tr><td>Edge Functions (Deno)</td><td>Lambda or ECS (Node.js)</td><td>Write functions with a portable web framework (e.g. Hono) and plain TypeScript</td></tr>
+<tr><td>Auth</td><td>Cognito, or self-hosted Supabase on AWS</td><td>Access checks through a <code>current_user_scope()</code> SQL function, not hard-wired to Supabase claims</td></tr>
+<tr><td>Storage</td><td>S3</td><td>Access files through one storage service module</td></tr>
+<tr><td>PostgREST API</td><td>Same (self-hosted) or API Gateway + Lambda</td><td>Front end calls a typed API client, not raw table URLs</td></tr>
+</table></div>
+<p>A simpler path is self-hosted Supabase on AWS (EC2/ECS + RDS), which needs no code change.</p>
+
+<h2 id="nfr">13. Security &amp; controls</h2>
+<ul>
+  <li><b>Maker-checker</b> on rate master, master overrides, interest freeze, SAP write-backs and report freeze.</li>
+  <li><b>Immutable history:</b> rates, classifications and frozen runs are versioned, never updated in place; trigger-based audit log.</li>
+  <li><b>Row-level security</b> on every table; service key only in the on-prem agent and Edge Functions.</li>
+  <li><b>Reconciliation gates:</b> interest run and reports blocked if the latest sync control totals do not tie to SAP.</li>
+  <li><b>Data protection:</b> vendor PII (proprietor names, gender, social category) hidden by default; DPDP Act retention policy; backups with point-in-time recovery.</li>
+  <li><b>Assistant:</b> read-only tools, user's own permissions, vendor personal fields (proprietor name, gender, social category) never sent to the model, API key held only in the orchestrator, every chat logged. Confirm Anthropic's commercial data terms (no training on API data) with IT/legal.</li>
+  <li><b>Performance target:</b> 10k vendors, 500k invoice lines/year; dashboard &lt; 3 s; full-year interest run &lt; 2 min.</li>
+</ul>
+
+<h2 id="plan">14. Phasing</h2>
+<div class="roadmap">
+  <div class="phase"><div class="w">Phase 1 · ~6 weeks</div><h4>Foundation (Supabase Free)</h4><ul><li>Vendor master + Udyam import</li><li>Rate master</li><li>Excel uploads for invoices &amp; payments</li><li>Due-date engine, action queue, alerts</li><li>Help centre (reference imported)</li></ul></div>
+  <div class="phase"><div class="w">Phase 2 · ~5 weeks</div><h4>Interest &amp; reports</h4><ul><li>Interest engine + runs</li><li>MSME-1, Sec 22, Schedule III, 43B(h)</li><li>Dashboard</li></ul></div>
+  <div class="phase"><div class="w">Phase 3 · ~4 weeks</div><h4>Hub Assistant</h4><ul><li>MCP server, v1 read-only tools</li><li>Chat orchestrator + panel</li><li>Scope tests, usage caps, audit log</li></ul></div>
+  <div class="phase"><div class="w">Phase 4 · ~4 weeks (with ABAP team)</div><h4>SAP integration</h4><ul><li>OData pull via agent</li><li>Tag and accrual write-back</li><li>BRSR, 3CD, AC pack</li><li>Upgrade to Pro / move to AWS</li></ul></div>
+  <div class="phase"><div class="w">Phase 5 · when notified</div><h4>TReDS</h4><ul><li>Platform adapter(s)</li><li>Acceptance workflow</li><li>NACH reconciliation</li></ul></div>
+</div>
+
+<h2 id="open">15. Decisions (agreed 29-Nov-2026)</h2>
+<div class="tw"><table>
+<tr><th>#</th><th>Decision</th><th>Agreed</th></tr>
+<tr><td>1</td><td>Hosting</td><td>Supabase Free plan to start; upgrade to Pro or migrate to AWS later (§12)</td></tr>
+<tr><td>2</td><td>Interest base: gross incl. GST, less TDS?</td><td>Yes, confirm with tax advisor</td></tr>
+<tr><td>3</td><td>Part-month convention</td><td>Actual days ÷ days in month</td></tr>
+<tr><td>4</td><td>Supplies before Udyam registration</td><td>Excluded (switchable)</td></tr>
+<tr><td>5</td><td>Medium in protection window: in 43B(h)?</td><td>Flag separately; pay within 45 days</td></tr>
+<tr><td>6</td><td>Acceptance date source when QC not in SAP</td><td>GRN date; manual override with evidence</td></tr>
+<tr><td>7</td><td>Post interest accrual to SAP automatically?</td><td>Yes, after checker approval</td></tr>
+<tr><td>8</td><td>Udyam verification method</td><td>Existing verifier batch file now; licensed API later</td></tr>
+<tr><td>9</td><td>Company codes / group entities in scope</td><td>All Indian company codes, separate reports each</td></tr>
+<tr><td>10</td><td>BRSR treatment of trading houses</td><td>Separate column; agree with assurance provider</td></tr>
+<tr><td>11</td><td>Help and chat</td><td>Help centre from the compliance reference; chat limited to the Hub through a purpose-built MCP server (§11)</td></tr>
+</table></div>
+<div class="callout-warn">Rate figures, legal positions and thresholds follow the internal <i>MSME Compliance Reference</i> (29-Nov-2026). Confirm the current bank rate after each RBI MPC and statutory positions with auditors and tax advisors before go-live.</div>
+
+<footer>MSME Compliance Hub · solution design v1.0 · 29 Nov 2026 · Decisions in §15 agreed. Free plan limits per supabase.com/pricing as of Nov 2026; re-check before build.</footer>
+</main>
+</div>
+
+<script>
+(function(){
+  var tabs=[].slice.call(document.querySelectorAll('.tabs [role=tab]'));
+  function show(t){tabs.forEach(function(b){var on=b===t;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;document.getElementById(b.getAttribute('aria-controls')).hidden=!on;});}
+  tabs.forEach(function(b,i){
+    b.addEventListener('click',function(){show(b)});
+    b.addEventListener('keydown',function(e){var k=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(k){var n=tabs[(i+k+tabs.length)%tabs.length];show(n);n.focus();}});
+  });
+})();
+</script>
