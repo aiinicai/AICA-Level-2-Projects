@@ -1,0 +1,1980 @@
+{
+  "name": "AB Attendance API (sanitized)",
+  "nodes": [
+    {
+      "id": "164fa37c-c3cd-4ec6-bcbd-94af413958ba",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ab-attendance",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      }
+    },
+    {
+      "id": "09f51d57-b547-4b00-9bd0-efb5a9be5279",
+      "name": "Read Config",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        260,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Config"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "9a5ad6df-7d4a-43e5-b8b2-399080fdfc41",
+      "name": "Read Employees",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        520,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Employees"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "5f1a31b3-dcf3-4e20-a62b-09f195cc06ec",
+      "name": "Read Holidays",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        780,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Holidays"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "e06d25b3-0412-4a52-a2c8-2c84bfde37d8",
+      "name": "Read Attendance",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1040,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Attendance"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "76711cb8-bfc5-498f-a46b-cbd627e97278",
+      "name": "Compute Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const crypto = require('crypto');\nconst TOKEN_SECRET = 'REPLACE_WITH_YOUR_OWN_RANDOM_TOKEN_SECRET';\nconst PIN_SALT = 'REPLACE_WITH_YOUR_OWN_RANDOM_PIN_SALT';\nconst FALLBACK_ADMIN_EMAIL = 'admin@example.com';\n\nconst req = $('Webhook').first().json;\nconst b = req.body || {};\nconst op = String(b.op || '');\n\nfunction rowsOf(name) {\n  return $(name).all().map(function (i) { return i.json; });\n}\nconst emps = rowsOf('Read Employees').filter(function (r) { return r.EmployeeID; });\nconst atts = rowsOf('Read Attendance').filter(function (r) { return r.Date && r.EmployeeID; });\nconst hols = rowsOf('Read Holidays').filter(function (r) { return r.Date; });\nconst leaves = rowsOf('Read Leave').filter(function (r) { return r.Type; });\nconst cfg = {};\nrowsOf('Read Config').forEach(function (r) { if (r.Key) { cfg[String(r.Key)] = r.Value; } });\n\nconst TZ = cfg.Timezone ? String(cfg.Timezone) : 'Asia/Kolkata';\nconst now = $now.setZone(TZ);\nconst today = now.toFormat('yyyy-LL-dd');\nconst nowMin = now.hour * 60 + now.minute;\nconst nowStamp = now.toFormat('yyyy-LL-dd HH:mm');\nconst GRACE = cfg.GraceMin === undefined || cfg.GraceMin === '' ? 10 : Number(cfg.GraceMin);\nconst HALF = cfg.HalfDayHours === undefined || cfg.HalfDayHours === '' ? 4.5 : Number(cfg.HalfDayHours);\nconst RADIUS = cfg.RadiusM === undefined || cfg.RadiusM === '' ? 100 : Number(cfg.RadiusM);\nconst NL = String.fromCharCode(10);\nconst DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];\n\nfunction out(response, kind, rowsArr, log, mail) {\n  const items = [];\n  if (rowsArr && rowsArr.length) {\n    rowsArr.forEach(function (r, idx) {\n      items.push({ json: { kind: kind, row: r, response: response, log: idx === 0 ? (log || null) : null, mail: idx === 0 ? (mail || null) : null } });\n    });\n  } else {\n    items.push({ json: { kind: 'none', row: {}, response: response, log: log || null, mail: mail || null } });\n  }\n  return items;\n}\nfunction fail(code, message) {\n  return out({ ok: false, code: code, message: message }, 'none', [], null, null);\n}\nfunction str(v) { return v === undefined || v === null ? '' : String(v).trim(); }\nfunction hashPin(pin) { return crypto.createHash('sha256').update(PIN_SALT + pin).digest('hex'); }\nfunction tokenFor(id, dev) { return crypto.createHmac('sha256', TOKEN_SECRET).update(String(id) + '|' + dev).digest('hex'); }\nfunction safeEq(a, c) {\n  const x = Buffer.from(String(a)); const y = Buffer.from(String(c));\n  if (x.length !== y.length) { return false; }\n  return crypto.timingSafeEqual(x, y);\n}\nfunction normTime(v) {\n  if (typeof v === 'number') {\n    const m = Math.round(v * 1440);\n    return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');\n  }\n  const s = str(v);\n  const m = /^([0-9]{1,2}):([0-9]{2})/.exec(s);\n  return m ? m[1].padStart(2, '0') + ':' + m[2] : '';\n}\nfunction toMin(t) {\n  const m = /^([0-9]{2}):([0-9]{2})$/.exec(t);\n  return m ? Number(m[1]) * 60 + Number(m[2]) : null;\n}\nfunction validDate(s) {\n  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(s)) { return false; }\n  const d = new Date(s + 'T00:00:00Z');\n  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;\n}\nfunction weekdayName(s) { return DAYS[new Date(s + 'T00:00:00Z').getUTCDay()]; }\nfunction haversine(lat1, lon1, lat2, lon2) {\n  const R = 6371000; const rad = Math.PI / 180;\n  const dLat = (lat2 - lat1) * rad; const dLon = (lon2 - lon1) * rad;\n  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);\n  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));\n}\nfunction empRow(e, ch) {\n  const r = {\n    EmployeeID: str(e.EmployeeID), Name: str(e.Name), Role: str(e.Role) || 'Staff', ShiftStart: normTime(e.ShiftStart),\n    PIN_Hash: str(e.PIN_Hash), DeviceID: str(e.DeviceID), Active: str(e.Active), Mobile: str(e.Mobile), RegisteredOn: str(e.RegisteredOn)\n  };\n  Object.keys(ch || {}).forEach(function (k) { r[k] = ch[k]; });\n  return r;\n}\nfunction attRow(a, ch) {\n  const r = {\n    Date: str(a.Date), EmployeeID: str(a.EmployeeID), Name: str(a.Name), InTime: normTime(a.InTime), OutTime: normTime(a.OutTime),\n    Hours: str(a.Hours), InLat: str(a.InLat), InLng: str(a.InLng), InDistance_m: str(a.InDistance_m), Status: str(a.Status)\n  };\n  Object.keys(ch || {}).forEach(function (k) { r[k] = ch[k]; });\n  return r;\n}\nfunction shiftOf(e) { return normTime(e.ShiftStart) || '09:30'; }\nfunction dayInfo(date) {\n  const h = hols.find(function (x) { return str(x.Date) === date; });\n  if (h && str(h.Type) === 'Working') { return { dayType: 'WORKING', holidayName: 'Special working day', isOffDay: false }; }\n  if (weekdayName(date).toLowerCase() === (str(cfg.WeekOff) || 'Sunday').toLowerCase()) { return { dayType: 'WEEKLY_OFF', holidayName: 'Weekly off', isOffDay: true }; }\n  if (h) { return { dayType: str(h.Type) === 'Office closed' ? 'OFFICE_CLOSED' : 'HOLIDAY', holidayName: str(h.Name), isOffDay: true }; }\n  return { dayType: 'WORKING', holidayName: '', isOffDay: false };\n}\nfunction adminEmails() {\n  const c = str(cfg.AdminEmails);\n  const list = c ? c.split(',').map(function (s) { return s.trim(); }).filter(Boolean) : [];\n  return list.length ? list.join(',') : FALLBACK_ADMIN_EMAIL;\n}\nfunction verify(needAdmin) {\n  const id = str(b.employeeId).toUpperCase();\n  const dev = str(b.deviceId);\n  const emp = emps.find(function (e) { return str(e.EmployeeID).toUpperCase() === id; });\n  if (!emp || str(emp.Active) !== 'Yes' || !dev) { return { err: fail('BAD_TOKEN', 'Please log in again.') }; }\n  if (str(emp.Role) !== 'Admin' && str(emp.DeviceID) !== dev) { return { err: fail('DEVICE_MISMATCH', 'This account is linked to another phone. Please contact Aarti Ma’am to reset it.') }; }\n  if (!safeEq(tokenFor(emp.EmployeeID, dev), str(b.token))) { return { err: fail('BAD_TOKEN', 'Please log in again.') }; }\n  if (needAdmin && str(emp.Role) !== 'Admin') { return { err: fail('NOT_ADMIN', 'Only admin can do this.') }; }\n  return { emp: emp };\n}\nfunction logOf(adminEmp, action, details) {\n  return { Timestamp: nowStamp, AdminID: str(adminEmp.EmployeeID), Action: action, Details: details };\n}\nfunction addDays(s, n) {\n  const d = new Date(s + 'T00:00:00Z');\n  d.setUTCDate(d.getUTCDate() + n);\n  return d.toISOString().slice(0, 10);\n}\nfunction round2(n) { return Math.round(n * 100) / 100; }\nfunction balanceOf(id) {\n  const k = str(id).toUpperCase(); let bal = 0;\n  leaves.forEach(function (r) {\n    if (str(r.EmployeeID).toUpperCase() !== k) { return; }\n    const d = Number(r.Days) || 0;\n    if (str(r.Type) === 'Credit') { bal += d; }\n    else if (str(r.Type) === 'Leave' && str(r.Status) === 'Approved') { bal -= d; }\n  });\n  return round2(bal);\n}\nfunction pendingDays(id) {\n  const k = str(id).toUpperCase(); let p = 0;\n  leaves.forEach(function (r) {\n    if (str(r.Type) === 'Leave' && str(r.Status) === 'Pending' && str(r.EmployeeID).toUpperCase() === k) { p += Number(r.Days) || 0; }\n  });\n  return round2(p);\n}\nfunction leaveFor(id, date) {\n  const k = str(id).toUpperCase(); let f = 0;\n  leaves.forEach(function (r) {\n    if (str(r.Type) !== 'Leave' || str(r.Status) !== 'Approved' || str(r.EmployeeID).toUpperCase() !== k) { return; }\n    if (str(r.FromDate) <= date && date <= str(r.ToDate)) { f = Math.max(f, str(r.HalfDay) === 'Yes' ? 0.5 : 1); }\n  });\n  return f;\n}\nfunction workingDaysBetween(from, to) {\n  let n = 0;\n  for (let d = from; d <= to; d = addDays(d, 1)) { if (!dayInfo(d).isOffDay) { n += 1; } }\n  return n;\n}\nfunction leaveOut(r) {\n  return { requestId: str(r.RequestID), employeeId: str(r.EmployeeID), name: str(r.Name), fromDate: str(r.FromDate), toDate: str(r.ToDate), days: Number(r.Days) || 0, halfDay: str(r.HalfDay) === 'Yes', reason: str(r.Reason), status: str(r.Status), appliedOn: str(r.AppliedOn), decidedOn: str(r.DecidedOn), note: str(r.Note) };\n}\nfunction lvRow(r, ch) {\n  const o = {\n    Type: str(r.Type), RequestID: str(r.RequestID), EmployeeID: str(r.EmployeeID), Name: str(r.Name), FromDate: str(r.FromDate), ToDate: str(r.ToDate),\n    Days: str(r.Days), HalfDay: str(r.HalfDay), Reason: str(r.Reason), Status: str(r.Status), AppliedOn: str(r.AppliedOn), DecidedBy: str(r.DecidedBy), DecidedOn: str(r.DecidedOn), Note: str(r.Note)\n  };\n  Object.keys(ch || {}).forEach(function (k) { o[k] = ch[k]; });\n  return o;\n}\n\nconst H = {};\n\nH.register = function () {\n  const name = str(b.name).replace(/ +/g, ' ');\n  const mobile = str(b.mobile).replace(/[^0-9]/g, '');\n  const pin = str(b.pin);\n  const dev = str(b.deviceId);\n  if (name.length < 2 || name.length > 60 || !/^[0-9]{10}$/.test(mobile) || !/^[0-9]{4}$/.test(pin) || !dev) {\n    return fail('INVALID_INPUT', 'Please enter your full name, a 10-digit mobile number and a 4-digit PIN.');\n  }\n  if (emps.some(function (e) { return str(e.Mobile).replace(/[^0-9]/g, '') === mobile; })) {\n    return fail('MOBILE_EXISTS', 'This mobile number is already registered. Try logging in, or ask admin to reset your phone.');\n  }\n  const hourAgo = now.minus({ hours: 1 }).toFormat('yyyy-LL-dd HH:mm');\n  const recent = emps.filter(function (e) { return str(e.RegisteredOn) >= hourAgo; }).length;\n  if (recent >= 50) { return fail('INVALID_INPUT', 'Too many registrations right now. Please try again after some time.'); }\n  let max = 0;\n  emps.forEach(function (e) { const m = /^AB([0-9]+)$/i.exec(str(e.EmployeeID)); if (m) { max = Math.max(max, parseInt(m[1], 10)); } });\n  const id = 'AB' + String(max + 1).padStart(2, '0');\n  const row = { EmployeeID: id, Name: name, Role: 'Staff', ShiftStart: '', PIN_Hash: hashPin(pin), DeviceID: dev, Active: 'Pending', Mobile: mobile, RegisteredOn: nowStamp };\n  const mail = { to: adminEmails(), subject: 'New attendance registration: ' + name + ' (' + id + ')', body: 'New registration on the AB Attendance app.' + NL + NL + 'Name: ' + name + NL + 'Mobile: ' + mobile + NL + 'Employee ID: ' + id + NL + NL + 'Please open the app, go to Admin > Staff, set the shift time and approve.' };\n  return out({ ok: true, code: 'OK', employeeId: id, message: 'Registered. Your Employee ID is ' + id + '. Please wait for admin approval.' }, 'append_employee', [row], null, mail);\n};\n\nH.login = function () {\n  const lid = str(b.loginId);\n  const dev = str(b.deviceId);\n  const pin = str(b.pin);\n  if (!lid || !/^[0-9]{4}$/.test(pin) || !dev) { return fail('INVALID_LOGIN', 'Please enter your ID or mobile number and your 4-digit PIN.'); }\n  const sd = $getWorkflowStaticData('global');\n  sd.fails = sd.fails || {};\n  const key = lid.toUpperCase();\n  const f = sd.fails[key];\n  const nowMs = Date.now();\n  if (f && f.n >= 5 && nowMs - f.t < 15 * 60 * 1000) { return fail('LOCKED', 'Too many wrong attempts. Please try again after 15 minutes.'); }\n  const emp = emps.find(function (e) { return str(e.EmployeeID).toUpperCase() === key || str(e.Mobile).replace(/[^0-9]/g, '') === lid.replace(/[^0-9]/g, '') && lid.replace(/[^0-9]/g, '').length === 10; });\n  if (!emp || hashPin(pin) !== str(emp.PIN_Hash)) {\n    const cur = f && nowMs - f.t < 15 * 60 * 1000 ? f : { n: 0, t: nowMs };\n    cur.n = cur.n + 1; cur.t = nowMs; sd.fails[key] = cur;\n    return fail('INVALID_LOGIN', 'Wrong ID or PIN.');\n  }\n  delete sd.fails[key];\n  const st = str(emp.Active);\n  if (st === 'Pending') { return fail('PENDING_APPROVAL', 'Your registration is waiting for admin approval.'); }\n  if (st === 'Rejected') { return fail('REJECTED', 'Your registration was not approved. Please contact Aarti Ma’am.'); }\n  if (st !== 'Yes') { return fail('INACTIVE', 'This account is not active. Please contact Aarti Ma’am.'); }\n  const resp = { ok: true, code: 'OK', employeeId: str(emp.EmployeeID), name: str(emp.Name), role: str(emp.Role) || 'Staff', shiftStart: shiftOf(emp), token: tokenFor(emp.EmployeeID, dev), message: 'Welcome' };\n  if (str(emp.Role) === 'Admin') { return out(resp, 'none', [], null, null); }\n  const cur = str(emp.DeviceID);\n  if (!cur) { return out(resp, 'update_employee', [empRow(emp, { DeviceID: dev })], null, null); }\n  if (cur !== dev) { return fail('DEVICE_MISMATCH', 'This account is linked to another phone. Please contact Aarti Ma’am to reset it.'); }\n  return out(resp, 'none', [], null, null);\n};\n\nfunction myRowToday(id) {\n  return atts.find(function (a) { return str(a.Date) === today && str(a.EmployeeID).toUpperCase() === str(id).toUpperCase(); });\n}\n\nH.status = function () {\n  const v = verify(false); if (v.err) { return v.err; }\n  const di = dayInfo(today);\n  const a = myRowToday(v.emp.EmployeeID);\n  const state = !a ? 'NOT_IN' : (normTime(a.OutTime) ? 'DONE' : 'IN');\n  return out({ ok: true, code: 'OK', message: '', state: state, inTime: a ? normTime(a.InTime) : '', outTime: a ? normTime(a.OutTime) : '', hours: a ? str(a.Hours) : '', dayType: di.dayType, holidayName: di.holidayName, isOffDay: di.isOffDay, shiftStart: shiftOf(v.emp) }, 'none', [], null, null);\n};\n\nH.mark = function () {\n  const v = verify(false); if (v.err) { return v.err; }\n  const emp = v.emp;\n  const action = str(b.action).toUpperCase();\n  const lat = Number(b.lat); const lng = Number(b.lng);\n  if ((action !== 'IN' && action !== 'OUT') || !isFinite(lat) || !isFinite(lng) || b.lat === null || b.lat === '' || b.lng === null || b.lng === '') {\n    return fail('INVALID_INPUT', 'Location is needed to mark attendance.');\n  }\n  const oLat = Number(cfg.OfficeLat); const oLng = Number(cfg.OfficeLng);\n  if (str(cfg.OfficeLat) === '' || str(cfg.OfficeLng) === '' || !isFinite(oLat) || !isFinite(oLng)) {\n    return fail('OFFICE_NOT_SET', 'Office location is not set yet. Please ask admin.');\n  }\n  const dist = Math.round(haversine(lat, lng, oLat, oLng));\n  if (dist > RADIUS) { return fail('OUTSIDE_RADIUS', 'You are ' + dist + ' m from the office. Please come within ' + RADIUS + ' m to mark attendance.'); }\n  const di = dayInfo(today);\n  const a = myRowToday(emp.EmployeeID);\n  const tm = now.toFormat('HH:mm');\n  if (action === 'IN') {\n    if (a) { return fail('ALREADY_IN', 'You have already checked in today at ' + normTime(a.InTime) + '.'); }\n    let status = 'Present';\n    if (di.isOffDay) { status = 'Worked on holiday'; }\n    else if (nowMin > toMin(shiftOf(emp)) + GRACE) { status = 'Late'; }\n    const row = { Date: today, EmployeeID: str(emp.EmployeeID), Name: str(emp.Name), InTime: tm, OutTime: '', Hours: '', InLat: String(lat), InLng: String(lng), InDistance_m: String(dist), Status: status };\n    return out({ ok: true, code: 'OK', time: tm, message: 'Checked in at ' + tm + (status === 'Late' ? ' (late)' : '') + '.' }, 'append_attendance', [row], null, null);\n  }\n  if (!a) { return fail('NOT_IN_YET', 'Please check in first.'); }\n  if (normTime(a.OutTime)) { return fail('ALREADY_OUT', 'You have already checked out today at ' + normTime(a.OutTime) + '.'); }\n  const inMin = toMin(normTime(a.InTime));\n  const hrs = Math.round(((nowMin - inMin) / 60) * 100) / 100;\n  let status2 = str(a.Status);\n  if (!di.isOffDay && hrs < HALF) { status2 = 'Half day'; }\n  const row2 = attRow(a, { OutTime: tm, Hours: String(hrs), Status: status2 });\n  return out({ ok: true, code: 'OK', time: tm, message: 'Checked out at ' + tm + '. Hours today: ' + hrs + '.' }, 'update_attendance', [row2], null, null);\n};\n\nH.history = function () {\n  const v = verify(false); if (v.err) { return v.err; }\n  const mine = atts.filter(function (a) { return str(a.EmployeeID).toUpperCase() === str(v.emp.EmployeeID).toUpperCase(); });\n  mine.sort(function (x, y) { return str(y.Date) < str(x.Date) ? -1 : 1; });\n  const records = mine.slice(0, 30).map(function (a) { return { date: str(a.Date), inTime: normTime(a.InTime), outTime: normTime(a.OutTime), hours: str(a.Hours), status: str(a.Status) }; });\n  return out({ ok: true, code: 'OK', message: '', records: records }, 'none', [], null, null);\n};\n\nH.admin_dashboard = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const date = str(b.date) || today;\n  if (!validDate(date)) { return fail('INVALID_INPUT', 'Invalid date.'); }\n  const di = dayInfo(date);\n  const label = { WEEKLY_OFF: 'Weekly off', HOLIDAY: 'Holiday', OFFICE_CLOSED: 'Office closed' };\n  const sum = { present: 0, late: 0, absent: 0, notYet: 0, onLeave: 0 };\n  const rows = [];\n  emps.filter(function (e) { return str(e.Active) === 'Yes'; }).forEach(function (e) {\n    const joined = str(e.RegisteredOn).slice(0, 10);\n    if (joined && joined > date) { return; }\n    const shift = shiftOf(e);\n    const a = atts.find(function (x) { return str(x.Date) === date && str(x.EmployeeID).toUpperCase() === str(e.EmployeeID).toUpperCase(); });\n    let status; let lateBy = 0;\n    if (a) {\n      status = str(a.Status) || 'Present';\n      if (status === 'Late') { lateBy = Math.max(0, toMin(normTime(a.InTime)) - toMin(shift)); }\n    } else if (di.isOffDay) {\n      status = label[di.dayType];\n    } else if (leaveFor(e.EmployeeID, date) > 0) {\n      status = 'On leave';\n    } else if (date < today) {\n      status = 'Absent';\n    } else if (date === today && nowMin > toMin(shift) + GRACE) {\n      status = 'Absent';\n    } else {\n      status = 'Not in yet';\n    }\n    if (status === 'Late') { sum.late += 1; }\n    else if (status === 'Absent') { sum.absent += 1; }\n    else if (status === 'Not in yet') { sum.notYet += 1; }\n    else if (status === 'On leave') { sum.onLeave += 1; }\n    else if (a) { sum.present += 1; }\n    rows.push({ id: str(e.EmployeeID), name: str(e.Name), shiftStart: shift, inTime: a ? normTime(a.InTime) : '', outTime: a ? normTime(a.OutTime) : '', hours: a ? str(a.Hours) : '', status: status, lateByMin: lateBy, distanceM: a ? str(a.InDistance_m) : '' });\n  });\n  const rank = { 'Late': 0, 'Absent': 1 };\n  rows.sort(function (x, y) {\n    const rx = rank[x.status] === undefined ? 2 : rank[x.status]; const ry = rank[y.status] === undefined ? 2 : rank[y.status];\n    return rx !== ry ? rx - ry : (x.name < y.name ? -1 : 1);\n  });\n  return out({ ok: true, code: 'OK', message: '', date: date, dayType: di.dayType, isOffDay: di.isOffDay, holidayName: di.holidayName, summary: sum, rows: rows, updatedAt: now.toFormat('HH:mm') }, 'none', [], null, null);\n};\n\nH.admin_getConfig = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  return out({ ok: true, code: 'OK', message: '', officeLat: str(cfg.OfficeLat) === '' ? null : Number(cfg.OfficeLat), officeLng: str(cfg.OfficeLng) === '' ? null : Number(cfg.OfficeLng), radiusM: RADIUS, graceMin: GRACE }, 'none', [], null, null);\n};\n\nH.admin_setOffice = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const lat = Number(b.officeLat); const lng = Number(b.officeLng); const rad = Number(b.radiusM); const gr = Number(b.graceMin);\n  if (!isFinite(lat) || !isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180 || !isFinite(rad) || rad < 20 || rad > 1000 || !isFinite(gr) || gr < 0 || gr > 120) {\n    return fail('INVALID_INPUT', 'Please check the location, distance (20 to 1000 m) and grace minutes (0 to 120).');\n  }\n  const rowsW = [{ Key: 'OfficeLat', Value: String(lat) }, { Key: 'OfficeLng', Value: String(lng) }, { Key: 'RadiusM', Value: String(rad) }, { Key: 'GraceMin', Value: String(gr) }];\n  const det = 'Office ' + lat + ',' + lng + ' radius ' + rad + ' m, grace ' + gr + ' min (was ' + str(cfg.OfficeLat) + ',' + str(cfg.OfficeLng) + ' radius ' + RADIUS + ', grace ' + GRACE + ')';\n  return out({ ok: true, code: 'OK', message: 'Office settings saved.' }, 'update_config', rowsW, logOf(v.emp, 'Set office', det), null);\n};\n\nH.admin_listStaff = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const staff = emps.filter(function (e) { return str(e.Active) === 'Yes'; }).map(function (e) { return { id: str(e.EmployeeID), name: str(e.Name), mobile: str(e.Mobile), shiftStart: shiftOf(e), hasDevice: !!str(e.DeviceID) }; });\n  return out({ ok: true, code: 'OK', message: '', staff: staff }, 'none', [], null, null);\n};\n\nH.admin_listPending = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const pending = emps.filter(function (e) { return str(e.Active) === 'Pending'; }).sort(function (x, y) { return str(x.RegisteredOn) < str(y.RegisteredOn) ? -1 : 1; }).map(function (e) { return { id: str(e.EmployeeID), name: str(e.Name), mobile: str(e.Mobile), registeredOn: str(e.RegisteredOn) }; });\n  return out({ ok: true, code: 'OK', message: '', pending: pending }, 'none', [], null, null);\n};\n\nfunction findTarget(needStatus) {\n  const id = str(b.targetId).toUpperCase();\n  const t = emps.find(function (e) { return str(e.EmployeeID).toUpperCase() === id; });\n  if (!t) { return { err: fail('INVALID_INPUT', 'Employee not found.') }; }\n  if (needStatus && str(t.Active) !== needStatus) { return { err: fail('INVALID_INPUT', 'This registration is not pending.') }; }\n  return { t: t };\n}\n\nH.admin_setShift = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const f = findTarget('Yes'); if (f.err) { return f.err; }\n  const st = str(b.shiftStart);\n  if (!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(st)) { return fail('INVALID_INPUT', 'Please choose a valid shift time.'); }\n  return out({ ok: true, code: 'OK', message: 'Shift time saved for ' + str(f.t.Name) + '.' }, 'update_employee', [empRow(f.t, { ShiftStart: st })], logOf(v.emp, 'Set shift', str(f.t.EmployeeID) + ' ' + shiftOf(f.t) + ' -> ' + st), null);\n};\n\nH.admin_resetDevice = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const f = findTarget(null); if (f.err) { return f.err; }\n  return out({ ok: true, code: 'OK', message: 'Phone reset for ' + str(f.t.Name) + '. Their next login links the new phone.' }, 'update_employee', [empRow(f.t, { DeviceID: '' })], logOf(v.emp, 'Reset phone', str(f.t.EmployeeID)), null);\n};\n\nH.admin_approve = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const f = findTarget('Pending'); if (f.err) { return f.err; }\n  const st = str(b.shiftStart); const role = str(b.role) || 'Staff';\n  if (!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(st) || (role !== 'Staff' && role !== 'Admin')) { return fail('INVALID_INPUT', 'Please choose the shift start time and role.'); }\n  return out({ ok: true, code: 'OK', message: str(f.t.Name) + ' approved.' }, 'update_employee', [empRow(f.t, { Active: 'Yes', ShiftStart: st, Role: role })], logOf(v.emp, 'Approve', str(f.t.EmployeeID) + ' shift ' + st + ' role ' + role), null);\n};\n\nH.admin_reject = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const f = findTarget('Pending'); if (f.err) { return f.err; }\n  return out({ ok: true, code: 'OK', message: str(f.t.Name) + ' rejected.' }, 'update_employee', [empRow(f.t, { Active: 'Rejected' })], logOf(v.emp, 'Reject', str(f.t.EmployeeID)), null);\n};\n\nH.admin_listHolidays = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const year = str(b.year) || today.slice(0, 4);\n  const list = hols.filter(function (h) { return str(h.Date).slice(0, 4) === year; }).sort(function (x, y) { return str(x.Date) < str(y.Date) ? -1 : 1; }).map(function (h) { return { date: str(h.Date), name: str(h.Name), type: str(h.Type), originalType: str(h.OriginalType) }; });\n  return out({ ok: true, code: 'OK', message: '', holidays: list }, 'none', [], null, null);\n};\n\nH.admin_addHolidays = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const items = Array.isArray(b.items) ? b.items : [];\n  if (!items.length || items.length > 60) { return fail('INVALID_INPUT', 'Please add between 1 and 60 dates at a time.'); }\n  const skipped = []; const add = []; const seen = {};\n  const typeMap = { 'gazetted': 'Gazetted', 'gazetted holiday': 'Gazetted', 'office closed': 'Office closed', 'working': 'Working', 'working day': 'Working' };\n  items.forEach(function (it) {\n    const date = str(it && it.date); const name = str(it && it.name).replace(/ +/g, ' ');\n    const type = typeMap[str(it && it.type).toLowerCase()] || (it && it.type ? '' : 'Gazetted');\n    if (!validDate(date)) { skipped.push({ date: date, reason: 'Invalid date' }); return; }\n    if (!name || name.length > 60) { skipped.push({ date: date, reason: 'Name must be 1 to 60 characters' }); return; }\n    if (!type) { skipped.push({ date: date, reason: 'Unknown type' }); return; }\n    if (type !== 'Working' && weekdayName(date).toLowerCase() === (str(cfg.WeekOff) || 'Sunday').toLowerCase()) { skipped.push({ date: date, reason: 'Weekly off day' }); return; }\n    if (seen[date] || hols.some(function (h) { return str(h.Date) === date; })) { skipped.push({ date: date, reason: 'Already in the list' }); return; }\n    seen[date] = true;\n    add.push({ Date: date, Name: name, Type: type, OriginalType: '' });\n  });\n  const resp = { ok: true, code: 'OK', added: add.length, skipped: skipped, message: add.length + ' saved' + (skipped.length ? ', ' + skipped.length + ' skipped.' : '.') };\n  return out(resp, 'append_holidays', add, add.length ? logOf(v.emp, 'Add holidays', add.length + ' dates: ' + add.map(function (r) { return r.Date; }).join(', ').slice(0, 400)) : null, null);\n};\n\nH.admin_setDayType = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const date = str(b.date); const type = str(b.type);\n  if (!validDate(date) || (type !== 'Working' && type !== 'Restore')) { return fail('INVALID_INPUT', 'Invalid request.'); }\n  const h = hols.find(function (x) { return str(x.Date) === date; });\n  if (type === 'Working') {\n    if (h && str(h.Type) === 'Working') { return out({ ok: true, code: 'OK', message: 'Already a working day.' }, 'none', [], null, null); }\n    if (!h) { return out({ ok: true, code: 'OK', message: date + ' is now a working day.' }, 'append_holidays', [{ Date: date, Name: 'Special working day', Type: 'Working', OriginalType: '' }], logOf(v.emp, 'Make working day', date), null); }\n    return out({ ok: true, code: 'OK', message: date + ' is now a working day.' }, 'update_holiday', [{ Date: date, Name: str(h.Name), Type: 'Working', OriginalType: str(h.Type) }], logOf(v.emp, 'Make working day', date + ' (was ' + str(h.Type) + ': ' + str(h.Name) + ')'), null);\n  }\n  if (!h || str(h.Type) !== 'Working') { return fail('INVALID_INPUT', 'This date is not a working-day override.'); }\n  if (str(h.OriginalType)) { return out({ ok: true, code: 'OK', message: 'Holiday restored.' }, 'update_holiday', [{ Date: date, Name: str(h.Name), Type: str(h.OriginalType), OriginalType: '' }], logOf(v.emp, 'Restore holiday', date), null); }\n  return out({ ok: true, code: 'OK', message: 'Special working day removed.' }, 'delete_holiday', [{ row_number: h.row_number }], logOf(v.emp, 'Remove working day', date), null);\n};\n\nH.admin_deleteHoliday = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const date = str(b.date);\n  const h = hols.find(function (x) { return str(x.Date) === date; });\n  if (!h || !h.row_number) { return fail('INVALID_INPUT', 'Date not found.'); }\n  return out({ ok: true, code: 'OK', message: 'Removed.' }, 'delete_holiday', [{ row_number: h.row_number }], logOf(v.emp, 'Delete holiday', date + ' ' + str(h.Name)), null);\n};\n\nH.leave_my = function () {\n  const v = verify(false); if (v.err) { return v.err; }\n  const id = str(v.emp.EmployeeID).toUpperCase();\n  const mine = leaves.filter(function (r) { return str(r.Type) === 'Leave' && str(r.EmployeeID).toUpperCase() === id; });\n  mine.sort(function (x, y) { return str(y.AppliedOn) < str(x.AppliedOn) ? -1 : 1; });\n  return out({ ok: true, code: 'OK', message: '', balance: balanceOf(id), pendingDays: pendingDays(id), requests: mine.slice(0, 30).map(leaveOut) }, 'none', [], null, null);\n};\n\nH.leave_apply = function () {\n  const v = verify(false); if (v.err) { return v.err; }\n  const emp = v.emp; const id = str(emp.EmployeeID);\n  const from = str(b.fromDate); const to = str(b.toDate) || from;\n  const half = b.halfDay === true || str(b.halfDay).toLowerCase() === 'true';\n  const reason = str(b.reason).replace(/ +/g, ' ');\n  if (!validDate(from) || !validDate(to) || to < from) { return fail('INVALID_INPUT', 'Please choose valid leave dates.'); }\n  if (half && from !== to) { return fail('INVALID_INPUT', 'Half day leave can be for one date only.'); }\n  if (reason.length < 3 || reason.length > 200) { return fail('INVALID_INPUT', 'Please enter a reason (3 to 200 characters).'); }\n  if (from < addDays(today, -31) || to > addDays(today, 366) || to > addDays(from, 60)) { return fail('INVALID_INPUT', 'Leave dates are too far apart, in the past or in the future.'); }\n  const wd = workingDaysBetween(from, to);\n  if (wd === 0) { return fail('NO_WORKING_DAYS', 'These dates are all weekly offs or holidays, so no leave is needed.'); }\n  if (half && dayInfo(from).isOffDay) { return fail('NO_WORKING_DAYS', 'This date is a weekly off or holiday, so no leave is needed.'); }\n  const days = half ? 0.5 : wd;\n  const k = id.toUpperCase();\n  const clash = leaves.some(function (r) {\n    return str(r.Type) === 'Leave' && str(r.EmployeeID).toUpperCase() === k && (str(r.Status) === 'Pending' || str(r.Status) === 'Approved') && from <= str(r.ToDate) && to >= str(r.FromDate);\n  });\n  if (clash) { return fail('OVERLAP', 'You already have a leave request for these dates.'); }\n  const avail = round2(balanceOf(id) - pendingDays(id));\n  const rid = 'LV' + Date.now().toString(36).toUpperCase();\n  const row = { Type: 'Leave', RequestID: rid, EmployeeID: id, Name: str(emp.Name), FromDate: from, ToDate: to, Days: String(days), HalfDay: half ? 'Yes' : 'No', Reason: reason, Status: 'Pending', AppliedOn: nowStamp, DecidedBy: '', DecidedOn: '', Note: '' };\n  const mail = { to: adminEmails(), subject: 'Leave request: ' + str(emp.Name) + ' (' + id + ')', body: 'New leave request on the AB Attendance app.' + NL + NL + 'Name: ' + str(emp.Name) + ' (' + id + ')' + NL + 'From: ' + from + NL + 'To: ' + to + NL + 'Days: ' + days + (half ? ' (half day)' : '') + NL + 'Reason: ' + reason + NL + 'Balance before this request: ' + avail + NL + NL + 'Please open the app, go to Admin > Leave to approve or reject.' };\n  const msg = 'Leave request sent for ' + days + ' day' + (days === 1 ? '' : 's') + '.' + (days > avail ? ' This is more than your available balance (' + avail + '). The admin will decide.' : '');\n  return out({ ok: true, code: 'OK', message: msg, requestId: rid, days: days }, 'append_leave', [row], null, mail);\n};\n\nH.leave_cancel = function () {\n  const v = verify(false); if (v.err) { return v.err; }\n  const rid = str(b.requestId);\n  const r = leaves.find(function (x) { return str(x.Type) === 'Leave' && str(x.RequestID) === rid && str(x.EmployeeID).toUpperCase() === str(v.emp.EmployeeID).toUpperCase(); });\n  if (!r) { return fail('INVALID_INPUT', 'Leave request not found.'); }\n  if (str(r.Status) !== 'Pending') { return fail('INVALID_INPUT', 'Only a pending request can be cancelled. Please ask admin to cancel an approved leave.'); }\n  return out({ ok: true, code: 'OK', message: 'Leave request cancelled.' }, 'update_leave', [lvRow(r, { Status: 'Cancelled', DecidedBy: str(v.emp.EmployeeID), DecidedOn: nowStamp })], null, null);\n};\n\nH.admin_leave_requests = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const status = str(b.status) || 'Pending';\n  const list = leaves.filter(function (r) { return str(r.Type) === 'Leave' && (status === 'All' || str(r.Status) === status); });\n  list.sort(function (x, y) { return str(y.AppliedOn) < str(x.AppliedOn) ? -1 : 1; });\n  const rowsOut = list.slice(0, 100).map(function (r) { const o = leaveOut(r); o.balance = balanceOf(r.EmployeeID); return o; });\n  return out({ ok: true, code: 'OK', message: '', requests: rowsOut }, 'none', [], null, null);\n};\n\nH.admin_leave_decide = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const rid = str(b.requestId); const dec = str(b.decision); const note = str(b.note).slice(0, 200);\n  const r = leaves.find(function (x) { return str(x.Type) === 'Leave' && str(x.RequestID) === rid; });\n  if (!r) { return fail('INVALID_INPUT', 'Leave request not found.'); }\n  const cur = str(r.Status);\n  let nst = '';\n  if (dec === 'Approve' || dec === 'Reject') {\n    if (cur !== 'Pending') { return fail('INVALID_INPUT', 'This request is not pending.'); }\n    nst = dec === 'Approve' ? 'Approved' : 'Rejected';\n  } else if (dec === 'Cancel') {\n    if (cur !== 'Pending' && cur !== 'Approved') { return fail('INVALID_INPUT', 'This request cannot be cancelled.'); }\n    nst = 'Cancelled';\n  } else {\n    return fail('INVALID_INPUT', 'Invalid decision.');\n  }\n  const newBal = nst === 'Approved' ? round2(balanceOf(r.EmployeeID) - (Number(r.Days) || 0)) : (cur === 'Approved' ? round2(balanceOf(r.EmployeeID) + (Number(r.Days) || 0)) : balanceOf(r.EmployeeID));\n  const row = lvRow(r, { Status: nst, DecidedBy: str(v.emp.EmployeeID), DecidedOn: nowStamp, Note: note });\n  return out({ ok: true, code: 'OK', message: 'Leave ' + nst.toLowerCase() + ' for ' + str(r.Name) + '.', status: nst, newBalance: newBal }, 'update_leave', [row], logOf(v.emp, 'Leave ' + nst, rid + ' ' + str(r.EmployeeID) + ' ' + str(r.FromDate) + ' to ' + str(r.ToDate) + ' ' + str(r.Days) + ' d'), null);\n};\n\nH.admin_leave_balances = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const staff = emps.filter(function (e) { return str(e.Active) === 'Yes'; }).map(function (e) { return { id: str(e.EmployeeID), name: str(e.Name), balance: balanceOf(e.EmployeeID), pendingDays: pendingDays(e.EmployeeID) }; });\n  staff.sort(function (x, y) { return x.name < y.name ? -1 : 1; });\n  return out({ ok: true, code: 'OK', message: '', staff: staff }, 'none', [], null, null);\n};\n\nH.admin_leave_setBalance = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const mode = str(b.mode) === 'add' ? 'add' : 'set';\n  const items = Array.isArray(b.items) && b.items.length ? b.items : [{ targetId: b.targetId, days: b.days }];\n  if (items.length > 100) { return fail('INVALID_INPUT', 'Too many employees at once.'); }\n  const rowsW = []; const summary = []; const seen = {};\n  for (let i = 0; i < items.length; i++) {\n    const it = items[i] || {};\n    const id = str(it.targetId).toUpperCase();\n    const t = emps.find(function (e) { return str(e.EmployeeID).toUpperCase() === id && str(e.Active) === 'Yes'; });\n    const days = Number(it.days);\n    if (!t || seen[id] || it.days === '' || it.days === null || it.days === undefined || !isFinite(days) || days < -365 || days > 365 || (mode === 'set' && days < 0)) {\n      return fail('INVALID_INPUT', 'Please check the employee and the number of days (up to 365).');\n    }\n    seen[id] = true;\n    const cur = balanceOf(id);\n    const credit = round2(mode === 'set' ? days - cur : days);\n    if (credit === 0) { continue; }\n    rowsW.push({ Type: 'Credit', RequestID: 'CR' + Date.now().toString(36).toUpperCase() + i, EmployeeID: str(t.EmployeeID), Name: str(t.Name), FromDate: '', ToDate: '', Days: String(credit), HalfDay: '', Reason: mode === 'set' ? 'Balance set to ' + days : 'Balance adjusted by ' + credit, Status: 'Active', AppliedOn: nowStamp, DecidedBy: str(v.emp.EmployeeID), DecidedOn: nowStamp, Note: str(b.note).slice(0, 200) });\n    summary.push(str(t.EmployeeID) + ' ' + cur + ' -> ' + round2(cur + credit));\n  }\n  if (!rowsW.length) { return out({ ok: true, code: 'OK', message: 'No change.' }, 'none', [], null, null); }\n  return out({ ok: true, code: 'OK', message: 'Leave balance saved for ' + rowsW.length + ' employee' + (rowsW.length === 1 ? '' : 's') + '.' }, 'append_leave', rowsW, logOf(v.emp, 'Leave balance', summary.join('; ').slice(0, 400)), null);\n};\n\nH.admin_monthlyReport = function () {\n  const v = verify(true); if (v.err) { return v.err; }\n  const month = str(b.month) || today.slice(0, 7);\n  if (!/^[0-9]{4}-[0-9]{2}$/.test(month) || !validDate(month + '-01')) { return fail('INVALID_INPUT', 'Invalid month.'); }\n  const first = month + '-01';\n  if (first > today) { return fail('INVALID_INPUT', 'This month has not started yet.'); }\n  let last = first;\n  while (addDays(last, 1).slice(0, 7) === month) { last = addDays(last, 1); }\n  const end = last < today ? last : today;\n  const totalWorking = workingDaysBetween(first, last);\n  const rowsR = [];\n  emps.filter(function (e) { return str(e.Active) === 'Yes'; }).forEach(function (e) {\n    const joined = str(e.RegisteredOn).slice(0, 10);\n    const id = str(e.EmployeeID).toUpperCase();\n    const r = { id: str(e.EmployeeID), name: str(e.Name), workingDays: 0, present: 0, late: 0, halfDay: 0, holidayWorked: 0, leave: 0, absent: 0, hours: 0, leaveBalance: balanceOf(id) };\n    for (let d = first; d <= end; d = addDays(d, 1)) {\n      if (joined && joined > d) { continue; }\n      const di = dayInfo(d);\n      const a = atts.find(function (x) { return str(x.Date) === d && str(x.EmployeeID).toUpperCase() === id; });\n      if (di.isOffDay) {\n        if (a) { r.holidayWorked += 1; r.hours += Number(a.Hours) || 0; }\n        continue;\n      }\n      const lf = leaveFor(id, d);\n      if (!a && lf === 0 && d === today && nowMin <= toMin(shiftOf(e)) + GRACE) { continue; }\n      r.workingDays += 1;\n      if (a) {\n        const st = str(a.Status);\n        r.present += 1;\n        if (st === 'Late') { r.late += 1; }\n        if (st === 'Half day') { r.halfDay += 1; }\n        r.hours += Number(a.Hours) || 0;\n        if (lf === 0.5) { r.leave += 0.5; }\n      } else if (lf > 0) {\n        r.leave += lf; r.absent += 1 - lf;\n      } else {\n        r.absent += 1;\n      }\n    }\n    r.hours = round2(r.hours); r.leave = round2(r.leave); r.absent = round2(r.absent);\n    rowsR.push(r);\n  });\n  rowsR.sort(function (x, y) { return x.name < y.name ? -1 : 1; });\n  return out({ ok: true, code: 'OK', message: '', month: month, from: first, to: end, totalWorkingDays: totalWorking, rows: rowsR }, 'none', [], null, null);\n};\n\nconst handler = H[op];\nif (!handler) { return fail('UNKNOWN_OP', 'Unknown request.'); }\nreturn handler();\n"
+      }
+    },
+    {
+      "id": "178aaa8b-61c3-4d7a-8840-2e52164308ac",
+      "name": "Route Write Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1560,
+        300
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "append_attendance"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "append_attendance"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "update_attendance"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "update_attendance"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "append_employee"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "append_employee"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "update_employee"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "update_employee"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "update_config"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "update_config"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "append_holidays"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "append_holidays"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "update_holiday"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "update_holiday"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "delete_holiday"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "delete_holiday"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "append_leave"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "append_leave"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "update_leave"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                }
+              },
+              "outputKey": "update_leave"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "No write"
+        }
+      }
+    },
+    {
+      "id": "3a59c7eb-d9d8-4c2d-b996-ec4f6e0b5416",
+      "name": "Append Attendance Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1860,
+        0
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Attendance"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $json.row.Date }}",
+            "EmployeeID": "={{ $json.row.EmployeeID }}",
+            "Name": "={{ $json.row.Name }}",
+            "InTime": "={{ $json.row.InTime }}",
+            "OutTime": "={{ $json.row.OutTime }}",
+            "Hours": "={{ $json.row.Hours }}",
+            "InLat": "={{ $json.row.InLat }}",
+            "InLng": "={{ $json.row.InLng }}",
+            "InDistance_m": "={{ $json.row.InDistance_m }}",
+            "Status": "={{ $json.row.Status }}"
+          },
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "EmployeeID",
+              "displayName": "EmployeeID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "InTime",
+              "displayName": "InTime",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "OutTime",
+              "displayName": "OutTime",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Hours",
+              "displayName": "Hours",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "InLat",
+              "displayName": "InLat",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "InLng",
+              "displayName": "InLng",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "InDistance_m",
+              "displayName": "InDistance_m",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      }
+    },
+    {
+      "id": "69f89862-19fe-4f36-b055-3ca784fb5e86",
+      "name": "Respond to App",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2200,
+        300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $(\"Compute Response\").first().json.response }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "1462245c-d871-4362-9fa4-7ee24c94af26",
+      "name": "Update Attendance Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1860,
+        150
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Attendance"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $json.row.Date }}",
+            "EmployeeID": "={{ $json.row.EmployeeID }}",
+            "Name": "={{ $json.row.Name }}",
+            "InTime": "={{ $json.row.InTime }}",
+            "OutTime": "={{ $json.row.OutTime }}",
+            "Hours": "={{ $json.row.Hours }}",
+            "InLat": "={{ $json.row.InLat }}",
+            "InLng": "={{ $json.row.InLng }}",
+            "InDistance_m": "={{ $json.row.InDistance_m }}",
+            "Status": "={{ $json.row.Status }}"
+          },
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "EmployeeID",
+              "displayName": "EmployeeID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "InTime",
+              "displayName": "InTime",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "OutTime",
+              "displayName": "OutTime",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Hours",
+              "displayName": "Hours",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "InLat",
+              "displayName": "InLat",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "InLng",
+              "displayName": "InLng",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "InDistance_m",
+              "displayName": "InDistance_m",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [
+            "Date",
+            "EmployeeID"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      }
+    },
+    {
+      "id": "136c997f-0837-45b7-ad8b-5a96f442b4eb",
+      "name": "Update Employee Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1860,
+        450
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Employees"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "EmployeeID": "={{ $json.row.EmployeeID }}",
+            "Name": "={{ $json.row.Name }}",
+            "Role": "={{ $json.row.Role }}",
+            "ShiftStart": "={{ $json.row.ShiftStart }}",
+            "PIN_Hash": "={{ $json.row.PIN_Hash }}",
+            "DeviceID": "={{ $json.row.DeviceID }}",
+            "Active": "={{ $json.row.Active }}",
+            "Mobile": "={{ $json.row.Mobile }}",
+            "RegisteredOn": "={{ $json.row.RegisteredOn }}"
+          },
+          "schema": [
+            {
+              "id": "EmployeeID",
+              "displayName": "EmployeeID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Role",
+              "displayName": "Role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ShiftStart",
+              "displayName": "ShiftStart",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "PIN_Hash",
+              "displayName": "PIN_Hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "DeviceID",
+              "displayName": "DeviceID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Active",
+              "displayName": "Active",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Mobile",
+              "displayName": "Mobile",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "RegisteredOn",
+              "displayName": "RegisteredOn",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [
+            "EmployeeID"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      }
+    },
+    {
+      "id": "00e8577b-1c77-4b69-8caa-f274b24cdeb1",
+      "name": "Update Config Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1860,
+        600
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Config"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Key": "={{ $json.row.Key }}",
+            "Value": "={{ $json.row.Value }}"
+          },
+          "schema": [
+            {
+              "id": "Key",
+              "displayName": "Key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Value",
+              "displayName": "Value",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [
+            "Key"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      }
+    },
+    {
+      "id": "32894a53-e800-426d-be92-7a7eb997dba3",
+      "name": "Append Holiday Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1860,
+        750
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Holidays"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $json.row.Date }}",
+            "Name": "={{ $json.row.Name }}",
+            "Type": "={{ $json.row.Type }}",
+            "OriginalType": "={{ $json.row.OriginalType }}"
+          },
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Type",
+              "displayName": "Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "OriginalType",
+              "displayName": "OriginalType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      }
+    },
+    {
+      "id": "5923d33b-543d-4a8a-a401-bcc69ae0a86b",
+      "name": "Update Holiday Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1860,
+        900
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Holidays"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $json.row.Date }}",
+            "Name": "={{ $json.row.Name }}",
+            "Type": "={{ $json.row.Type }}",
+            "OriginalType": "={{ $json.row.OriginalType }}"
+          },
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Type",
+              "displayName": "Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "OriginalType",
+              "displayName": "OriginalType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [
+            "Date"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      }
+    },
+    {
+      "id": "b402e139-4f8a-4e43-92fb-500486d5cdf5",
+      "name": "Delete Holiday Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1860,
+        1050
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "delete",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Holidays"
+        },
+        "toDelete": "rows",
+        "startIndex": "={{ $json.row.row_number }}",
+        "numberToDelete": 1
+      }
+    },
+    {
+      "id": "02048391-d08e-4b1a-98e4-6406571910db",
+      "name": "Has Admin Log?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        1250
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ !!$json.log }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "b94b4fe9-7ded-48e0-809d-cfc51a2fe4b5",
+      "name": "Append Admin Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1860,
+        1250
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_ATTENDANCE_SHEET_ID",
+          "cachedResultName": "AB Attendance"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "AdminLog"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $json.log.Timestamp }}",
+            "AdminID": "={{ $json.log.AdminID }}",
+            "Action": "={{ $json.log.Action }}",
+            "Details": "={{ $json.log.Details }}"
+          },
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AdminID",
+              "displayName": "AdminID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Action",
+              "displayName": "Action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Details",
+              "displayName": "Details",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "cd0a2113-a0a8-4ef3-b7d6-4350a85dd881",
+      "name": "Has Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        1450
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ !!$json.mail && $json.kind !== 'append_employee' }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "a7ec1d2d-55f4-45f2-8770-9e891cee82e2",
+      "name": "Email Admins About Registration",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1860,
+        1450
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.mail.to }}",
+        "subject": "={{ $json.mail.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.mail.body }}"
+      },
+      "onError": "continueRegularOutput",
+      "disabled": false
+    },
+    {
+      "id": "3ba42063-7b95-4187-ae30-c08de0c77f67",
+      "name": "Append Employee (atomic)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1860,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify({ values: [['TMP', $json.row.Name, $json.row.Role, $json.row.ShiftStart, $json.row.PIN_Hash, $json.row.DeviceID, $json.row.Active, $json.row.Mobile, $json.row.RegisteredOn]] }) }}",
+        "method": "POST",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/YOUR_ATTENDANCE_SHEET_ID/values/Employees!A1:I1:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS"
+      }
+    },
+    {
+      "id": "0554500f-2148-41fd-853d-2ad6d861793d",
+      "name": "Assign Row-Based ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2120,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const cmp = $('Compute Response').first().json;\nconst oldId = cmp.row.EmployeeID;\nconst range = String($json.updates.updatedRange);\nconst m = /![A-Z]+([0-9]+):/.exec(range);\nif (!m) { throw new Error('Could not read row from ' + range); }\nconst rowNo = parseInt(m[1], 10);\nconst newId = 'AB' + String(rowNo - 1).padStart(2, '0');\nfunction swap(o) { return o ? JSON.parse(JSON.stringify(o).split(oldId).join(newId)) : null; }\nreturn [{ json: { id: newId, rowNo: rowNo, response: swap(cmp.response), mail: swap(cmp.mail) } }];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "f47a47ab-5240-4e10-8bf7-1cc8b427697e",
+      "name": "Write Final ID",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2380,
+        300
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "={{ JSON.stringify({ values: [[$json.id]] }) }}",
+        "method": "PUT",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/YOUR_ATTENDANCE_SHEET_ID/values/Employees!A' + $json.rowNo + '?valueInputOption=RAW' }}"
+      }
+    },
+    {
+      "id": "73e9caad-f18c-4e40-b892-14f427eff9b7",
+      "name": "Respond Registration",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2640,
+        300
+      ],
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        },
+        "respondWith": "json",
+        "responseBody": "={{ $('Assign Row-Based ID').first().json.response }}"
+      }
+    },
+    {
+      "id": "cb902e5c-96a7-42aa-ad58-a585adbdbffa",
+      "name": "Read Leave",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1170,
+        450
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "AB Leave Ledger",
+          "mode": "id",
+          "value": "YOUR_LEAVE_LEDGER_SHEET_ID"
+        },
+        "operation": "read",
+        "resource": "sheet",
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Untitled"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "9a6f3514-51bd-44b2-8048-cc75ab596e80",
+      "name": "Append Leave Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1860,
+        1650
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Type",
+              "id": "Type",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "RequestID",
+              "id": "RequestID",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "EmployeeID",
+              "id": "EmployeeID",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Name",
+              "id": "Name",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "FromDate",
+              "id": "FromDate",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "ToDate",
+              "id": "ToDate",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Days",
+              "id": "Days",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "HalfDay",
+              "id": "HalfDay",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Reason",
+              "id": "Reason",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Status",
+              "id": "Status",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "AppliedOn",
+              "id": "AppliedOn",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "DecidedBy",
+              "id": "DecidedBy",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "DecidedOn",
+              "id": "DecidedOn",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Note",
+              "id": "Note",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "AppliedOn": "={{ $json.row.AppliedOn }}",
+            "Days": "={{ $json.row.Days }}",
+            "DecidedBy": "={{ $json.row.DecidedBy }}",
+            "DecidedOn": "={{ $json.row.DecidedOn }}",
+            "EmployeeID": "={{ $json.row.EmployeeID }}",
+            "FromDate": "={{ $json.row.FromDate }}",
+            "HalfDay": "={{ $json.row.HalfDay }}",
+            "Name": "={{ $json.row.Name }}",
+            "Note": "={{ $json.row.Note }}",
+            "Reason": "={{ $json.row.Reason }}",
+            "RequestID": "={{ $json.row.RequestID }}",
+            "Status": "={{ $json.row.Status }}",
+            "ToDate": "={{ $json.row.ToDate }}",
+            "Type": "={{ $json.row.Type }}"
+          }
+        },
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "AB Leave Ledger",
+          "mode": "id",
+          "value": "YOUR_LEAVE_LEDGER_SHEET_ID"
+        },
+        "operation": "append",
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "resource": "sheet",
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Untitled"
+        }
+      }
+    },
+    {
+      "id": "20fdbd52-cf8c-487c-b7bc-a4b7c4cac52f",
+      "name": "Update Leave Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1860,
+        1800
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "RequestID"
+          ],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Type",
+              "id": "Type",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "RequestID",
+              "id": "RequestID",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "EmployeeID",
+              "id": "EmployeeID",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Name",
+              "id": "Name",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "FromDate",
+              "id": "FromDate",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "ToDate",
+              "id": "ToDate",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Days",
+              "id": "Days",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "HalfDay",
+              "id": "HalfDay",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Reason",
+              "id": "Reason",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Status",
+              "id": "Status",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "AppliedOn",
+              "id": "AppliedOn",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "DecidedBy",
+              "id": "DecidedBy",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "DecidedOn",
+              "id": "DecidedOn",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "Note",
+              "id": "Note",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "AppliedOn": "={{ $json.row.AppliedOn }}",
+            "Days": "={{ $json.row.Days }}",
+            "DecidedBy": "={{ $json.row.DecidedBy }}",
+            "DecidedOn": "={{ $json.row.DecidedOn }}",
+            "EmployeeID": "={{ $json.row.EmployeeID }}",
+            "FromDate": "={{ $json.row.FromDate }}",
+            "HalfDay": "={{ $json.row.HalfDay }}",
+            "Name": "={{ $json.row.Name }}",
+            "Note": "={{ $json.row.Note }}",
+            "Reason": "={{ $json.row.Reason }}",
+            "RequestID": "={{ $json.row.RequestID }}",
+            "Status": "={{ $json.row.Status }}",
+            "ToDate": "={{ $json.row.ToDate }}",
+            "Type": "={{ $json.row.Type }}"
+          }
+        },
+        "documentId": {
+          "__rl": true,
+          "cachedResultName": "AB Leave Ledger",
+          "mode": "id",
+          "value": "YOUR_LEAVE_LEDGER_SHEET_ID"
+        },
+        "operation": "update",
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "resource": "sheet",
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Untitled"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Read Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Config": {
+      "main": [
+        [
+          {
+            "node": "Read Employees",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Employees": {
+      "main": [
+        [
+          {
+            "node": "Read Holidays",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Holidays": {
+      "main": [
+        [
+          {
+            "node": "Read Attendance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Response": {
+      "main": [
+        [
+          {
+            "node": "Route Write Type",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Has Admin Log?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Has Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Write Type": {
+      "main": [
+        [
+          {
+            "node": "Append Attendance Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Attendance Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append Employee (atomic)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Employee Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Config Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append Holiday Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Holiday Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delete Holiday Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append Leave Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Leave Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Attendance Row": {
+      "main": [
+        [
+          {
+            "node": "Respond to App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Attendance Row": {
+      "main": [
+        [
+          {
+            "node": "Respond to App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Employee Row": {
+      "main": [
+        [
+          {
+            "node": "Respond to App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Config Row": {
+      "main": [
+        [
+          {
+            "node": "Respond to App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Holiday Rows": {
+      "main": [
+        [
+          {
+            "node": "Respond to App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Holiday Row": {
+      "main": [
+        [
+          {
+            "node": "Respond to App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Holiday Row": {
+      "main": [
+        [
+          {
+            "node": "Respond to App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Admin Log?": {
+      "main": [
+        [
+          {
+            "node": "Append Admin Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Email?": {
+      "main": [
+        [
+          {
+            "node": "Email Admins About Registration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Employee (atomic)": {
+      "main": [
+        [
+          {
+            "node": "Assign Row-Based ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assign Row-Based ID": {
+      "main": [
+        [
+          {
+            "node": "Write Final ID",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email Admins About Registration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Final ID": {
+      "main": [
+        [
+          {
+            "node": "Respond Registration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Attendance": {
+      "main": [
+        [
+          {
+            "node": "Read Leave",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Leave": {
+      "main": [
+        [
+          {
+            "node": "Compute Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Leave Row": {
+      "main": [
+        [
+          {
+            "node": "Respond to App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Leave Row": {
+      "main": [
+        [
+          {
+            "node": "Respond to App",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "note": "Sanitized export. Credentials, sheet IDs, secrets and e-mail addresses removed. Re-attach your own credentials after import."
+  }
+}
