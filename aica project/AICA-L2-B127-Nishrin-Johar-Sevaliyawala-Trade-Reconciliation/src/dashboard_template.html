@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Reconciliation Dashboard</title>
+<style>
+:root{
+  --bg:#f4f5f8;--surface:#ffffff;--ink:#111827;--ink2:#52514e;--muted:#80858f;--grid:#e4e6ea;--navy:#1f2a44;
+  --broker:#2a78d6;--cust:#eb6834;--other:#1baf7a;--sevH:#0f3a78;--sevM:#2a78d6;--sevL:#9ec4f0;--pillH:#fde2e4;--pillM:#fff1cc;--pillL:#e3eefb;
+  --hdr:#1f2a44;--hdrink:#ffffff;
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#101114;--surface:#1a1b1e;--ink:#f0efec;--ink2:#c3c2b7;--muted:#9a9ea6;--grid:#2d2f33;--navy:#c9d6f2;
+  --broker:#3987e5;--cust:#d95926;--other:#199e70;--sevH:#9ec4f0;--sevM:#3987e5;--sevL:#25508f;--pillH:#5a2328;--pillM:#5a4513;--pillL:#1f3556;
+  --hdr:#0b1a33;--hdrink:#f0efec;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",Calibri,Arial,sans-serif}
+header{background:var(--hdr);color:var(--hdrink);padding:18px 28px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+header h1{margin:0;font-size:21px;font-weight:700}
+header .sub{font-size:13px;opacity:.85}
+main{padding:18px 28px 40px;max-width:1500px;margin:0 auto}
+.filters{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px}
+.filters label{display:flex;flex-direction:column;font-size:12px;color:var(--ink2);gap:3px}
+select,input[type=search]{background:var(--surface);color:var(--ink);border:1px solid var(--grid);border-radius:6px;padding:7px 9px;font-size:13px;min-width:150px}
+button{background:var(--surface);color:var(--ink);border:1px solid var(--grid);border-radius:6px;padding:7px 12px;font-size:13px;cursor:pointer}
+button:hover{border-color:var(--broker)}
+.chip{display:inline-block;background:var(--broker);color:#fff;border-radius:12px;padding:3px 10px;font-size:12px;margin-left:6px;cursor:pointer}
+.tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px}
+.tile{background:var(--surface);border-radius:10px;padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.tile .n{font-size:30px;font-weight:700;color:var(--navy);font-family:Cambria,Georgia,serif;line-height:1.1}
+.tile .l{font-size:12px;color:var(--ink2);margin-top:4px}
+.tile .s{font-size:11px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.card.tall{grid-row:span 2}
+.card.full{grid-column:1/-1}
+.card{background:var(--surface);border-radius:10px;padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.06);min-width:0}
+.card h2{margin:0 0 2px;font-size:15px;color:var(--ink)}
+.card .hint{font-size:12px;color:var(--muted);margin-bottom:8px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink2);margin:4px 0 4px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+svg{width:100%;height:auto;display:block}
+#c_owner svg{max-width:760px}
+svg text{fill:var(--ink2);font-size:11px}
+svg .val{fill:var(--ink)}
+.bar{cursor:pointer}
+.bar:hover{opacity:.8}
+.tbl-wrap{overflow:auto;max-height:520px;margin-top:8px;border:1px solid var(--grid);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{position:sticky;top:0;background:var(--hdr);color:var(--hdrink);text-align:left;padding:8px 10px;cursor:pointer;white-space:nowrap;font-weight:600}
+td{padding:7px 10px;border-top:1px solid var(--grid);white-space:nowrap}
+tr.row:hover td{background:rgba(42,120,214,.07);cursor:pointer}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.pill{border-radius:10px;padding:2px 9px;font-size:11.5px;font-weight:600}
+.pill.High{background:var(--pillH)}.pill.Medium{background:var(--pillM)}.pill.Low{background:var(--pillL)}
+tr.detail td{white-space:normal;background:var(--bg);color:var(--ink)}
+.tbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#tip{position:fixed;pointer-events:none;background:#111827;color:#fff;font-size:12px;padding:7px 10px;border-radius:6px;opacity:0;transition:opacity .08s;z-index:9;max-width:260px;line-height:1.4}
+footer{color:var(--muted);font-size:12px;margin-top:18px}
+@media (max-width:1000px){.tiles{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}.card.tall{grid-row:auto}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Trade Reconciliation Dashboard</h1>
+  <div class="sub">GCC multi-market asset manager &middot; synthetic data &middot; AICA L2 B127</div></div>
+  <div class="sub" id="asof"></div>
+</header>
+<main>
+  <div class="filters" id="filters"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="grid">
+    <div class="card tall"><h2>Breaks by type</h2><div class="hint">Click a bar to filter. Colour shows which reconciliation found it.</div>
+      <div class="legend"><span><i style="background:var(--broker)"></i>Trade vs broker</span><span><i style="background:var(--cust)"></i>Trade vs custodian</span><span><i style="background:var(--other)"></i>Position / cash</span></div>
+      <div id="c_type"></div></div>
+    <div class="card"><h2>Breaks by market</h2><div class="hint">Click a column to filter. Percentage = share of that market's trades with a break.</div>
+      <div class="legend"><span><i style="background:var(--broker)"></i>Broker</span><span><i style="background:var(--cust)"></i>Custodian</span><span><i style="background:var(--other)"></i>Position / cash</span></div>
+      <div id="c_market"></div></div>
+    <div class="card"><h2>Ageing of open breaks</h2><div class="hint">Days since trade date, or since the due date for settlement items.</div>
+      <div class="legend"><span><i style="background:var(--sevH)"></i>High</span><span><i style="background:var(--sevM)"></i>Medium</span><span><i style="background:var(--sevL)"></i>Low</span></div>
+      <div id="c_age"></div></div>
+    <div class="card full"><h2>Value in break by owning team (USD)</h2><div class="hint">Click a bar to filter. Count of breaks shown beside the value.</div>
+      <div id="c_owner"></div></div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="tbar"><div><h2 id="tbl_title">Breaks</h2><div class="hint">Click a column to sort, click a row for detail and the suggested action. This table is the data behind every chart.</div></div>
+      <div><input type="search" id="q" placeholder="Search trade ID, ISIN, account..."> <button id="csv">Download CSV</button></div></div>
+    <div class="tbl-wrap"><table id="tbl"></table></div>
+  </div>
+  <footer>Generated by the reconciliation tool. All figures come from the run on the as-of date; no real client or trade data is used.</footer>
+</main>
+<div id="tip"></div>
+<script>
+const DATA = __DATA__;
+const B = DATA.breaks, KP = DATA.kpis, MK = DATA.markets;
+const RECON_COL = {TRADE_VS_BROKER:'var(--broker)',TRADE_VS_CUSTODIAN:'var(--cust)',POSITION:'var(--other)',CASH:'var(--other)'};
+const SEVS = ['High','Medium','Low'];
+const SEVC = {High:'var(--sevH)',Medium:'var(--sevM)',Low:'var(--sevL)'};
+const state = {market:'',severity:'',owner:'',recon:'',type:'',q:'',sort:'severity',dir:1};
+const $ = id => document.getElementById(id);
+const fmt = n => Number(n).toLocaleString('en-US',{maximumFractionDigits:0});
+const usd = n => n>=1e6 ? '$'+(n/1e6).toFixed(2)+'M' : n>=1e3 ? '$'+(n/1e3).toFixed(0)+'k' : '$'+Math.round(n);
+const pretty = s => s.replace(/_/g,' ').toLowerCase().replace(/^\w/,c=>c.toUpperCase());
+const tip = $('tip');
+function showTip(e,html){tip.innerHTML=html;tip.style.opacity=1;tip.style.left=Math.min(e.clientX+14,innerWidth-270)+'px';tip.style.top=(e.clientY+14)+'px';}
+function hideTip(){tip.style.opacity=0;}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+function filtered(skip){
+  const q = state.q.toLowerCase();
+  return B.filter(r =>
+    (skip==='market'||!state.market||r.market===state.market) &&
+    (skip==='severity'||!state.severity||r.severity===state.severity) &&
+    (skip==='owner'||!state.owner||r.owner===state.owner) &&
+    (skip==='recon'||!state.recon||r.recon_type===state.recon) &&
+    (skip==='type'||!state.type||r.break_type===state.type) &&
+    (!q || (r.key+' '+r.trade_id+' '+r.isin+' '+r.account+' '+r.break_type+' '+r.market).toLowerCase().includes(q)));
+}
+
+function buildFilters(){
+  const opt = (id,label,vals,fmtf)=>`<label>${label}<select id="f_${id}"><option value="">All</option>${vals.map(v=>`<option value="${esc(v)}">${esc(fmtf?fmtf(v):v)}</option>`).join('')}</select></label>`;
+  const uniq = k => [...new Set(B.map(r=>r[k]).filter(Boolean))].sort();
+  $('filters').innerHTML =
+    opt('market','Market',uniq('market')) + opt('severity','Severity',SEVS) + opt('owner','Owning team',uniq('owner')) +
+    opt('recon','Reconciliation',uniq('recon_type'),pretty) + opt('type','Break type',uniq('break_type'),pretty) +
+    '<button id="reset">Reset filters</button>';
+  ['market','severity','owner','recon','type'].forEach(k=>$('f_'+k).addEventListener('change',e=>{state[k]=e.target.value;render();}));
+  $('reset').onclick=()=>{Object.assign(state,{market:'',severity:'',owner:'',recon:'',type:'',q:''});$('q').value='';syncFilters();render();};
+}
+function syncFilters(){['market','severity','owner','recon','type'].forEach(k=>$('f_'+k).value=state[k]);}
+
+function tiles(rows){
+  const high=rows.filter(r=>r.severity==='High').length, val=rows.reduce((a,r)=>a+r.value_usd,0);
+  const t=[[fmt(KP.trades_in_books),'Trades in books','whole run'],[KP.broker_match_rate_pct+'%','Broker match rate','whole run, first pass'],
+           [KP.settlement_clean_rate_pct+'%','Clean settlement rate','of '+KP.settlement_due_trades+' due trades'],
+           [fmt(rows.length),'Open breaks','current filters'],[fmt(high),'High severity','current filters'],[usd(val),'Gross value in break','current filters']];
+  $('tiles').innerHTML=t.map(x=>`<div class="tile"><div class="n">${x[0]}</div><div class="l">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
+}
+
+function hbar(el,items,opts){
+  const W=620,lw=opts.lw||190,rh=22,gap=7,H=items.length*(rh+gap)+8,max=Math.max(1,...items.map(i=>i.value));
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.aria)}">`;
+  items.forEach((it,i)=>{
+    const y=4+i*(rh+gap),w=Math.max(8,(W-lw-110)*it.value/max),sel=opts.selected&&opts.selected===it.key;
+    s+=`<text x="${lw-8}" y="${y+15}" text-anchor="end">${esc(it.label)}</text>`;
+    s+=`<path class="bar" data-k="${esc(it.key)}" data-t="${esc(it.tip)}" d="M${lw},${y} h${w-4} a4,4 0 0 1 4,4 v${rh-8} a4,4 0 0 1 -4,4 h-${w-4} z" fill="${it.color}" opacity="${opts.selected&&!sel?0.35:1}"/>`;
+    s+=`<text class="val" x="${lw+w+6}" y="${y+15}">${esc(it.valueLabel)}</text>`;
+  });
+  el.innerHTML=s+'</svg>';
+  el.querySelectorAll('.bar').forEach(b=>{
+    b.addEventListener('mousemove',e=>showTip(e,b.dataset.t));b.addEventListener('mouseleave',hideTip);
+    b.addEventListener('click',()=>opts.onclick&&opts.onclick(b.dataset.k));
+  });
+}
+
+function stacked(el,cats,series,opts){
+  const W=620,H=250,l=36,r=8,t=26,b=44,pw=W-l-r,ph=H-t-b;
+  const totals=cats.map((c,i)=>series.reduce((a,s)=>a+s.values[i],0));
+  const max=Math.max(1,...totals), step=niceStep(max), top=Math.ceil(max/step)*step, bw=Math.min(54,pw/cats.length*0.62);
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.aria)}">`;
+  for(let v=0;v<=top;v+=step){const y=t+ph-ph*v/top;s+=`<line x1="${l}" x2="${W-r}" y1="${y}" y2="${y}" stroke="var(--grid)"/><text x="${l-6}" y="${y+4}" text-anchor="end">${v}</text>`;}
+  cats.forEach((c,i)=>{
+    const x=l+pw*(i+0.5)/cats.length-bw/2; let y=t+ph;
+    series.forEach((se,si)=>{
+      const v=se.values[i]; if(!v) return; const h=ph*v/top; y-=h;
+      s+=`<rect class="bar" data-k="${esc(c)}" data-t="${esc(opts.tip(c,se,v,i))}" x="${x}" y="${y}" width="${bw}" height="${Math.max(h-2,1)}" rx="3" fill="${se.color}" opacity="${opts.selected&&opts.selected!==c?0.35:1}"/>`;
+    });
+    s+=`<text class="val" x="${x+bw/2}" y="${y-6}" text-anchor="middle">${totals[i]}${opts.extra?opts.extra(i):''}</text>`;
+    s+=`<text x="${x+bw/2}" y="${H-b+16}" text-anchor="middle">${esc(opts.catLabel?opts.catLabel(c):c)}</text>`;
+  });
+  el.innerHTML=s+'</svg>';
+  el.querySelectorAll('.bar').forEach(b=>{
+    b.addEventListener('mousemove',e=>showTip(e,b.dataset.t));b.addEventListener('mouseleave',hideTip);
+    b.addEventListener('click',()=>opts.onclick&&opts.onclick(b.dataset.k));
+  });
+}
+function niceStep(m){const r=m/4,p=Math.pow(10,Math.floor(Math.log10(r))),f=r/p;return (f<=1?1:f<=2?2:f<=5?5:10)*p;}
+
+function charts(){
+  // by type
+  const rt=filtered('type'), tm={};
+  rt.forEach(r=>{(tm[r.break_type]=tm[r.break_type]||{n:0,v:0,h:0,rec:r.recon_type});tm[r.break_type].n++;tm[r.break_type].v+=r.value_usd;if(r.severity==='High')tm[r.break_type].h++;});
+  const ti=Object.entries(tm).sort((a,b)=>b[1].n-a[1].n).map(([k,o])=>({key:k,label:pretty(k),value:o.n,valueLabel:String(o.n),color:RECON_COL[o.rec],
+    tip:`<b>${pretty(k)}</b><br>${o.n} breaks &middot; ${o.h} high<br>Value ${usd(o.v)}`}));
+  hbar($('c_type'),ti,{aria:'Breaks by type',selected:state.type,onclick:k=>{state.type=state.type===k?'':k;syncFilters();render();}});
+
+  // by market
+  const rm=filtered('market'), mk=MK.map(m=>m.market);
+  const ser=[['TRADE_VS_BROKER','Broker','var(--broker)'],['TRADE_VS_CUSTODIAN','Custodian','var(--cust)'],['PC','Position / cash','var(--other)']].map(([k,n,c])=>({name:n,color:c,
+    values:mk.map(m=>rm.filter(r=>r.market===m&&(k==='PC'?(r.recon_type==='POSITION'||r.recon_type==='CASH'):r.recon_type===k)).length)}));
+  const tradesBreak=mk.map(m=>new Set(rm.filter(r=>r.market===m&&r.trade_id).map(r=>r.trade_id)).size);
+  stacked($('c_market'),mk,ser,{aria:'Breaks by market',selected:state.market,
+    tip:(c,se,v,i)=>`<b>${c}</b> &middot; ${se.name}: ${v}<br>${MK[i].trades} trades, ${tradesBreak[i]} with a break`,
+    extra:i=>' ('+(MK[i].trades?Math.round(100*tradesBreak[i]/MK[i].trades):0)+'%)',
+    catLabel:c=>c==='BOURSA_KW'?'KUWAIT':c,onclick:k=>{state.market=state.market===k?'':k;syncFilters();render();}});
+
+  // ageing
+  const ra=filtered('severity'), bk=DATA.buckets;
+  stacked($('c_age'),bk,SEVS.map(sv=>({name:sv,color:SEVC[sv],values:bk.map(b=>ra.filter(r=>r.aging_bucket===b&&r.severity===sv).length)})),
+    {aria:'Ageing by severity',selected:'',tip:(c,se,v)=>`<b>${c}</b><br>${se.name}: ${v}`,onclick:()=>{}});
+
+  // owner
+  const ro=filtered('owner'), om={};
+  ro.forEach(r=>{(om[r.owner]=om[r.owner]||{n:0,v:0,h:0});om[r.owner].n++;om[r.owner].v+=r.value_usd;if(r.severity==='High')om[r.owner].h++;});
+  const oi=Object.entries(om).sort((a,b)=>b[1].v-a[1].v).map(([k,o])=>({key:k,label:k,value:o.v,valueLabel:usd(o.v)+'  ('+o.n+')',color:'var(--broker)',
+    tip:`<b>${esc(k)}</b><br>${o.n} breaks &middot; ${o.h} high<br>Value ${usd(o.v)}`}));
+  hbar($('c_owner'),oi,{aria:'Value in break by owning team',lw:170,selected:state.owner,onclick:k=>{state.owner=state.owner===k?'':k;syncFilters();render();}});
+}
+
+const COLS=[['break_id','ID'],['severity','Severity'],['break_type','Break type'],['market','Market'],['account','Account'],['key','Reference'],
+  ['value_usd','Value USD'],['age_days','Age (d)'],['owner','Owner'],['sla_hours','SLA (h)']];
+const SEVRANK={High:0,Medium:1,Low:2};
+function table(rows){
+  const k=state.sort,d=state.dir;
+  rows=rows.slice().sort((a,b)=>{let x=a[k],y=b[k];if(k==='severity'){x=SEVRANK[x];y=SEVRANK[y];if(x===y)return b.value_usd-a.value_usd;}
+    return (typeof x==='number'?x-y:String(x).localeCompare(String(y)))*d;});
+  $('tbl_title').textContent=`Breaks (${fmt(rows.length)}${rows.length>300?', showing first 300':''})`;
+  const head='<tr>'+COLS.map(([c,l])=>`<th data-c="${c}">${l}${state.sort===c?(state.dir>0?' &#9650;':' &#9660;'):''}</th>`).join('')+'</tr>';
+  const body=rows.slice(0,300).map((r,i)=>`<tr class="row" data-i="${i}">`+COLS.map(([c])=>{
+    if(c==='severity')return `<td><span class="pill ${r.severity}">${r.severity}</span></td>`;
+    if(c==='break_type')return `<td>${pretty(r.break_type)}</td>`;
+    if(c==='value_usd')return `<td class="num">${fmt(r.value_usd)}</td>`;
+    if(c==='age_days'||c==='sla_hours')return `<td class="num">${r[c]}</td>`;
+    return `<td>${esc(r[c])}</td>`;}).join('')+'</tr>').join('');
+  $('tbl').innerHTML=head+body;
+  $('tbl').querySelectorAll('th').forEach(th=>th.onclick=()=>{const c=th.dataset.c;if(state.sort===c)state.dir*=-1;else{state.sort=c;state.dir=1;}render();});
+  $('tbl').querySelectorAll('tr.row').forEach(tr=>tr.onclick=()=>{
+    const nx=tr.nextElementSibling;if(nx&&nx.classList.contains('detail')){nx.remove();return;}
+    const r=rows[+tr.dataset.i];const d=document.createElement('tr');d.className='detail';
+    d.innerHTML=`<td colspan="${COLS.length}"><b>${pretty(r.break_type)}</b> &middot; ${esc(r.recon_type)} &middot; trade date ${esc(r.trade_date||'-')}, settle date ${esc(r.settle_date||'-')}<br>`+
+      `<b>Books:</b> ${esc(r.internal_value)} &nbsp; <b>Other side:</b> ${esc(r.external_value)}<br>${esc(r.detail)}<br>`+
+      `<b>Suggested action:</b> ${esc(r.suggested_action)}<br><b>Escalate to:</b> ${esc(r.escalate_to)}</td>`;
+    tr.after(d);});
+}
+
+function render(){const rows=filtered();tiles(rows);charts();table(rows);}
+$('asof').textContent='As of '+KP.as_of_date;
+$('q').addEventListener('input',e=>{state.q=e.target.value;render();});
+$('csv').onclick=()=>{
+  const rows=filtered(),cols=Object.keys(B[0]);
+  const csv=[cols.join(',')].concat(rows.map(r=>cols.map(c=>'"'+String(r[c]==null?'':r[c]).replace(/"/g,'""')+'"').join(','))).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='breaks_filtered.csv';a.click();};
+buildFilters();render();
+</script>
+</body>
+</html>
