@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Bookings History - Truck Booking Notifier{% endblock %}
+{% block content %}
+<h1>Bookings History</h1>
+
+<form method="get" action="{{ url_for('history') }}" class="card filter">
+  <label for="q">Filter by customer or salesperson</label>
+  <div class="inline">
+    <input id="q" name="q" type="text" value="{{ search }}" placeholder="e.g. Salesperson A or Gulf Infra">
+    <button type="submit" class="button">Filter</button>
+    {% if search %}<a class="button" href="{{ url_for('history') }}">Clear</a>{% endif %}
+  </div>
+</form>
+
+{% if bookings %}
+<div class="table-wrap card">
+  <table>
+    <thead>
+      <tr><th>Reference</th><th>Booked on</th><th>Pickup warehouse</th><th>DOs</th><th>Customers</th><th>Truck</th>
+          <th>Driver</th><th>Expected arrival</th><th>Email status and previews</th><th>Route</th></tr>
+    </thead>
+    <tbody>
+    {% for b in bookings %}
+      <tr>
+        <td><a href="{{ url_for('confirmation', booking_id=b.booking_id) }}">{{ b.booking_ref }}</a></td>
+        <td class="nowrap">{{ b.created_at|display_date }}<br><span class="muted small">{{ b.created_at[11:16] }}</span></td>
+        <td>{{ b.pickup_location }}</td>
+        <td class="nowrap">{{ b.dos|length }}<br><span class="small">{% for d in b.dos %}{{ d.do_number }}{% if not loop.last %}<br>{% endif %}{% endfor %}</span></td>
+        <td class="small">{% for d in b.dos %}{{ d.customer_name }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+        <td class="nowrap">{{ b.truck_number }}</td>
+        <td>{{ b.driver_name }}</td>
+        <td class="nowrap">{{ b.expected_arrival|display_date }}</td>
+        <td class="small nowrap">
+          {% set ns = namespace(failed=false) %}
+          {% for d in b.dos %}
+            <div>
+              <span class="status status-{{ d.email_status|lower }}">{{ d.email_status }}</span>
+              {% if d.email_file %}<a href="{{ url_for('outbox_file', filename=d.email_file) }}" target="_blank" rel="noopener">{{ d.do_number }}</a>{% else %}{{ d.do_number }}{% endif %}
+            </div>
+            {% if d.email_status == 'Failed' %}{% set ns.failed = true %}{% endif %}
+          {% endfor %}
+          {% if ns.failed %}
+            <form method="post" action="{{ url_for('retry_emails', booking_id=b.booking_id) }}">
+              <button type="submit" class="button small">Retry failed emails</button>
+            </form>
+          {% endif %}
+        </td>
+        <td class="nowrap">{% if b.route_url %}<a href="{{ b.route_url }}" target="_blank" rel="noopener noreferrer">View Route</a>{% else %}-{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+  <p class="muted">{% if search %}No bookings match "{{ search }}".{% else %}No bookings yet.{% endif %}</p>
+{% endif %}
+{% endblock %}
