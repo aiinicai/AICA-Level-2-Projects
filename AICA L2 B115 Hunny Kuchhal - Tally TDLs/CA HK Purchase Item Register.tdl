@@ -1,0 +1,408 @@
+﻿;; ============================================================================
+;; File        : CA HK Purchase Item Register.tdl
+;; Project     : CA HK Purchase Item Register (item-wise, GST, for Excel)
+;; Purpose     : Gateway of Tally > "Purchase Item Register": one line per stock item of every
+;;               Purchase voucher in the period, with Date, Vendor, Supplier Invoice No.,
+;;               Invoice Value, Item Name, HSN, Taxable Value, IGST, CGST and SGST.
+;;               Alt+E (Export) gives the same columns in Excel, with Company Name and Period
+;;               in the first two rows.
+;; Author      : CA Hunny Kuchhal - 9034611970
+;; Created     : 28-Nov-2026   for TallyPrime Edit Log Release 7.1
+;; Version     : 1.5
+;; Change log  :
+;;   1.0  28-Nov-2026  Initial version
+;;   1.5  28-Nov-2026  Fix: totals blank - the lookup key must be written @@CAHKPirKeyF (double @@).
+;;   1.4  28-Nov-2026  Speed: totals are looked up through $$ReportObject (each collection gathered
+;;                     once, not once per field per line); RCM test done on the voucher itself;
+;;                     lookup key is Vendor|Invoice no.; Total line removed.
+;;   1.3  28-Nov-2026  Fix: only one line per voucher was listed (Walk now on a Source Collection,
+;;                     as in the Developer Reference); SGST duty head is "SGST/UTGST"; Dr amounts
+;;                     are positive in these collections.
+;;   1.2  28-Nov-2026  Fix: "Bad formula" error on opening the report ($$Round removed).
+;;   1.1  28-Nov-2026  Fix: report showed no data. Filters now read voucher fields (a Filter on a
+;;                     Walk collection runs on the voucher, not on the item line); RCM test
+;;                     bracketed; collection names inside $$ functions written without spaces;
+;;                     $$AbsValue -> $$Abs; sub-object methods fetched with their prefix.
+;; ----------------------------------------------------------------------------
+;; UDF register (this file)
+;;   20221  Logical  Company  CAHKPurchItemRegEnabled   Add-On switch (F6 Add-On Features)
+;; Data changes: NONE. Read-only report, nothing goes into the Edit Log.
+;;
+;; Basis (agreed with the user)
+;;   - Purchase vouchers only (Purchase and voucher types created under it); only lines that carry
+;;     a stock item. Accounting-invoice (ledger only) purchases have no item/HSN and are not listed.
+;;   - Registered suppliers only: party GST registration type Regular or Composition.
+;;     Unregistered / Consumer / Unknown / blank are left out.
+;;   - Reverse-charge (RCM) vouchers are left out: a voucher is treated as RCM when any of its
+;;     ledgers has "RCM" in its name (VERIFY against how your RCM ledgers are named).
+;;   - Supplier Invoice No. = the voucher's Reference (Supplier Invoice No.); if blank, the
+;;     voucher number is shown instead. Totals are tied to a voucher by Vendor + Invoice No.; two
+;;     vouchers with the same vendor and invoice no. would be added together.
+;;   - Invoice Value (repeated on every line of the invoice) = items + other charges (freight etc.)
+;;     + GST + round-off. TDS is NOT deducted, so it is the gross invoice value.
+;;   - Freight and other Dr charges are spread over the item lines in proportion to item value
+;;     and added to each line's Taxable Value. The voucher's IGST / CGST / SGST ledger totals are
+;;     spread the same way, so the lines always add up to the voucher's GST ledgers.
+;;     Limitation: if ONE invoice mixes GST rates, the tax of a line is pro-rata to its value,
+;;     not item-rate based (the totals are right, the split between lines may not be).
+;; ----------------------------------------------------------------------------
+;; Default definitions relied on (VERIFY with Ctrl+J / Definition Reference):
+;;   Menu    : Gateway of Tally (existing item "Display More Reports" is not touched)
+;;   Part    : CMP TallyShopFeatures Left   (same host part as the other CA HK add-ons)
+;;   Field   : Medium Prompt, Logical Field, Amount Field, Short Date Field, Name Field
+;;   Form    : DSP Template
+;; ============================================================================
+
+
+;; ============================================================================
+;; 1. ADD-ON SWITCH  (F1 Help > TDL & Add-On > F6 Add-On Features)
+;; ============================================================================
+
+[System : UDF]
+	CAHKPurchItemRegEnabled : Logical : 20221
+
+[System : Formula]
+	CAHKPirOn : $CAHKPurchItemRegEnabled:Company:##SVCurrentCompany
+
+[#Part : CMP TallyShopFeatures Left]
+	Add : Line : At End : CA HK PIR Feature Line
+
+[Line : CA HK PIR Feature Line]
+	Fields : Medium Prompt, CA HK PIR Feature Field
+	Local  : Field : Medium Prompt : Info : "Enable Purchase Item Register (item-wise GST, for Excel)"
+
+[Field : CA HK PIR Feature Field]
+	Use        : Logical Field
+	Storage    : CAHKPurchItemRegEnabled
+	Set Always : Yes
+
+
+;; ============================================================================
+;; 2. MENU  (Gateway of Tally > Purchase Item Register)
+;; ============================================================================
+
+[#Menu : Gateway of Tally]
+	Add     : Item : At End : "Purchase Item Register" : Display : CA HK PIR Report
+	Control : "Purchase Item Register" : @@CAHKPirOn
+
+
+;; ============================================================================
+;; 3. FORMULAE
+;; ============================================================================
+
+[System : Formula]
+	;; --- ledger entries (CA HK PIR Led Coll: one object = one ledger entry of a listed voucher)
+	;; GST duty head of the ledger master: IGST / CGST / SGST/UTGST / Cess ... (empty = not GST)
+	CAHKPirDuty    : $GSTDutyHead:Ledger:$LedgerName
+	;; In these collections $Amount is already positive for Dr entries (GST, freight) and negative
+	;; for Cr entries (TDS), checked on live data.
+	CAHKPirDrAmt   : $Amount
+	;; T = GST ledger   R = round-off   V = RCM ledger   P = party   C = other Dr charge (freight...)
+	;; O = anything else (TDS, Cr entries)
+	CAHKPirKind    : if NOT $$IsEmpty:@@CAHKPirDuty then "T" else +
+	                 if $LedgerName contains "ROUND" then "R" else +
+	                 if $LedgerName contains "RCM" then "V" else +
+	                 if $LedgerName = $$Owner:$PartyLedgerName then "P" else +
+	                 if @@CAHKPirDrAmt > 0 then "C" else "O"
+
+	;; --- Key that ties a stock-item line to its voucher's totals: Vendor | Supplier Invoice No.
+	;;     (the same two values the report shows). In a collection it is built from the voucher;
+	;;     in the report from the two fields of the line (# = field value).
+	;;     Two vouchers with the same vendor and invoice no. would be added together.
+	CAHKPirVchKey  : $$Owner:$PartyLedgerName + "|" + (if $$IsEmpty:$$Owner:$Reference then $$Owner:$VoucherNumber else $$Owner:$Reference)
+	CAHKPirKeyF    : #CAHKPIRVendor + "|" + #CAHKPIRInvNo
+
+	;; --- Filters on the voucher collection (they read voucher fields directly)
+	CAHKPirHasItem : NOT $$IsEmpty:$StockItemName
+	CAHKPirVchOk   : $$IsPurchase:$VoucherTypeName AND NOT $IsCancelled AND NOT $IsOptional AND +
+	                 ($GSTRegistrationType = "Regular" OR $GSTRegistrationType = "Composition")
+	;; RCM voucher = a ledger with "RCM" in its name. Counted straight on the voucher (documented
+	;; $$FilterCount usage), no lookup, so it costs nothing per voucher.
+	CAHKPirIsRcmLed : $LedgerName contains "RCM"
+	CAHKPirNotRcm  : NOT (($$FilterCount:AllLedgerEntries:CAHKPirIsRcmLed) > 0)
+
+	;; --- lookups into the per-voucher totals (4c, 4e).
+	;;     $$ReportObject = gather each collection ONCE and reuse it. Without it every field of every
+	;;     line re-gathered the collection (hung Tally on a month of data).
+	CAHKPirChg      : $$ReportObject:$$CollectionFieldByKey:$CAHKChg:@@CAHKPirKeyF:CAHKPirLedAggr
+	CAHKPirIGST     : $$ReportObject:$$CollectionFieldByKey:$CAHKIGST:@@CAHKPirKeyF:CAHKPirLedAggr
+	CAHKPirCGST     : $$ReportObject:$$CollectionFieldByKey:$CAHKCGST:@@CAHKPirKeyF:CAHKPirLedAggr
+	CAHKPirSGST     : $$ReportObject:$$CollectionFieldByKey:$CAHKSGST:@@CAHKPirKeyF:CAHKPirLedAggr
+	CAHKPirTaxAll   : $$ReportObject:$$CollectionFieldByKey:$CAHKTaxAll:@@CAHKPirKeyF:CAHKPirLedAggr
+	CAHKPirRoundP   : $$ReportObject:$$CollectionFieldByKey:$CAHKRoundP:@@CAHKPirKeyF:CAHKPirLedAggr
+	CAHKPirRoundN   : $$ReportObject:$$CollectionFieldByKey:$CAHKRoundN:@@CAHKPirKeyF:CAHKPirLedAggr
+	CAHKPirRound    : @@CAHKPirRoundP - @@CAHKPirRoundN
+	CAHKPirGoodsTot : $$ReportObject:$$CollectionFieldByKey:$CAHKGoodsT:@@CAHKPirKeyF:CAHKPirGoodsAggr
+
+	;; --- the report columns. Multiply first, divide last: a share worked out on its own is
+	;;     rounded to 2 decimals (0.5045 -> 0.50). No $$Round: "Bad formula" in 7.1.
+	CAHKPirTaxable : if @@CAHKPirGoodsTot = 0 then $CAHKGd else ($CAHKGd + $CAHKGd * @@CAHKPirChg / @@CAHKPirGoodsTot)
+	CAHKPirIGSTv   : if @@CAHKPirGoodsTot = 0 then 0 else ($CAHKGd * @@CAHKPirIGST / @@CAHKPirGoodsTot)
+	CAHKPirCGSTv   : if @@CAHKPirGoodsTot = 0 then 0 else ($CAHKGd * @@CAHKPirCGST / @@CAHKPirGoodsTot)
+	CAHKPirSGSTv   : if @@CAHKPirGoodsTot = 0 then 0 else ($CAHKGd * @@CAHKPirSGST / @@CAHKPirGoodsTot)
+	CAHKPirInvVal  : @@CAHKPirGoodsTot + @@CAHKPirChg + @@CAHKPirTaxAll + @@CAHKPirRound
+
+
+;; ============================================================================
+;; 4. COLLECTIONS
+;;    Pattern from the Tally Developer Reference: a Voucher collection (with Filter), and
+;;    collections with "Source Collection" + "Walk" to reach its ledger / inventory entries.
+;;    (Walk directly on the Voucher collection returned one voucher-level row per voucher.)
+;; ============================================================================
+
+;; 4a. The vouchers the report lists: Purchase, registered supplier, not cancelled / optional,
+;;     has a stock item, not RCM
+[Collection : CA HK PIR Vch Coll]
+	Type   : Voucher
+	Fetch  : MasterID, VoucherTypeName, GSTRegistrationType, PartyLedgerName, Reference, VoucherNumber, Date, IsCancelled, IsOptional, StockItemName
+	Fetch  : AllLedgerEntries.LedgerName
+	Filter : CAHKPirHasItem, CAHKPirVchOk, CAHKPirNotRcm
+
+;; 4b. Every ledger entry of those vouchers, classified
+[Collection : CA HK PIR Led Coll]
+	Source Collection : CA HK PIR Vch Coll
+	Prefetch : PartyLedgerName, Reference, VoucherNumber
+	Walk     : Ledger Entries
+	Fetch    : LedgerName, Amount
+	Compute  : CAHKKey   : @@CAHKPirVchKey
+	Compute  : CAHKKind  : @@CAHKPirKind
+	Compute  : CAHKDrAmt : @@CAHKPirDrAmt
+	Compute  : CAHKDuty  : @@CAHKPirDuty
+	;; Sum() loses the sign of a negative amount, so Dr and Cr are added up separately
+	Compute  : CAHKAbs   : $$Abs:$Amount
+	Compute  : CAHKSide  : if $$IsNegative:$Amount then "Cr" else "Dr"
+
+;; 4c. One object per voucher: its GST, charges and round-off
+[Collection : CA HK PIR Led Aggr]
+	Source Collection : CA HK PIR Led Coll
+	By                : CAHKKey : $CAHKKey
+	Aggr Compute      : CAHKIGST   : Sum : if $CAHKKind = "T" AND $CAHKDuty = "IGST" then $CAHKDrAmt else 0
+	Aggr Compute      : CAHKCGST   : Sum : if $CAHKKind = "T" AND $CAHKDuty = "CGST" then $CAHKDrAmt else 0
+	Aggr Compute      : CAHKSGST   : Sum : if $CAHKKind = "T" AND $CAHKDuty contains "SGST" then $CAHKDrAmt else 0
+	Aggr Compute      : CAHKTaxAll : Sum : if $CAHKKind = "T" then $CAHKDrAmt else 0
+	Aggr Compute      : CAHKChg    : Sum : if $CAHKKind = "C" then $CAHKDrAmt else 0
+	Aggr Compute      : CAHKRoundP : Sum : if $CAHKKind = "R" AND $CAHKSide = "Dr" then $CAHKAbs else 0
+	Aggr Compute      : CAHKRoundN : Sum : if $CAHKKind = "R" AND $CAHKSide = "Cr" then $CAHKAbs else 0
+	Search Key        : $CAHKKey
+
+;; 4d. Item value of every stock-item line, then the total per voucher
+[Collection : CA HK PIR Goods Coll]
+	Source Collection : CA HK PIR Vch Coll
+	Prefetch : PartyLedgerName, Reference, VoucherNumber
+	Walk     : Inventory Entries
+	Fetch    : StockItemName, Amount
+	Compute  : CAHKKey : @@CAHKPirVchKey
+	Compute  : CAHKGd  : $$Abs:$Amount
+
+[Collection : CA HK PIR Goods Aggr]
+	Source Collection : CA HK PIR Goods Coll
+	By                : CAHKKey : $CAHKKey
+	Aggr Compute      : CAHKGoodsT : Sum : $CAHKGd
+	Search Key        : $CAHKKey
+
+;; 4e. The report rows: one object per stock-item line
+[Collection : CA HK PIR Item Coll]
+	Source Collection : CA HK PIR Vch Coll
+	Prefetch : Date, PartyLedgerName, Reference, VoucherNumber
+	Walk     : Inventory Entries
+	Fetch    : StockItemName, Amount, GSTHSNName
+	Compute  : CAHKDate   : $$Owner:$Date
+	Compute  : CAHKVendor : $$Owner:$PartyLedgerName
+	Compute  : CAHKInvNo  : if $$IsEmpty:$$Owner:$Reference then $$Owner:$VoucherNumber else $$Owner:$Reference
+	Compute  : CAHKItem   : $StockItemName
+	Compute  : CAHKHsn    : $GSTHSNName
+	Compute  : CAHKGd     : $$Abs:$Amount
+	;; Taxable value, tax and invoice value are formulae (section 3), not Computes.
+
+;; ============================================================================
+;; 5. REPORT
+;; ============================================================================
+
+[Report : CA HK PIR Report]
+	Form  : CA HK PIR Form
+	Title : "Purchase Item Register"
+	Variable : SVPrintOrientation : String
+	Set      : SVPrintOrientation : "Landscape"
+
+[Form : CA HK PIR Form]
+	Use    : DSP Template
+	Parts  : CA HK PIR Title Part, CA HK PIR Head Part, CA HK PIR Body Part
+	Width  : 100% Page
+	Height : 100% Page
+
+
+;; ---------------------------------------------------------------- Company Name / Period
+;; These are the first two rows of the Excel export, as in the layout the user gave.
+[Part : CA HK PIR Title Part]
+	Lines : CA HK PIR Cmp Line, CA HK PIR Per Line
+
+[Line : CA HK PIR Cmp Line]
+	Fields : CA HK PIR Cmp Pre, CA HK PIR Cmp
+	Local  : Field : CA HK PIR Cmp Pre : Set As : "Company Name"
+
+[Field : CA HK PIR Cmp Pre]
+	Set As : ""
+	Width  : 14
+	Style  : Normal Bold
+
+[Field : CA HK PIR Cmp]
+	Set As : ##SVCurrentCompany
+	Width  : 40
+	Style  : Normal Bold
+
+[Line : CA HK PIR Per Line]
+	Fields : CA HK PIR Cmp Pre, CA HK PIR Per
+	Local  : Field : CA HK PIR Cmp Pre : Set As : "Period"
+
+[Field : CA HK PIR Per]
+	Set As : $$String:##SVFromDate + " to " + $$String:##SVToDate
+	Width  : 40
+	Style  : Normal Bold
+
+
+;; ---------------------------------------------------------------- Column headings
+[Part : CA HK PIR Head Part]
+	Lines : CA HK PIR Head Line
+
+[Line : CA HK PIR Head Line]
+	Fields : CA HK PIR HdSno, CA HK PIR HdDate, CA HK PIR HdVendor, CA HK PIR HdInv, CA HK PIR HdInvVal, +
+	         CA HK PIR HdItem, CA HK PIR HdHsn, CA HK PIR HdTaxable, CA HK PIR HdIGST, CA HK PIR HdCGST, CA HK PIR HdSGST
+	Border : Thin Top Bottom
+
+[Field : CA HK PIR Hd]
+	Set As : ""
+	Style  : Normal Bold
+	Align  : Center
+
+[Field : CA HK PIR HdSno]
+	Use    : CA HK PIR Hd
+	Set As : "S. No."
+	Width  : 6
+
+[Field : CA HK PIR HdDate]
+	Use    : CA HK PIR Hd
+	Set As : "Date"
+	Width  : 11
+
+[Field : CA HK PIR HdVendor]
+	Use    : CA HK PIR Hd
+	Set As : "Vendor Name"
+	Width  : 32
+
+[Field : CA HK PIR HdInv]
+	Use    : CA HK PIR Hd
+	Set As : "Invoice number"
+	Width  : 18
+
+[Field : CA HK PIR HdInvVal]
+	Use    : CA HK PIR Hd
+	Set As : "Invoice Value"
+	Width  : 15
+
+[Field : CA HK PIR HdItem]
+	Use    : CA HK PIR Hd
+	Set As : "Item Name"
+	Width  : 44
+
+[Field : CA HK PIR HdHsn]
+	Use    : CA HK PIR Hd
+	Set As : "HSN"
+	Width  : 10
+
+[Field : CA HK PIR HdTaxable]
+	Use    : CA HK PIR Hd
+	Set As : "Taxable Value"
+	Width  : 15
+
+[Field : CA HK PIR HdIGST]
+	Use    : CA HK PIR Hd
+	Set As : "IGST"
+	Width  : 13
+
+[Field : CA HK PIR HdCGST]
+	Use    : CA HK PIR Hd
+	Set As : "CGST"
+	Width  : 13
+
+[Field : CA HK PIR HdSGST]
+	Use    : CA HK PIR Hd
+	Set As : "SGST"
+	Width  : 13
+
+
+;; ---------------------------------------------------------------- Body: one line per item
+[Part : CA HK PIR Body Part]
+	Lines        : CA HK PIR Detail Line
+	Repeat       : CA HK PIR Detail Line : CA HK PIR Item Coll
+	Scroll       : Vertical
+
+[Line : CA HK PIR Detail Line]
+	Fields : CA HK PIR Sno, CA HK PIR Date, CA HK PIR Vendor, CA HK PIR InvNo, CA HK PIR InvVal, +
+	         CA HK PIR Item, CA HK PIR Hsn, CA HK PIR Taxable, CA HK PIR IGST, CA HK PIR CGST, CA HK PIR SGST
+
+[Field : CA HK PIR Sno]
+	Set As : $$Line
+	Width  : 6
+
+[Field : CA HK PIR Date]
+	Use    : Short Date Field
+	Set As : $CAHKDate
+	Width  : 11
+
+[Field : CA HK PIR Vendor]
+	Set As : $CAHKVendor
+	Width  : 32
+
+[Field : CA HK PIR InvNo]
+	Set As : $CAHKInvNo
+	Width  : 18
+
+[Field : CA HK PIR InvVal]
+	Use    : Amount Field
+	Set As : @@CAHKPirInvVal
+	Format : "No Zero, No Symbol"
+	Width  : 15
+
+[Field : CA HK PIR Item]
+	Set As : $CAHKItem
+	Width  : 44
+
+[Field : CA HK PIR Hsn]
+	Set As : $CAHKHsn
+	Width  : 10
+
+[Field : CA HK PIR Taxable]
+	Use    : Amount Field
+	Set As : @@CAHKPirTaxable
+	Format : "No Zero, No Symbol"
+	Width  : 15
+
+[Field : CA HK PIR IGST]
+	Use    : Amount Field
+	Set As : @@CAHKPirIGSTv
+	Format : "No Zero, No Symbol"
+	Width  : 13
+
+[Field : CA HK PIR CGST]
+	Use    : Amount Field
+	Set As : @@CAHKPirCGSTv
+	Format : "No Zero, No Symbol"
+	Width  : 13
+
+[Field : CA HK PIR SGST]
+	Use    : Amount Field
+	Set As : @@CAHKPirSGSTv
+	Format : "No Zero, No Symbol"
+	Width  : 13
+
+
+;; ============================================================================
+;; End of file
+;; ============================================================================
+
+
+
+
+
+
+

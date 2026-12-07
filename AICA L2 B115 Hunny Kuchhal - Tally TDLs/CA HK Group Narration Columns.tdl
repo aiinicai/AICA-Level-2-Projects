@@ -1,0 +1,245 @@
+;; ============================================================================
+;; File        : CA HK Group Narration Columns.tdl
+;; Project     : CA HK Group / Narration Columns in voucher reports
+;; Purpose     : Optional "Group" column (group of the ledger shown under Particulars) and
+;;               optional wrapped "Narration" column (next to Particulars) in the voucher-
+;;               listing reports: Day Book, Ledger Vouchers (also Cash/Bank Book drill-down),
+;;               Voucher Register (Sales/Purchase/Receipt/Payment/Journal/Contra... registers)
+;;               and Group Vouchers. Group is shown on every line, including the
+;;               "(as per details)" lines of multi-ledger vouchers.
+;; Author      : CA Hunny Kuchhal - 9034611970
+;; Created     : 28-Nov-2026   for TallyPrime Edit Log Release 7.1
+;; Version     : 1.1
+;; Change log  :
+;;   1.0  28-Nov-2026  Initial version
+;;   1.1  28-Nov-2026  Fix: Narration button/key missing in Day Book, and no buttons at all in
+;;                     Ledger Vouchers. Buttons are now hooked directly on the forms "Day Book",
+;;                     "Ledger Vouchers" and "Group Vouchers", one Add line per button.
+;;                     Narration key changed from Ctrl+Alt+N to Ctrl+Alt+T.
+;; ----------------------------------------------------------------------------
+;; UDF register (this file)
+;;   20201  Logical  Company  CAHKColumnsEnabled   Add-On switch (F6 Add-On Features)
+;; Variables (persistent, remembered between sessions): CAHKShowGroup, CAHKShowNarr
+;; Data changes: NONE. Display only, nothing goes into the Edit Log.
+;; ----------------------------------------------------------------------------
+;; Default definitions relied on (all found and exercised on a live Release 7.1):
+;;   Lines  : DSP VchDetail (data line)   DSP VchExplosion ("(as per details)" lines)
+;;            DB Title1 / DB Title2 (heading rows of Day Book and Voucher Register)
+;;            DSP VchTitle (heading row of Ledger Vouchers and Group Vouchers)
+;;   Fields : DSP VchDate  DSP VchType  DSP VchAccount  DSP VchExplAccount
+;;            DSP VchDateTitle  DSP VchTypeTitle
+;;   Reports: Day Book, Voucher Register, Ledger Vouchers, Group Vouchers
+;; ============================================================================
+
+
+;; ============================================================================
+;; 1. ADD-ON SWITCH  (F1 Help > TDL & Add-On > F6 Add-On Features)
+;; ============================================================================
+
+[System : UDF]
+	CAHKColumnsEnabled : Logical : 20201
+
+[System : Formula]
+	CAHKColOn : $CAHKColumnsEnabled:Company:##SVCurrentCompany
+
+[#Part : CMP TallyShopFeatures Left]
+	Add : Line : At End : CA HK COL Feature Line
+
+[Line : CA HK COL Feature Line]
+	Fields : Medium Prompt, CA HK COL Feature Field
+	Local  : Field : Medium Prompt : Info : "Enable Group / Narration columns in voucher reports"
+
+[Field : CA HK COL Feature Field]
+	Use        : Logical Field
+	Storage    : CAHKColumnsEnabled
+	Set Always : Yes
+
+
+;; ============================================================================
+;; 2. VARIABLES
+;; ============================================================================
+
+;; Remembered choices. A variable is only readable in the reports that list it, so each of
+;; the four reports below lists them (section 3).
+[Variable : CAHKShowGroup]
+	Type       : Logical
+	Default    : No
+	Persistent : Yes
+
+[Variable : CAHKShowNarr]
+	Type       : Logical
+	Default    : No
+	Persistent : Yes
+
+
+;; ============================================================================
+;; 3. THE FOUR REPORTS
+;; ============================================================================
+
+[#Report : Day Book]
+	Add : Variable : CAHKShowGroup
+	Add : Variable : CAHKShowNarr
+
+[#Report : Voucher Register]
+	Add : Variable : CAHKShowGroup
+	Add : Variable : CAHKShowNarr
+
+[#Report : Ledger Vouchers]
+	Add : Variable : CAHKShowGroup
+	Add : Variable : CAHKShowNarr
+	;; Ledger Vouchers / Group Vouchers: the heading fields only accept new neighbours when the
+	;; line is reached through the report (tested), so the headings are added from here.
+	Local : Line : DSP VchTitle : Option : CAHK COL TitleGrp Opt  : @@CAHKColGrpOn
+	Local : Line : DSP VchTitle : Option : CAHK COL TitleNarr Opt : @@CAHKColNarrOn
+
+[#Report : Group Vouchers]
+	Add : Variable : CAHKShowGroup
+	Add : Variable : CAHKShowNarr
+	Local : Line : DSP VchTitle : Option : CAHK COL TitleGrp Opt  : @@CAHKColGrpOn
+	Local : Line : DSP VchTitle : Option : CAHK COL TitleNarr Opt : @@CAHKColNarrOn
+
+
+;; ============================================================================
+;; 4. DATA LINES  (Group before Particulars, Narration after it)
+;; ============================================================================
+
+[#Line : DSP VchDetail]
+	Add : Option : CAHK COL Grp Opt  : @@CAHKColGrpOn
+	Add : Option : CAHK COL Narr Opt : @@CAHKColNarrOn
+
+[!Line : CAHK COL Grp Opt]
+	Add : Field : After : DSP VchDate : CAHK COL Grp
+
+[!Line : CAHK COL Narr Opt]
+	Add : Right Field : Before : DSP VchType : CAHK COL Narr
+
+;; "(as per details)" lines: one line per ledger of the voucher
+[#Line : DSP VchExplosion]
+	Add : Option : CAHK COL GrpExpl Opt : @@CAHKColGrpOn
+
+[!Line : CAHK COL GrpExpl Opt]
+	Add : Field : Before : DSP VchExplAccount : CAHK COL GrpExpl
+
+[Field : CA HK COL Grp]
+	Use    : Name Field
+	Set As : @@CAHKColGrpMain
+	Width  : 22
+
+[Field : CA HK COL GrpExpl]
+	Use    : Name Field
+	Set As : $Parent:Ledger:#DSPVchExplAccount
+	Width  : 22
+
+;; Narration: wraps over several lines (needs F1 > Settings > Display > Application >
+;; Auto Wrap Text, or the override flag used below)
+[Field : CA HK COL Narr]
+	Use               : Name Field
+	Set As            : $Narration
+	Width             : 30
+	Word Wrap         : Always : None : Yes
+	Max Display Lines : 5
+
+
+;; ============================================================================
+;; 5. HEADINGS
+;; ============================================================================
+
+;; Day Book and Voucher Register: heading rows DB Title1 (captions) and DB Title2 (blank
+;; spacers under the captions of the amount columns)
+[#Line : DB Title1]
+	Add : Option : CAHK COL TitleGrp Opt  : @@CAHKColGrpOn
+	Add : Option : CAHK COL TitleNarr Opt : @@CAHKColNarrOn
+
+[#Line : DB Title2]
+	Add : Option : CAHK COL Title2Grp Opt  : @@CAHKColGrpOn
+	Add : Option : CAHK COL Title2Narr Opt : @@CAHKColNarrOn
+
+[!Line : CAHK COL TitleGrp Opt]
+	Add : Field : After : DSP VchDateTitle : CA HK COL GrpHd
+
+[!Line : CAHK COL TitleNarr Opt]
+	Add : Right Field : Before : DSP VchTypeTitle : CA HK COL NarrHd
+
+[!Line : CAHK COL Title2Grp Opt]
+	Add : Field : After : DSP VchDateTitle : CA HK COL GrpHd2
+
+[!Line : CAHK COL Title2Narr Opt]
+	Add : Right Field : Before : DSP VchTypeTitle : CA HK COL NarrHd2
+
+[Field : CA HK COL GrpHd]
+	Use   : DSP VchDateTitle
+	Info  : "Group"
+	Width : 22
+
+[Field : CA HK COL NarrHd]
+	Use   : DSP VchDateTitle
+	Info  : "Narration"
+	Width : 30
+
+[Field : CA HK COL GrpHd2]
+	Use   : DSP VchDateTitle
+	Info  : ""
+	Width : 22
+
+[Field : CA HK COL NarrHd2]
+	Use   : DSP VchDateTitle
+	Info  : ""
+	Width : 30
+
+
+;; ============================================================================
+;; 6. TOGGLE BUTTONS  (hooked straight onto the three forms behind the four reports)
+;;    Form "Day Book"        = Day Book and Voucher Register
+;;    Form "Ledger Vouchers" = Ledger Vouchers (and the Cash/Bank Book drill-down)
+;;    Form "Group Vouchers"  = Group Vouchers
+;;    Keys: Ctrl+Alt+G Group, Ctrl+Alt+T Narration. (Ctrl+Alt+N and Alt+M were not used
+;;    because the first never showed up and Alt+M is Tally's own "M: Share".)
+;;    Each button is added with its own Add line: one Add with two names showed only the first.
+;; ============================================================================
+
+[#Form : Day Book]
+	Add : Button : CAHK COL Grp Btn
+	Add : Button : CAHK COL Narr Btn
+
+[#Form : Ledger Vouchers]
+	Add : Button : CAHK COL Grp Btn
+	Add : Button : CAHK COL Narr Btn
+
+[#Form : Group Vouchers]
+	Add : Button : CAHK COL Grp Btn
+	Add : Button : CAHK COL Narr Btn
+
+;; Titles show what the next press does; they tell you to enable the F6 switch if it is off
+[Button : CAHK COL Grp Btn]
+	Key    : Ctrl+Alt+G
+	Title  : if NOT @@CAHKColOn then "Group (enable in F6)" else if ##CAHKShowGroup then "Hide Group" else "Show Group"
+	Action : Set : CAHKShowGroup : NOT ##CAHKShowGroup
+
+[Button : CAHK COL Narr Btn]
+	Key    : Ctrl+Alt+T
+	Title  : if NOT @@CAHKColOn then "Narration (enable in F6)" else if ##CAHKShowNarr then "Hide Narration" else "Show Narration"
+	Action : Set : CAHKShowNarr : NOT ##CAHKShowNarr
+
+
+;; ============================================================================
+;; 7. FORMULAE
+;; ============================================================================
+
+[System : Formula]
+	CAHKColGrpOn      : @@CAHKColOn AND ##CAHKShowGroup
+	CAHKColNarrOn     : @@CAHKColOn AND ##CAHKShowNarr
+
+	;; Group of the ledger shown under Particulars on the main line.
+	;;  - Day Book / Voucher Register: the Particulars field already holds the ledger name.
+	;;  - Ledger Vouchers / Group Vouchers: Particulars is the contra ledger, which is not
+	;;    readable from the field, so it is found here: the first entry that is not the viewed
+	;;    ledger (Ledger Vouchers, ##LedgerName set) or not in the viewed group (Group Vouchers).
+	;;  - Multi-ledger voucher with details exploded: Tally prints "(as per details)" and shows
+	;;    each ledger (and its group) on the lines below, so the main line stays blank.
+	CAHKColIsContra   : if NOT $$IsEmpty:##LedgerName then ($LedgerName != ##LedgerName) else (NOT $$IsLedOfGrp:$LedgerName:##GroupName)
+	CAHKColContraLed  : $AllLedgerEntries[1, @@CAHKColIsContra].LedgerName
+	CAHKColGrpMain    : if NOT $$IsEmpty:#DSPVchAccount then $Parent:Ledger:#DSPVchAccount else if ($$NumItems:AllLedgerEntries > 2 AND ##ExplodeFlag) then "" else $Parent:Ledger:@@CAHKColContraLed
+
+;; ============================================================================
+;; End of file
+;; ============================================================================
