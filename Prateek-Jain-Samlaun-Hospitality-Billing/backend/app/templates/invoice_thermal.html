@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<style>
+  /* 80mm thermal roll — WeasyPrint */
+  @page {
+    size: 80mm 297mm;
+    margin: 2mm 2.5mm;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 75mm;
+    max-width: 75mm;
+    font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
+    font-size: 9.5px;
+    line-height: 1.25;
+    color: #000;
+  }
+  .c { text-align: center; }
+  .r { text-align: right; }
+  .b { font-weight: 700; }
+  .muted { font-size: 8.5px; }
+  .brand {
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
+    margin: 0 0 2px;
+    text-transform: uppercase;
+    letter-spacing: 0.2px;
+  }
+  .meta { width: 100%; border-collapse: collapse; margin: 2px 0; }
+  .meta td { padding: 0; vertical-align: top; }
+  .meta td.k { width: 28%; white-space: nowrap; }
+  .dash {
+    border: none;
+    border-top: 1px dashed #000;
+    margin: 4px 0;
+  }
+  .items { width: 100%; border-collapse: collapse; }
+  .items th {
+    font-size: 8.5px;
+    font-weight: 700;
+    text-align: left;
+    padding: 1px 0;
+    border-bottom: 1px dashed #000;
+  }
+  .items th.r, .items td.r { text-align: right; }
+  .items th.c, .items td.c { text-align: center; }
+  .items td {
+    padding: 1px 0;
+    vertical-align: top;
+    word-wrap: break-word;
+  }
+  .items .sn { width: 4mm; }
+  .items .qty { width: 8mm; text-align: center; }
+  .items .rate { width: 14mm; text-align: right; }
+  .items .amt { width: 16mm; text-align: right; }
+  .tot { width: 100%; border-collapse: collapse; margin-top: 2px; }
+  .tot td { padding: 1px 0; }
+  .tot td.l { text-align: left; }
+  .tot td.r { text-align: right; }
+  .grand td { font-size: 11px; font-weight: 700; padding-top: 3px; }
+  .foot {
+    text-align: center;
+    margin-top: 6px;
+    font-size: 9px;
+    font-weight: 700;
+  }
+</style>
+</head>
+<body>
+  <div class="brand">{{ settings.get('Business Name') or settings.get('Bill Title', '') }}</div>
+  {% if settings.get('Bill Title') and settings.get('Bill Title') != settings.get('Business Name') %}
+  <div class="c muted">{{ settings.get('Bill Title') }}</div>
+  {% endif %}
+  {% if settings.get('Email') %}
+  <div class="c muted">Email: {{ settings.get('Email') }}</div>
+  {% endif %}
+  {% if settings.get('Phone') %}
+  <div class="c muted">Phone: {{ settings.get('Phone') }}</div>
+  {% endif %}
+  <div class="c muted">
+    {% if settings.get('GSTIN') %}GST No: {{ settings.get('GSTIN') }}{% endif %}
+    {% if settings.get('GSTIN') and settings.get('PAN') %}, {% endif %}
+    {% if settings.get('PAN') %}PAN No: {{ settings.get('PAN') }}{% endif %}
+  </div>
+  {% if watermark and watermark not in ('PAID',) %}
+  <div class="c muted" style="margin-top:2px;">This Is A {{ watermark.title() }} Copy.</div>
+  {% endif %}
+
+  <hr class="dash"/>
+
+  <table class="meta">
+    <tr>
+      <td class="k">Bill No:</td>
+      <td class="r b">{{ invoice.get('Invoice No') }}</td>
+    </tr>
+    <tr>
+      <td class="k">Date:</td>
+      <td class="r">{{ invoice.get('Date') }}{% if invoice.get('Time') %} {{ invoice.get('Time') }}{% endif %}</td>
+    </tr>
+    {% if invoice.get('Created By') %}
+    <tr>
+      <td class="k">By:</td>
+      <td class="r">{{ invoice.get('Created By') }}</td>
+    </tr>
+    {% endif %}
+    {% if invoice.get('Guest Name') %}
+    <tr>
+      <td class="k">Party:</td>
+      <td class="r">{{ invoice.get('Guest Name') }}</td>
+    </tr>
+    {% endif %}
+    {% if invoice.get('Mobile') %}
+    <tr>
+      <td class="k">Phone:</td>
+      <td class="r">{{ invoice.get('Mobile') }}</td>
+    </tr>
+    {% endif %}
+    {% if invoice.get('Room No') %}
+    <tr>
+      <td class="k">Room:</td>
+      <td class="r">{{ invoice.get('Room No') }}</td>
+    </tr>
+    {% endif %}
+    {% if invoice.get('Table No') %}
+    <tr>
+      <td class="k">Table:</td>
+      <td class="r">{{ invoice.get('Table No') }}</td>
+    </tr>
+    {% endif %}
+  </table>
+
+  <hr class="dash"/>
+
+  <table class="items">
+    <thead>
+      <tr>
+        <th class="sn">#</th>
+        <th>Description</th>
+        <th class="qty">QTY</th>
+        <th class="rate">Rate</th>
+        <th class="amt">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for it in items %}
+      <tr>
+        <td class="sn">{{ loop.index }}</td>
+        <td>
+          {{ it.get('Item Name') }}{% if (it.get('Tax Type') or '')|upper == 'MRP' %} (On MRP){% endif %}
+        </td>
+        <td class="qty">{{ it.get('Qty') | qty }}</td>
+        <td class="rate">{{ it.get('Rate') | amt }}</td>
+        <td class="amt">{{ it.get('Amount') | amt }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <hr class="dash"/>
+
+  <table class="tot">
+    {% if show_mrp_sub %}
+    <tr>
+      <td class="l">Sub Total (On MRP)</td>
+      <td class="r">{{ mrp_sub | amt }}</td>
+    </tr>
+    {% endif %}
+    <tr>
+      <td class="l">Sub Total</td>
+      <td class="r">{{ gst_sub | amt }}</td>
+    </tr>
+    {% if show_discount %}
+    <tr>
+      <td class="l">Discount{% if invoice.get('Discount %') %} (@ {{ invoice.get('Discount %') | amt }}%){% endif %}</td>
+      <td class="r">{{ invoice.get('Discount Amt') | amt }}</td>
+    </tr>
+    {% endif %}
+    <tr>
+      <td class="l">GST (CGST @ {{ cgst_pct }}%)</td>
+      <td class="r">{{ cgst | amt }}</td>
+    </tr>
+    <tr>
+      <td class="l">SGST (@ {{ sgst_pct }}%)</td>
+      <td class="r">{{ sgst | amt }}</td>
+    </tr>
+    <tr>
+      <td class="l">Total QTY: {{ total_qty | qty }}</td>
+      <td class="r">Net Cost: {{ net_cost | amt }}</td>
+    </tr>
+    {% if show_round_off %}
+    <tr>
+      <td class="l">Round Off</td>
+      <td class="r">{{ round_off | amt }}</td>
+    </tr>
+    {% endif %}
+    <tr class="grand">
+      <td class="l">Grand Total</td>
+      <td class="r">{{ invoice.get('Grand Total') | amt }}</td>
+    </tr>
+    {% if show_balance %}
+    <tr>
+      <td class="l">Balance</td>
+      <td class="r">{{ invoice.get('Balance') | amt }}</td>
+    </tr>
+    {% endif %}
+  </table>
+
+  <hr class="dash"/>
+  <div class="foot">{{ settings.get('Footer') or 'Thank You, Please Visit Again' }}</div>
+</body>
+</html>
