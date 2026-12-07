@@ -1,0 +1,537 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- helpers ----
+    function signedInEmail() {
+      return request.auth != null && request.auth.token.email != null
+        ? request.auth.token.email
+        : null;
+    }
+
+    function isApprovedOfficeUser() {
+      return signedInEmail() != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/office_users/$(signedInEmail()))
+        && get(/databases/$(database)/documents/office_users/$(signedInEmail())).data.active == true;
+    }
+
+    // RKP Desk admin (Ravi's rule: carkpoddar and office.rkpoddar).
+    function isAdmin() {
+      return isApprovedOfficeUser()
+        && get(/databases/$(database)/documents/office_users/$(signedInEmail())).data.role == 'admin';
+    }
+
+    // Staff member the request is assigned to.
+    function isAssignee(data) {
+      return isApprovedOfficeUser() && data.assignedTo == signedInEmail();
+    }
+
+    // Client signed in with phone OTP (RKP Connect app, Phase 2).
+    function isPhoneUser() {
+      return request.auth != null && request.auth.token.phone_number != null;
+    }
+
+    function isSelf(uid) {
+      return isPhoneUser() && request.auth.uid == uid;
+    }
+
+    // ---- request limits (Ravi, 29 Nov 2026) ----
+    // Two tiers: 'normal' (new user) and 'existing' (marked in RKP Desk).
+    // Admin can change the numbers in app_settings/limits; these are defaults.
+    function defaultLimit(tier, key) {
+      return {
+        'normal': {'perDay': 3, 'perMonth': 10, 'files': 5, 'fileMB': 5, 'requestMB': 20, 'totalMB': 50},
+        'existing': {'perDay': 10, 'perMonth': 60, 'files': 10, 'fileMB': 10, 'requestMB': 50, 'totalMB': 200}
+      }[tier][key];
+    }
+
+    function tierOf(uid) {
+      return exists(/databases/$(database)/documents/app_users/$(uid))
+        && get(/databases/$(database)/documents/app_users/$(uid)).data.get('clientTier', 'normal') == 'existing'
+        ? 'existing' : 'normal';
+    }
+
+    function limitOf(tier, key) {
+      return exists(/databases/$(database)/documents/app_settings/limits)
+        ? get(/databases/$(database)/documents/app_settings/limits).data.get(tier, {}).get(key, defaultLimit(tier, key))
+        : defaultLimit(tier, key);
+    }
+
+    // Day and month in India time (UTC+5:30), from the server clock.
+    function istMillis() {
+      return request.time.toMillis() + 19800000;
+    }
+    function todayKey() {
+      return math.floor(istMillis() / 86400000.0);
+    }
+    function monthKey() {
+      return timestamp.value(istMillis()).year() * 100 + timestamp.value(istMillis()).month();
+    }
+
+    // The client's counters must go up by exactly this request, within limits.
+    function withinLimits(uid, queryId, data) {
+      let tier = tierOf(uid);
+      let path = /databases/$(database)/documents/client_limits/$(uid);
+      let had = exists(path);
+      let after = getAfter(path).data;
+      let prevDay = had && get(path).data.dayKey == todayKey() ? get(path).data.dayCount : 0;
+      let prevMonth = had && get(path).data.monthKey == monthKey() ? get(path).data.monthCount : 0;
+      let prevBytes = had ? get(path).data.totalBytes : 0;
+      return after.lastRequestId == queryId
+        && after.dayKey == todayKey() && after.dayCount == prevDay + 1 && after.dayCount <= limitOf(tier, 'perDay')
+        && after.monthKey == monthKey() && after.monthCount == prevMonth + 1 && after.monthCount <= limitOf(tier, 'perMonth')
+        && data.attachmentTotalBytes is int && data.attachmentTotalBytes >= 0
+        && data.attachmentTotalBytes <= limitOf(tier, 'requestMB') * 1048576
+        && data.attachmentCount is int && data.attachmentCount <= limitOf(tier, 'files')
+        && data.attachments is list && data.attachments.size() == data.attachmentCount
+        && after.totalBytes == prevBytes + data.attachmentTotalBytes
+        && after.totalBytes <= limitOf(tier, 'totalMB') * 1048576;
+    }
+
+    // Request limits and retention, set by admins in RKP Desk > Settings.
+    match /app_settings/{id} {
+      allow get: if request.auth != null;
+      allow list: if isApprovedOfficeUser();
+      allow write: if isAdmin();
+    }
+
+    // Per-client counters. Written only together with a new request
+    // (checked in client_queries create). The office script lowers
+    // totalBytes when files are removed.
+    match /client_limits/{uid} {
+      allow get: if isSelf(uid) || isApprovedOfficeUser();
+      allow create, update: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(['dayKey', 'dayCount', 'monthKey', 'monthCount', 'totalBytes', 'lastRequestId', 'updatedAt'])
+        && request.resource.data.lastRequestId is string
+        && !exists(/databases/$(database)/documents/client_queries/$(request.resource.data.lastRequestId))
+        && existsAfter(/databases/$(database)/documents/client_queries/$(request.resource.data.lastRequestId));
+      allow delete: if false;
+    }
+
+    // ---- office ----
+    // RKP Desk staff list. Admins manage it; everyone may update only their
+    // own name, photo and phone tokens.
+    match /office_users/{email} {
+      allow get: if (signedInEmail() != null && signedInEmail() == email) || isApprovedOfficeUser();
+      allow list: if isApprovedOfficeUser();
+      allow create: if isAdmin()
+        && request.resource.data.email == email
+        && request.resource.data.role in ['admin', 'staff']
+        && request.resource.data.active is bool;
+      allow update: if (isAdmin()
+          && request.resource.data.role in ['admin', 'staff']
+          && request.resource.data.active is bool)
+        || (isApprovedOfficeUser() && signedInEmail() == email
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoUrl', 'fcmTokens', 'lastLoginAt', 'homeHidden']));
+      // (roleId and role are changed only by an Admin.)
+      // Admin removes staff (Ravi, 29 Nov 2026). Never yourself, never the
+      // two fixed admins, so there is always an Admin left.
+      allow delete: if isAdmin()
+        && email != signedInEmail()
+        && !(email in ['admin@example.com', 'office.rkpoddar@gmail.com']);
+    }
+
+    // Jobs for the office script (push, reply email, full delete).
+    match /push_queue/{jobId} {
+      allow create: if isApprovedOfficeUser()
+        && request.resource.data.createdBy == signedInEmail()
+        && request.resource.data.kind in ['client', 'office', 'admins', 'delete_request']
+        && (request.resource.data.kind != 'delete_request' || isAdmin());
+      allow read, update, delete: if false;
+    }
+
+    // ---- client profile ----
+    // The app may never write portalEligible, clientRecordId or userState
+    // (set by backend code only).
+    match /app_users/{uid} {
+      allow get: if isSelf(uid) || isApprovedOfficeUser();
+      allow list: if isApprovedOfficeUser();
+      allow create: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'phone', 'email', 'authProvider', 'isPhoneVerified',
+                                                 'createdAt', 'lastLoginAt', 'notificationsEnabled', 'primaryFcmToken'])
+        && request.resource.data.uid == uid
+        && request.resource.data.phone == request.auth.token.phone_number
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120;
+      allow update: if (isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clientTier', 'clientTierBy', 'clientTierAt'])
+          && request.resource.data.clientTier in ['normal', 'existing'])
+        || isSelf(uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['name', 'email', 'lastLoginAt', 'notificationsEnabled', 'primaryFcmToken', 'photoUrl'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
+        && (!('photoUrl' in request.resource.data)
+            || (request.resource.data.photoUrl is string && request.resource.data.photoUrl.size() <= 600));
+      allow delete: if false;
+    }
+
+    match /user_devices/{deviceId} {
+      allow create, update: if isPhoneUser()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'platform', 'fcmToken', 'appVersion', 'lastSeenAt']);
+      allow get: if isPhoneUser() && resource.data.uid == request.auth.uid;
+      allow list, delete: if false;
+    }
+
+    match /user_notifications/{id} {
+      allow get, list: if isPhoneUser() && resource.data.uid == request.auth.uid;
+      // The client may only mark its own notification as read.
+      allow update: if isPhoneUser() && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead'])
+        && request.resource.data.isRead == true;
+      allow create, delete: if false;
+    }
+
+    // ---- requests ----
+    match /client_queries/{queryId} {
+      // Only a phone-verified user, only for themselves. status must be 'new';
+      // only the backend changes it later.
+      allow create: if isPhoneUser()
+        && request.resource.data.keys().hasOnly([
+          'appUserId',
+          'serviceId',
+          'serviceTitle',
+          'clientName',
+          'clientEmail',
+          'clientPhone',
+          'subject',
+          'message',
+          'priority',
+          'status',
+          'source',
+          'preferredContact',
+          'createdAt',
+          'updatedAt',
+          'attachmentFileName',
+          'attachmentStoragePath',
+          'attachmentMimeType',
+          'attachmentSizeBytes',
+          'attachmentUploadStatus',
+          'attachmentScanStatus',
+          'attachmentDriveSyncStatus',
+          'attachments',
+          'attachmentCount',
+          'attachmentTotalBytes'
+        ])
+        && withinLimits(request.auth.uid, queryId, request.resource.data)
+        && request.resource.data.appUserId == request.auth.uid
+        && request.resource.data.clientPhone == request.auth.token.phone_number
+        && request.resource.data.serviceId is string && request.resource.data.serviceId.size() <= 60
+        && request.resource.data.serviceTitle is string && request.resource.data.serviceTitle.size() <= 120
+        && request.resource.data.clientName is string
+        && request.resource.data.clientName.size() >= 2
+        && request.resource.data.clientName.size() <= 80
+        && request.resource.data.clientEmail is string
+        && request.resource.data.clientEmail.size() <= 120
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() >= 4
+        && request.resource.data.subject.size() <= 120
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 10
+        && request.resource.data.message.size() <= 2000
+        && request.resource.data.priority in ['Normal', 'High', 'Urgent']
+        && request.resource.data.status == 'new'
+        && request.resource.data.source == 'android_app'
+        && request.resource.data.preferredContact in ['call', 'whatsapp', 'email']
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && (
+          (
+            request.resource.data.attachmentUploadStatus == 'none' &&
+            request.resource.data.attachmentScanStatus == 'not_required' &&
+            request.resource.data.attachmentDriveSyncStatus == 'not_required' &&
+            request.resource.data.attachmentFileName == '' &&
+            request.resource.data.attachmentStoragePath == '' &&
+            request.resource.data.attachmentMimeType == '' &&
+            request.resource.data.attachmentSizeBytes == 0
+          ) ||
+          (
+            request.resource.data.attachmentFileName is string &&
+            request.resource.data.attachmentFileName.size() >= 1 &&
+            request.resource.data.attachmentFileName.size() <= 180 &&
+            request.resource.data.attachmentStoragePath is string &&
+            request.resource.data.attachmentStoragePath.matches('query_attachments/' + request.auth.uid + '/[^/]+') &&
+            request.resource.data.attachmentMimeType is string &&
+            request.resource.data.attachmentMimeType.size() >= 1 &&
+            request.resource.data.attachmentSizeBytes is int &&
+            request.resource.data.attachmentSizeBytes > 0 &&
+            request.resource.data.attachmentSizeBytes <= 10 * 1024 * 1024 &&
+            request.resource.data.attachmentUploadStatus == 'uploaded' &&
+            request.resource.data.attachmentScanStatus == 'pending' &&
+            request.resource.data.attachmentDriveSyncStatus == 'pending'
+          )
+        );
+
+      // A client reads only their own requests; admins read all; staff
+      // read the requests assigned to them.
+      allow get, list: if isAdmin()
+        || isAssignee(resource.data)
+        || (isPhoneUser() && resource.data.appUserId == request.auth.uid);
+
+      // RKP Desk: admins assign, change status and mark for delete; the
+      // assigned staff member changes status. Client fields never change.
+      allow update: if (isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'statusHistory', 'updatedAt', 'assignedTo', 'assignedToName', 'assignmentStatus',
+            'latestReplyStatus', 'replyApprovalStatus', 'deleteRequested', 'workflowStatus', 'clientFollowUp']))
+        || (isAssignee(resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'statusHistory', 'updatedAt', 'replyApprovalStatus'])
+          && request.resource.data.status in ['assigned', 'under_review', 'awaiting_document', 'closed'])
+        // Client follow-up on their own request (also reopens a closed one):
+        // status may only stay the same or become under_review.
+        || (isPhoneUser()
+          && resource.data.appUserId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'statusHistory', 'updatedAt', 'clientFollowUp', 'followUpPending', 'lastClientMessage', 'lastClientMessageAt'])
+          && request.resource.data.status in [resource.data.status, 'under_review']
+          && request.resource.data.clientFollowUp == true
+          && request.resource.data.followUpPending == true
+          && request.resource.data.lastClientMessage is string
+          && request.resource.data.lastClientMessage.size() <= 2000
+          && request.resource.data.updatedAt == request.time);
+      allow delete: if false;
+
+      // Client follow-up messages on a request (same thread as replies).
+      match /client_messages/{msgId} {
+        allow get, list: if isAdmin()
+          || isAssignee(get(/databases/$(database)/documents/client_queries/$(queryId)).data)
+          || (isPhoneUser()
+              && get(/databases/$(database)/documents/client_queries/$(queryId)).data.appUserId == request.auth.uid);
+        allow create: if isPhoneUser()
+          && get(/databases/$(database)/documents/client_queries/$(queryId)).data.appUserId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['body', 'appUserId', 'createdAt'])
+          && request.resource.data.appUserId == request.auth.uid
+          && request.resource.data.body is string
+          && request.resource.data.body.size() >= 1
+          && request.resource.data.body.size() <= 2000
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      // Staff reply drafts. Admin approves (or sends back). Clients never read these.
+      match /reply_drafts/{replyId} {
+        allow get, list: if isAdmin()
+          || isAssignee(get(/databases/$(database)/documents/client_queries/$(queryId)).data);
+        allow create: if (isAdmin() || isAssignee(get(/databases/$(database)/documents/client_queries/$(queryId)).data))
+          && request.resource.data.authorEmail == signedInEmail()
+          && request.resource.data.status == 'pending'
+          && request.resource.data.body is string
+          && request.resource.data.body.size() <= 4000;
+        allow update: if isAdmin();
+        allow delete: if false;
+      }
+
+      // Approved replies only. Written by admins in RKP Desk (or the backend).
+      match /replies/{replyId} {
+        allow get, list: if isAdmin()
+          || isAssignee(get(/databases/$(database)/documents/client_queries/$(queryId)).data)
+          || (isPhoneUser()
+              && get(/databases/$(database)/documents/client_queries/$(queryId)).data.appUserId == request.auth.uid
+              && resource.data.status == 'approved');
+        allow create: if isAdmin()
+          && request.resource.data.status == 'approved'
+          && request.resource.data.body is string
+          && request.resource.data.body.size() <= 4000;
+        allow update, delete: if false;
+      }
+    }
+
+    // Public service catalog (optional; the app has a bundled copy).
+    match /service_catalog/{id} {
+      allow get, list: if true;
+      allow write: if false;
+    }
+
+    match /office_notifications/{notificationId} {
+      allow get, list: if isApprovedOfficeUser();
+      allow write: if false;
+    }
+
+    match /outbound_messages/{messageId} {
+      allow read, write: if false;
+    }
+
+    // ---- Practice management (Phase 4A, RKP Desk) ----
+    // Admin: everything. Staff: only clients and tasks assigned to them.
+
+    function myEmailIn(list) {
+      return signedInEmail() != null && signedInEmail() in list;
+    }
+
+    // ---- User Roles (v1.0.22) ----
+    // roles/{id}.perms = {key: 'all' | 'assigned'}. A member's role is
+    // office_users.roleId (default 'staff'). Admins can do everything.
+    function rolePerms() {
+      let rid = get(/databases/$(database)/documents/office_users/$(signedInEmail())).data.get('roleId', 'staff');
+      return exists(/databases/$(database)/documents/roles/$(rid))
+        ? get(/databases/$(database)/documents/roles/$(rid)).data.get('perms', {})
+        : {};
+    }
+    // Allowed at least on assigned items.
+    function can(key) {
+      return isApprovedOfficeUser() && rolePerms().get(key, '') in ['all', 'assigned'];
+    }
+    // Allowed on this item: Everything, or Assigned only and it is mine.
+    function canOn(key, mine) {
+      return isApprovedOfficeUser()
+        && (rolePerms().get(key, '') == 'all' || (rolePerms().get(key, '') == 'assigned' && mine));
+    }
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    match /roles/{roleId} {
+      allow read: if isApprovedOfficeUser();
+      allow create, update: if isAdmin()
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.perms is map;
+      allow delete: if isAdmin() && roleId != 'staff';
+    }
+
+    match /clients/{clientId} {
+      allow read: if isAdmin()
+        || (isApprovedOfficeUser() && (myEmailIn(resource.data.get('assignedUsers', [])) || can('client.viewAll')));
+      allow create: if (isAdmin() || can('client.create'))
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 200
+        && (isAdmin() || request.resource.data.get('linkedUids', []).size() == 0);
+      // Members with Edit clients: never the app links; the team on the
+      // client only with Edit clients = Everything.
+      allow update: if request.resource.data.name is string && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 200
+        && (isAdmin()
+          || (canOn('client.edit', myEmailIn(resource.data.get('assignedUsers', [])))
+            && !changed().hasAny(['linkedUids', 'unlinkedUids', 'driveFolderId', 'createdAt', 'createdBy'])
+            && (!changed().hasAny(['assignedUsers']) || canOn('client.edit', false))));
+      allow delete: if false;
+    }
+
+    match /services/{serviceId} {
+      allow read: if isApprovedOfficeUser();
+      allow create, delete: if isAdmin() || can('settings.masters');
+      // Edit clients may switch a client's recurring services on/off.
+      allow update: if isAdmin() || can('settings.masters')
+        || (can('client.edit') && changed().hasOnly(['clientIds', 'clientFrom']));
+    }
+
+    match /tasks/{taskId} {
+      allow read: if isAdmin()
+        || (isApprovedOfficeUser() && (myEmailIn(resource.data.get('assignees', [])) || can('task.viewAll')));
+      // Without "Assign tasks", a member may only create a task for themself.
+      allow create: if (isAdmin() || (can('task.create')
+          && (can('task.assign') || request.resource.data.assignees == [signedInEmail()])))
+        && request.resource.data.get('verified', false) != true;
+      // A verified task is locked: it cannot be deleted or changed until it
+      // is un-verified (only the verify fields may change then).
+      allow delete: if resource.data.get('verified', false) != true
+        && (isAdmin() || canOn('task.delete', myEmailIn(resource.data.get('assignees', []))));
+      allow update: if
+        (resource.data.get('verified', false) == true
+          && (isAdmin() || can('task.verify'))
+          && changed().hasOnly(['verified', 'verifiedAt', 'verifiedBy', 'history', 'updatedAt', 'updatedBy']))
+        || (resource.data.get('verified', false) != true
+          // Verify only a Completed task.
+          && (request.resource.data.get('verified', false) != true || request.resource.data.status == 'completed')
+          && (isAdmin() || (isApprovedOfficeUser()
+            && changed().hasOnly(taskKeysAllowed(rolePerms(), myEmailIn(resource.data.get('assignees', [])))))));
+    }
+
+    // Permission checks on an already-read perms map (one read per request).
+    function pAny(p, key) {
+      return p.get(key, '') in ['all', 'assigned'];
+    }
+    function pOn(p, key, mine) {
+      return p.get(key, '') == 'all' || (p.get(key, '') == 'assigned' && mine);
+    }
+
+    // Task fields a member may change, from their role [p]. Their own
+    // (assigned) tasks: the work fields always.
+    function taskKeysAllowed(p, mine) {
+      let work = ['status', 'clientStatus', 'clientNote', 'clientVisible', 'checklist', 'subtasks', 'customValues', 'note', 'completedDate'];
+      return ['history', 'updatedAt', 'updatedBy']
+        .concat(mine || pOn(p, 'task.edit', mine) ? work : [])
+        .concat(pOn(p, 'task.edit', mine) ? ['title', 'description', 'tags'] : [])
+        .concat(pOn(p, 'task.dates', mine) ? ['dueDate', 'targetDate'] : [])
+        .concat(pAny(p, 'task.assign') ? ['assignees'] : [])
+        .concat(pAny(p, 'task.billing') ? ['fee', 'billable'] : [])
+        .concat(pAny(p, 'task.verify') ? ['verified', 'verifiedAt', 'verifiedBy'] : []);
+    }
+
+    // Bell in RKP Desk: "a task / request was assigned to you". Written by
+    // the team member who assigns; read and cleared only by the receiver.
+    match /team_notifications/{noteId} {
+      allow create: if isApprovedOfficeUser()
+        && request.resource.data.by == signedInEmail()
+        && request.resource.data.to is string
+        && request.resource.data.keys().hasOnly(['to', 'by', 'kind', 'refId', 'title', 'at'])
+        && request.resource.data.title is string && request.resource.data.title.size() <= 300;
+      allow read, delete: if isApprovedOfficeUser() && resource.data.to == signedInEmail();
+      allow update: if false;
+    }
+
+    match /renewals/{renewalId} {
+      allow read: if isApprovedOfficeUser();
+      allow create, update, delete: if isAdmin() || can('renewal.manage');
+    }
+
+    // Client asks (from the app) to be linked to their office record. Admin decides.
+    match /link_requests/{requestId} {
+      allow create: if isPhoneUser()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.phone == request.auth.token.phone_number
+        && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'phone', 'pan', 'note', 'status', 'createdAt']);
+      // The client sees their own requests (the app asks where uid == me).
+      allow get, list: if isAdmin() || (isPhoneUser() && resource.data.uid == request.auth.uid);
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // Document list for a client (files live in Storage client_docs/ and
+    // the office Drive). Staff: documents of their clients' tasks.
+    match /client_docs/{docId} {
+      allow read: if isApprovedOfficeUser();
+      allow create: if isApprovedOfficeUser()
+        && request.resource.data.uploadedBy == signedInEmail()
+        && request.resource.data.size is int && request.resource.data.size <= 10 * 1024 * 1024;
+      allow update: if isAdmin()
+        || (isApprovedOfficeUser() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clientVisible', 'updatedAt']));
+      allow delete: if isAdmin();
+    }
+
+    // Client portal (Phase 4): client-safe copies of tasks and documents,
+    // written by the office script (as Admin) from tasks / client_docs.
+    // They hold no fees, internal notes, staff names or history. An app
+    // user reads only the copies of clients linked to them (client_links).
+    function linkedTo(cid) {
+      return isPhoneUser()
+        && exists(/databases/$(database)/documents/client_links/$(request.auth.uid))
+        && cid in get(/databases/$(database)/documents/client_links/$(request.auth.uid)).data.get('clientIds', []);
+    }
+    match /portal_tasks/{taskId} {
+      allow get, list: if isApprovedOfficeUser() || linkedTo(resource.data.clientId);
+      // Desk removes the copy when it deletes a task.
+      allow delete: if isApprovedOfficeUser();
+      allow create, update: if isAdmin();
+    }
+    match /portal_docs/{docId} {
+      allow get, list: if isApprovedOfficeUser() || linkedTo(resource.data.clientId);
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Which client records an app user may see (written by Admin only).
+    match /client_links/{uid} {
+      allow get: if isAdmin() || isSelf(uid);
+      allow list: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
