@@ -1,0 +1,87 @@
+{% extends "base.html" %}{% load upasthiti %}
+{% block title %}Stand-up grid {{ month|date:"M Y" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Stand-up · {{ month|date:"F Y" }} {% if locked %}<span class="badge red">Locked</span>{% endif %}</h1>
+    <div class="sub">{{ rows|length }} employees · <b>{{ missed_total }}</b> missed stand-up{{ missed_total|pluralize }} up to today.
+      ✓ = in the imported chat · M✓ = marked by hand · ✗ = marked “not attended” · red blank = missed (non-compliant).
+      {% if can_mark %}Click cells to mark people whose chat could not be imported, then <b>Save marks</b>.{% endif %}</div></div>
+  <div class="actions">
+    <a class="btn" href="?month={{ prev|date:'Y-m' }}">‹ {{ prev|date:"M" }}</a>
+    <form method="get" style="display:flex;gap:6px"><input type="month" name="month" value="{{ month|date:'Y-m' }}" onchange="this.form.submit()" style="width:160px"></form>
+    <a class="btn" href="?month={{ next|date:'Y-m' }}">{{ next|date:"M" }} ›</a>
+    <a class="btn" href="{% url 'standup_list' %}">Stand-up import</a>
+  </div>
+</div>
+<details class="card" style="margin-bottom:14px" {% if f.department or f.project or f.team or f.designation or f.team_leader or f.reporting_manager or f.employee_type or f.q %}open{% endif %}>
+  <summary style="cursor:pointer;font-weight:650">Filters</summary>
+  <form method="get" class="filters" style="margin-top:12px"><input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+    <div class="field search"><label>Name or ID</label><input name="q" value="{{ f.q }}"></div>
+    {% for key, items in filters.items %}<div class="field"><label>{{ key|cut:"_"|capfirst }}</label><select name="{{ key }}"><option value="">All</option>{% for o in items %}<option value="{{ o.pk }}" {% if f|get:key == o.pk|stringformat:"s" %}selected{% endif %}>{{ o.name }}</option>{% endfor %}</select></div>{% endfor %}
+    <div class="field"><label>Type</label><select name="employee_type"><option value="">All</option>{% for k, l in types %}<option {% if f.employee_type == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></div>
+    <button class="btn primary">Apply</button><a class="btn link" href="?month={{ month|date:'Y-m' }}">Clear</a>
+  </form>
+</details>
+<div class="legend"><span><i class="su-yes"></i>✓ from the chat</span><span><i class="su-man"></i>M✓ marked by hand</span><span><i class="su-no"></i>✗ not attended</span><span><i class="su-miss"></i>missed (non-compliant)</span><span><i class="su-none"></i>not expected (holiday, leave …)</span></div>
+
+<form method="post" id="suform">{% csrf_token %}
+<div class="card flush"><div class="table-wrap grid-wrap">
+<table class="att su">
+  <thead><tr>
+    <th class="sticky c1">ID</th><th class="sticky c2">Employee</th>
+    {% for h in head %}<th class="day {{ h.kind }}{% if h.today %} today{% endif %}" title="{{ h.title }}">{{ h.n }}<small>{{ h.i }}</small></th>{% endfor %}
+    <th class="tot">Done</th><th class="tot">Missed</th>
+  </tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr>
+    <td class="sticky c1">{{ r.e.employee_id }}</td>
+    <td class="sticky c2"><a href="{% url 'employee_detail' r.e.pk %}">{{ r.e.name }}</a>{% if r.e.is_intern %}<span class="star" title="Intern">*</span>{% endif %}</td>
+    {% for c in r.cells %}<td class="cell {{ c.c }}{% if c.off %} off{% endif %}" data-k="m_{{ r.e.pk }}_{{ c.d }}" data-state="{{ c.state }}" data-chat="{{ c.chat|yesno:'1,' }}" title="{{ c.tip }}">{{ c.t }}</td>{% endfor %}
+    <td class="tot">{{ r.done }}</td><td class="tot {% if r.missed %}warn{% endif %}">{{ r.missed }}</td>
+  </tr>
+  {% empty %}<tr><td colspan="40" class="empty">No employees for this month and filter.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div></div>
+{% if can_mark %}
+<div class="savebar">
+  <span class="small muted" id="changed">No changes yet. Click a cell: ✓ attended → ✗ not attended → back to the chat.</span>
+  <div class="field" style="flex:1"><input name="note" placeholder="Note (optional, e.g. 'joined the call, chat not posted')"></div>
+  <button class="btn primary">Save marks</button>
+</div>{% endif %}
+</form>
+
+{% if can_delete %}
+<form method="post" action="{% url 'standup_delete_day' %}" class="card" style="margin-top:18px;max-width:900px">{% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <h2 style="margin-top:0">Delete the stand-up of one day</h2>
+  <p class="small muted">Wrong chat imported, or pasted wrongly? This removes that day's imported stand-up lines (and their open exceptions and discrepancies), so you can import the right file again.</p>
+  <div class="filters">
+    <div class="field"><label>Date</label><input name="date" placeholder="DD-MM-YYYY" required></div>
+    <div class="field" style="flex:1"><label>Reason</label><input name="reason" required placeholder="e.g. wrong chat file imported"></div>
+  </div>
+  <label class="small"><input type="checkbox" name="attendance" checked> Also remove the attendance the stand-up marked that day (entries changed by hand later are kept)</label><br>
+  <label class="small"><input type="checkbox" name="marks"> Also remove the manual stand-up marks of that day</label>
+  <div class="form-actions"><button class="btn danger" data-confirm="Delete the stand-up of this day? This cannot be undone (it is kept in the audit log).">Delete that day's stand-up</button></div>
+</form>{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if can_mark %}<script>
+(function () {
+  const form = document.getElementById("suform"), info = document.getElementById("changed");
+  const cls = { yes: ["su-man", "M✓"], no: ["su-no", "✗"] };
+  function count() { const n = form.querySelectorAll("input.chg").length; info.textContent = n ? n + " cell(s) changed — click Save marks." : "No changes."; }
+  form.querySelector("table").addEventListener("click", ev => {
+    const td = ev.target.closest("td.cell"); if (!td || td.classList.contains("off")) return;
+    const order = ["yes", "no", ""]; const now = td.dataset.state;
+    const next = order[(order.indexOf(now) + 1) % order.length]; td.dataset.state = next;
+    td.className = "cell " + (next ? cls[next][0] : (td.dataset.chat ? "su-yes" : "su-miss"));
+    td.textContent = next ? cls[next][1] : (td.dataset.chat ? "✓" : "");
+    let inp = form.querySelector(`input[name="${td.dataset.k}"]`);
+    if (!inp) { inp = document.createElement("input"); inp.type = "hidden"; inp.name = td.dataset.k; inp.className = "chg"; form.appendChild(inp); }
+    inp.value = next || "clear"; count();
+  });
+})();
+</script>{% endif %}
+{% endblock %}

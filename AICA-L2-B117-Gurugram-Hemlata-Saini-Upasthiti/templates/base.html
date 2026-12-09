@@ -1,0 +1,85 @@
+{% load static upasthiti %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %}{% if company %} · {{ company }}{% endif %} · Upasthiti</title>
+  <link rel="icon" type="image/svg+xml" href="{% static 'core/img/upasthiti-icon.svg' %}">
+  <link rel="stylesheet" href="{% static 'core/css/upasthiti.css' %}">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <a class="brand" href="/" style="text-decoration:none">
+      <img src="{% static 'core/img/upasthiti-icon.svg' %}" alt="Upasthiti logo">
+      <div><div class="name">Upasthiti</div><div class="tag">Attendance, Leave &amp; Compliance, reconciled.</div></div>
+    </a>
+    <nav class="nav">
+      {% nav "/" "Dashboard" exact=True %}
+      <div class="nav-group">Daily work</div>
+      {% nav "/attendance/" "Attendance" exact=True %}
+      {% nav "/imports/standup/" "Stand-up import" %}
+      {% nav "/standup/grid/" "Stand-up grid" %}
+      {% nav "/attendance/exceptions/" "Exceptions" %}
+      {% nav "/attendance/discrepancies/" "Discrepancies" %}
+      {% nav "/attendance/unmarked/" "Unmarked" %}
+      {% nav "/imports/daily/" "Daily update import" %}
+      {% nav "/imports/timesheet/" "Timesheet import" %}
+      {% nav "/comp-off/" "Comp-off approvals" %}
+      {% nav "/reports/" "Reports" %}
+      <div class="nav-group">Leave</div>
+      {% nav "/leave/balances/" "Leave balances" %}
+      {% nav "/leave/opening/" "Opening data" %}
+      {% nav "/leave/quotas/" "Quotas & intern additions" %}
+      {% nav "/leave/holidays/" "Holidays" %}
+      {% nav "/leave/types/" "Leave types" %}
+      {% nav "/attendance/locks/" "Month lock" %}
+      <div class="nav-group">Masters</div>
+      {% nav "/masters/employees/" "Employees" %}
+      {% nav "/masters/lists/" "Lists (dept, project…)" %}
+      {% nav "/masters/aliases/" "Name aliases" %}
+      {% nav "/masters/companies/" "Companies" %}
+      {% if "manage_users" in rights or "view_audit" in rights or "manage_backups" in rights %}
+      <div class="nav-group">Admin</div>
+      {% if "manage_users" in rights %}{% nav "/admin/users/" "Users" %}{% nav "/admin/rights/" "Rights" %}{% endif %}
+      {% if "view_audit" in rights %}{% nav "/admin/audit/" "Audit log" %}{% endif %}
+      {% if "manage_backups" in rights %}{% nav "/admin/backups/" "Backups" %}{% nav "/admin/settings/" "Settings" %}{% endif %}
+      {% endif %}
+    </nav>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <form class="company-switch" method="post" action="{% url 'select_company' %}">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <label for="company-select">Company</label>
+        {% if companies %}
+        <select id="company-select" name="company" onchange="this.form.submit()">
+          {% for c in companies %}<option value="{{ c.pk }}" {% if company and c.pk == company.pk %}selected{% endif %}>{{ c.short_name|default:c.code }} — {{ c.name }}</option>{% endfor %}
+        </select>
+        {% else %}<span class="badge amber">No company yet</span>{% endif %}
+      </form>
+      <div class="spacer"></div>
+      <div class="user-chip">
+        <div class="avatar" title="{{ user.get_full_name|default:user.username }}">{{ user|initials }}</div>
+        <div><div style="font-weight:600">{{ user.get_full_name|default:user.username }}</div>
+          <div class="small muted">{% if is_admin %}Admin{% else %}User{% endif %} · <a href="{% url 'password_change' %}">Password</a></div></div>
+        <form method="post" action="{% url 'logout' %}" style="margin-left:8px">{% csrf_token %}<button class="btn small">Log out</button></form>
+      </div>
+    </header>
+    <main class="content">
+      {% if messages %}<ul class="messages">{% for m in messages %}<li class="alert {{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="footer">Upasthiti — Attendance, Leave &amp; Compliance, reconciled.</footer>
+  </div>
+</div>
+<script>
+// Ask before any button marked data-confirm.
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-confirm]");
+  if (b && !confirm(b.dataset.confirm)) e.preventDefault();
+});
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

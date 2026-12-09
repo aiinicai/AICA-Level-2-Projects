@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% load upasthiti %}
+{% block title %}{{ e.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ e.salutation }} {{ e.name }}</h1>
+    <div class="sub">{{ e.employee_id }} · {{ e.designation|default:"" }} · {% if e.status == "Active" %}<span class="badge green">Active</span>{% else %}<span class="badge">Inactive</span>{% endif %} {% if e.is_intern %}<span class="badge amber">Intern</span>{% endif %}</div></div>
+  <div class="actions">{% if "edit_masters" in rights or "edit_personal_data" in rights %}<a class="btn primary" href="{% url 'employee_edit' e.pk %}">Edit</a>{% endif %}</div>
+</div>
+<div class="grid cols-3">
+  <div class="card"><h2>Work</h2><table class="kv">
+    <tr><td>Employee type</td><td>{{ e.employee_type }}</td></tr>
+    <tr><td>Department</td><td>{{ e.department|default:"" }} {% if e.sub_department %}/ {{ e.sub_department }}{% endif %}</td></tr>
+    <tr><td>Project</td><td>{{ e.project|default:"" }}{% if e.project.full_name %} <span class="muted">({{ e.project.full_name }})</span>{% endif %}</td></tr>
+    {% if e.other_projects.exists %}<tr><td>Other projects</td><td>{{ e.other_projects.all|join:", " }}</td></tr>{% endif %}
+    <tr><td>Team</td><td>{{ e.team|default:"" }}</td></tr>
+    <tr><td>Team leader</td><td>{% if e.team_leader %}<a href="{% url 'employee_detail' e.team_leader.pk %}">{{ e.team_leader.name }}</a>{% endif %}</td></tr>
+    <tr><td>Reporting manager</td><td>{% if e.reporting_manager %}<a href="{% url 'employee_detail' e.reporting_manager.pk %}">{{ e.reporting_manager.name }}</a>{% endif %}</td></tr>
+    <tr><td>Mail ID</td><td>{{ e.email }}</td></tr>
+    <tr><td>Date of joining</td><td>{{ e.date_of_joining|show }}</td></tr>
+    <tr><td>Last working day</td><td>{{ e.last_working_day|show }}</td></tr>
+  </table></div>
+  <div class="card"><h2>Personal</h2><table class="kv">
+    <tr><td>Gender</td><td>{{ e.get_gender_display }}</td></tr>
+    <tr><td>Date of birth</td><td>{{ e.date_of_birth|show }}</td></tr>
+    <tr><td>Father's name</td><td>{{ e.father_name }}</td></tr>
+    <tr><td>PAN</td><td>{{ e.pan }}</td></tr>
+    <tr><td>Mobile</td><td>{{ e.mobile }}</td></tr>
+    <tr><td>Address</td><td>{{ e.address|linebreaksbr }}</td></tr>
+    <tr><td>Remarks</td><td>{{ e.remarks|linebreaksbr }}</td></tr>
+  </table></div>
+  <div class="card"><h2>Names used in chat files</h2>
+    <p class="small muted" style="margin-top:0">Aliases help Upasthiti recognise this person in stand-up and daily-update files.</p>
+    {% for a in e.aliases.all %}
+      <div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line)"><span>{{ a.alias }}</span><span class="small muted">{{ a.source }}</span>
+      {% if "edit_masters" in rights %}<form method="post" action="{% url 'alias_delete' a.pk %}" style="margin-left:auto">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn small danger" data-confirm="Remove alias '{{ a.alias }}'?">Remove</button></form>{% endif %}</div>
+    {% empty %}<p class="muted">No aliases yet.</p>{% endfor %}
+    {% if "edit_masters" in rights %}
+    <form method="post" action="{% url 'alias_add' %}" style="display:flex;gap:8px;margin-top:12px">{% csrf_token %}
+      <input type="hidden" name="employee" value="{{ e.pk }}"><input type="hidden" name="next" value="{{ request.path }}">
+      <input name="alias" placeholder="e.g. {{ e.name.split.0 }}" required><button class="btn">Add</button></form>{% endif %}
+  </div>
+</div>
+<div class="card flush" style="margin-top:16px">
+  <div class="card-head"><h2>Change history</h2></div>
+  <table class="data"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Changes</th><th>Reason</th></tr></thead>
+  <tbody>{% for a in history %}<tr><td class="nowrap">{{ a.at|date:"d-m-Y H:i" }}</td><td>{{ a.user.username|default:"system" }}</td><td>{{ a.get_action_display }}</td>
+    <td><ul class="changes">{% for k, v in a.changes.items %}<li><b>{{ k }}</b>: {% if v.0 != "" %}<span class="old">{{ v.0 }}</span> → {% endif %}<span class="new">{{ v.1 }}</span></li>{% endfor %}</ul></td><td>{{ a.reason }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="empty">No changes recorded.</td></tr>{% endfor %}</tbody></table>
+</div>
+{% endblock %}

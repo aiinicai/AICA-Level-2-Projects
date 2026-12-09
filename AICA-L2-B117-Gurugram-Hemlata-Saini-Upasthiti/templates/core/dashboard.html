@@ -1,0 +1,82 @@
+{% extends "base.html" %}{% load upasthiti %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Good day, {{ user.first_name|default:user.username }}</h1>
+    <div class="sub">{% if company %}{{ company.name }}{% else %}No company selected{% endif %}</div></div>
+</div>
+
+{% if backup_stale and "manage_backups" in rights %}
+<div class="alert warning" style="margin-bottom:16px">No backup in the last 24 hours. <a href="{% url 'backups' %}">Open Backups</a> and click “Backup now”.</div>
+{% endif %}
+{% if last_failed and "manage_backups" in rights %}
+<div class="alert error" style="margin-bottom:16px">The last backup failed: {{ last_failed.message|truncatechars:200 }}</div>
+{% endif %}
+
+{% if not company %}
+<div class="card">
+  <h2>Let's get started</h2>
+  {% if "edit_masters" in rights %}
+  <p>Add your first client company — type it in, or import your Client Master Excel file.</p>
+  <div class="form-actions"><a class="btn primary" href="{% url 'company_add' %}">Add company</a>
+    <a class="btn" href="{% url 'import_upload' 'company' %}">Import from Excel</a></div>
+  {% else %}<p class="muted">You have not been given access to any company yet. Please ask Admin.</p>{% endif %}
+</div>
+{% else %}
+<div class="grid cols-4">
+  <div class="card stat"><span class="label">Active employees</span><span class="value">{{ counts.active }}</span><span class="hint">{{ counts.interns }} interns</span></div>
+  <div class="card stat"><span class="label">Inactive / left</span><span class="value">{{ counts.inactive }}</span><span class="hint">kept for history</span></div>
+  <div class="card stat"><span class="label">Projects · Teams</span><span class="value">{{ counts.projects }} · {{ counts.teams }}</span><span class="hint">{{ counts.departments }} departments</span></div>
+  <div class="card stat accent"><span class="label">Name aliases</span><span class="value">{{ counts.aliases }}</span><span class="hint">help match chat names</span></div>
+</div>
+
+<form method="get" class="filters" style="margin:16px 0 8px;align-items:flex-end">
+  <div class="field"><label>Day</label><input name="day" value="{{ day|date:'d-m-Y' }}" style="width:120px"></div><button class="btn small">Show</button>
+  <span class="small muted">{{ day|date:"l" }}{% if day_kind == "holiday" %} · holiday: {{ holiday_name }}{% elif day_kind == "weekly_off" %} · weekly off{% endif %}</span>
+</form>
+{% with d=day|date:"d-m-Y" %}
+<div class="grid cols-4">
+  <a class="card stat" href="{% url 'attendance' %}?month={{ day|date:'Y-m' }}"><span class="label">Present</span><span class="value" style="color:var(--green)">{{ day_counts.present }}</span></a>
+  <a class="card stat" href="{% url 'report' 'leave_detail' %}?start={{ d }}&end={{ d }}"><span class="label">On leave</span><span class="value">{{ day_counts.leave }}</span><span class="hint">{{ day_counts.ex }} EX</span></a>
+  <a class="card stat" href="{% url 'report' 'unmarked' %}?start={{ d }}&end={{ d }}"><span class="label">Unmarked</span><span class="value" style="color:var(--saffron-text)">{{ day_counts.unmarked }}</span></a>
+  <a class="card stat" href="{% url 'report' 'defaulters' %}?start={{ d }}&end={{ d }}"><span class="label">Missing</span><span class="value" style="font-size:18px">{{ day_counts.no_standup }} · {{ day_counts.no_daily }} · {{ day_counts.no_timesheet }}</span><span class="hint">stand-up · daily update · timesheet</span></a>
+</div>
+{% endwith %}
+<div class="grid cols-2" style="margin-top:16px">
+  <div class="card">
+    <h2>Imports for {{ day|date:"d-m-Y" }}</h2>
+    <table class="kv">
+      <tr><td><a href="{% url 'standup_list' %}">Stand-up</a></td><td>{% if imported.standup %}<span class="badge green">imported</span>{% else %}<span class="badge amber">not yet</span>{% endif %}</td></tr>
+      <tr><td><a href="{% url 'daily_list' %}">Daily update</a></td><td>{% if imported.daily %}<span class="badge green">imported</span>{% else %}<span class="badge amber">not yet</span>{% endif %}</td></tr>
+      <tr><td><a href="{% url 'timesheet_list' %}">Timesheet</a></td><td>{% if imported.timesheet %}<span class="badge green">imported</span>{% else %}<span class="badge amber">not yet</span>{% endif %}</td></tr>
+      {% if pending.drafts %}<tr><td>Waiting for review</td><td><span class="badge amber">{{ pending.drafts }} import{{ pending.drafts|pluralize }}</span></td></tr>{% endif %}
+    </table>
+    <h2 style="margin-top:16px">Waiting for you</h2>
+    <table class="kv">
+      <tr><td><a href="{% url 'exceptions' %}">Exceptions (EX)</a></td><td>{{ pending.ex }}</td></tr>
+      <tr><td><a href="{% url 'discrepancies' %}">Yesterday discrepancies</a></td><td>{{ pending.disc }}</td></tr>
+      <tr><td><a href="{% url 'comp_off' %}">Comp-off approvals</a></td><td>{{ pending.co }}</td></tr>
+      <tr><td><a href="{% url 'report' 'comp_off_register' %}">Comp off expiring in 7 days</a></td><td>{{ pending.co_expiring|floatformat:"-1" }} day{{ pending.co_expiring|pluralize }}</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h2>Backup</h2>
+    <table class="kv">
+      <tr><td>Last backup</td><td>{% if last_backup %}{{ last_backup.at|date:"d-m-Y H:i" }} <span class="badge {% if backup_stale %}amber{% else %}green{% endif %}">{{ last_backup.get_kind_display }}</span>{% else %}<span class="badge amber">never</span>{% endif %}</td></tr>
+      <tr><td>Daily automatic backup</td><td>after {{ settings_obj.backup_hour }}:00, keeping the last {{ settings_obj.backup_keep }}</td></tr>
+    </table>
+    {% if "manage_backups" in rights %}<div class="form-actions"><form method="post" action="{% url 'backup_now' %}">{% csrf_token %}<button class="btn">Backup now</button></form><a class="btn link" href="{% url 'backups' %}">All backups →</a></div>{% endif %}
+  </div>
+</div>
+
+{% if recent and "view_audit" in rights %}
+<div class="card flush" style="margin-top:16px">
+  <div class="card-head"><h2>Recent changes</h2><a class="btn small" style="margin-left:auto" href="{% url 'audit_log' %}">Audit log</a></div>
+  <table class="data">
+    <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>Reason</th></tr></thead>
+    <tbody>{% for a in recent %}<tr><td class="nowrap">{{ a.at|date:"d-m-Y H:i" }}</td><td>{{ a.user.username|default:"system" }}</td><td><span class="badge indigo">{{ a.get_action_display }}</span> {{ a.model }}</td><td>{{ a.object_repr }}</td><td class="muted">{{ a.reason }}</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

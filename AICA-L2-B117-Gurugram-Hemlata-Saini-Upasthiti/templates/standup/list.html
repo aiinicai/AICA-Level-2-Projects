@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% load upasthiti %}
+{% block title %}Stand-up import{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Stand-up import</h1>
+  <div class="sub">Upload the morning stand-up chat saved as a Word file. Upasthiti reads every post, matches the names and proposes a status. Nothing is saved until you check it and click Confirm.</div></div>
+  <div class="actions"><a class="btn primary" href="{% url 'standup_grid' %}">Stand-up grid (mark by hand / delete a day)</a><a class="btn" href="{% url 'exceptions' %}">Exceptions</a><a class="btn" href="{% url 'discrepancies' %}">Discrepancies</a><a class="btn" href="{% url 'unmarked' %}">Unmarked</a></div>
+</div>
+{% if can_import %}
+<div class="steps"><span class="on">1 · Upload</span><span>2 · Review</span><span>3 · Confirm</span></div>
+<form method="post" enctype="multipart/form-data" class="card" style="max-width:760px;margin-bottom:20px">{% csrf_token %}
+  <div class="form-grid" style="grid-template-columns:2fr 1fr">{% field form.file %}{% field form.file_date %}</div>
+  <div class="form-actions"><button class="btn primary">Upload and read</button>
+    <span class="small muted">Large files take a few seconds.</span></div>
+</form>
+{% endif %}
+<div class="card flush">
+  <div class="card-head"><h2>Imports</h2></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>File</th><th>File date</th><th>State</th><th class="num">Posts</th><th class="num">Lines</th><th class="num">Saved</th><th class="num">Discrepancies</th><th>Uploaded</th><th>Confirmed</th><th></th></tr></thead>
+    <tbody>{% for b in page %}
+    <tr><td><a href="{% url 'standup_review' b.pk %}">{{ b.file_name }}</a></td><td class="nowrap">{{ b.file_date|date:"d-m-Y" }}</td>
+      <td><span class="badge {% if b.state == 'confirmed' %}green{% elif b.state == 'draft' %}amber{% endif %}">{{ b.get_state_display }}</span></td>
+      <td class="num">{{ b.counts.posts|default:"" }}</td><td class="num">{{ b.counts.rows|default:"" }}</td>
+      <td class="num">{% if b.state == 'confirmed' %}{{ b.counts.saved|default:0 }}{% if b.counts.replaced %} +{{ b.counts.replaced }} replaced{% endif %}{% endif %}</td>
+      <td class="num">{{ b.counts.discrepancies|default:"" }}</td>
+      <td class="nowrap small">{{ b.created_at|date:"d-m-Y H:i" }} · {{ b.created_by|default:"" }}</td>
+      <td class="nowrap small">{% if b.confirmed_at %}{{ b.confirmed_at|date:"d-m-Y H:i" }} · {{ b.confirmed_by|default:"" }}{% endif %}</td>
+      <td class="right"><a class="btn small" href="{% url 'standup_review' b.pk %}">{% if b.state == 'draft' and can_import %}Review{% else %}Open{% endif %}</a></td></tr>
+    {% empty %}<tr><td colspan="10" class="empty">No stand-up files imported yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% include "core/_pager.html" %}
+</div>
+{% endblock %}
