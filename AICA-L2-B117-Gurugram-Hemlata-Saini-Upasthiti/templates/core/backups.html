@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% load upasthiti %}
+{% block title %}Backups{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Backups</h1><div class="sub">Folder: <code>{{ folder }}</code> · keeping the newest {{ s.backup_keep }} · automatic after {{ s.backup_hour }}:00 daily</div></div>
+  <div class="actions"><a class="btn" href="{% url 'settings' %}">Change folder / schedule</a>
+    <form method="post" action="{% url 'backup_now' %}">{% csrf_token %}<button class="btn primary">Backup now</button></form></div>
+</div>
+<div class="card flush">
+  <div class="card-head"><h2>Backup files</h2></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>File</th><th>Made on</th><th class="num">Size</th><th></th></tr></thead>
+    <tbody>{% for b in files %}
+      <tr><td>{{ b.name }}</td><td>{{ b.at|date:"d-m-Y H:i" }}</td><td class="num">{{ b.size|filesize }}</td>
+        <td class="right">{% if is_admin %}<a class="btn small danger" href="{% url 'restore' b.name %}">Restore…</a>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="4" class="empty">No backups yet. Click “Backup now”.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+<div class="card flush">
+  <div class="card-head"><h2>History</h2></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>When</th><th>Type</th><th>Result</th><th>By</th><th>Details</th></tr></thead>
+    <tbody>{% for r in records %}
+      <tr><td class="nowrap">{{ r.at|date:"d-m-Y H:i" }}</td><td>{{ r.get_kind_display }}</td>
+        <td>{% if r.ok %}<span class="badge green">OK</span>{% else %}<span class="badge red">Failed</span>{% endif %}</td>
+        <td>{{ r.user.username|default:"automatic" }}</td><td class="small">{% if r.ok %}{{ r.file }} {% if r.size %}({{ r.size|filesize }}){% endif %} {{ r.message }}{% else %}{{ r.message }}{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="5" class="empty">No history yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endblock %}

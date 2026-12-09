@@ -1,0 +1,52 @@
+<div class="drawer-head">
+  <div><div class="small muted">{{ e.employee_id }}{% if e.is_intern %} · Intern{% endif %}</div><h2 style="margin:2px 0">{{ e.name }}</h2>
+    <div>{{ day|date:"l, d-m-Y" }} {% if kind == "holiday" %}<span class="badge">Holiday: {{ holiday }}</span>{% elif kind == "weekly_off" %}<span class="badge">Weekly off</span>{% endif %}
+      {% if locked %}<span class="badge red">Month locked</span>{% endif %}</div></div>
+  <button type="button" class="btn small" data-close>✕</button>
+</div>
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+{% if needs_confirm %}<div class="alert warning">{{ needs_confirm }}</div>{% endif %}
+<div class="drawer-sec">
+  <h3>Now</h3>
+  {% if entry %}
+    <div><span class="badge indigo" style="font-size:13px">{{ entry.label }}</span> <span class="small muted">{{ entry.get_source_display }} · {{ entry.updated_by.username|default:"system" }} · {{ entry.updated_at|date:"d-m-Y H:i" }}</span></div>
+    {% if entry.remark %}<div class="small" style="margin-top:6px"><b>Remark:</b> {{ entry.remark }}</div>{% endif %}
+    {% if entry.chat_text %}<div class="chat">{{ entry.chat_text|linebreaksbr }}</div>{% endif %}
+  {% elif kind != "working" %}<div class="muted">{% if kind == "holiday" %}Holiday{% else %}Weekly off{% endif %} (automatic). Mark P if the person worked.</div>
+  {% else %}<div class="muted">Unmarked.</div>{% endif %}
+  <table class="kv" style="margin-top:10px">
+    <tr><td>Daily update</td><td>{% if daily %}<span class="badge green">given</span>{% if daily.project or daily.team %} <span class="small muted">{{ daily.project }}{% if daily.team %} · {{ daily.team }}{% endif %}</span>{% endif %}{% else %}<span class="badge">none</span>{% endif %}</td></tr>
+    <tr><td>Timesheet</td><td>{% if timesheet %}<b>{{ timesheet.hours|floatformat:"-2" }} h</b> <span class="small muted">{{ timesheet.jobs|truncatechars:60 }}</span>{% else %}<span class="badge">no hours</span>{% endif %}</td></tr>
+    {% if credit %}<tr><td>Comp off</td><td><span class="badge {% if credit.state == 'approved' %}green{% elif credit.state == 'pending' %}amber{% else %}red{% endif %}">{{ credit.get_state_display }}</span> {{ credit.days|floatformat:"-1" }} day · <a href="{% url 'comp_off' %}?state={{ credit.state }}">open</a></td></tr>{% endif %}
+  </table>
+  {% if daily.text %}<div class="chat small">{{ daily.text|linebreaksbr|truncatechars_html:500 }}</div>{% endif %}
+</div>
+{% if standup %}<div class="drawer-sec"><h3>Stand-up</h3>
+  {% for r in standup %}<div class="small" style="margin-bottom:8px"><b>{{ r.post.poster }}</b>{% if r.post.project %} · {{ r.post.project }}{% endif %}
+    · <a href="{% url 'standup_review' r.post.batch_id %}">{{ r.post.batch.file_name|truncatechars:30 }}</a>
+    <div class="chat">“{{ r.name_written }} – {{ r.chat_text }}”</div>
+    <span class="muted">Read as {{ r.label }}{% if r.result %} · {{ r.result }}{% endif %}</span></div>{% endfor %}
+</div>{% endif %}
+{% if not active %}<div class="alert info">{{ e.name }} was not on the rolls on this date.</div>
+{% elif can_edit %}
+<form method="post" action="/attendance/cell/{{ e.pk }}/{{ day|date:'Y-m-d' }}/" class="drawer-sec">{% csrf_token %}
+  <h3>Change</h3>
+  <div class="checks" style="margin-bottom:10px">
+    <label><input type="radio" name="mode" value="full" {% if not half %}checked{% endif %}> Full day</label>
+    <label><input type="radio" name="mode" value="half" {% if half %}checked{% endif %}> Half day (two halves)</label>
+  </div>
+  <div class="form-grid" style="grid-template-columns:1fr 1fr">
+    <div class="field"><label>Status{% if half %} – 1st half{% endif %}</label><select name="first">{% for code, label in choices %}<option value="{{ code }}" {% if code == first %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="field second"><label>2nd half</label><select name="second">{% for code, label in choices %}<option value="{{ code }}" {% if code == second %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="field full"><label>Remark</label><input name="remark" value="{{ remark }}" placeholder="Optional; required for EX or a negative balance"></div>
+    <div class="field full"><label>Reason {% if reason_needed %}<span style="color:var(--saffron-text)">* needed because {{ reason_needed }}</span>{% else %}(optional){% endif %}</label><input name="reason" value="{{ reason }}"></div>
+    {% if needs_confirm %}<label class="checks full"><input type="checkbox" name="allow_negative"> Allow the negative balance (remark required)</label>{% endif %}
+  </div>
+  <div class="form-actions"><button class="btn primary" name="action" value="save">Save</button>{% if entry %}<button class="btn danger" name="action" value="clear">Clear (make blank)</button>{% endif %}</div>
+</form>
+{% else %}<div class="alert info">{% if locked %}This month is locked.{% else %}You can view but not change attendance.{% endif %}</div>{% endif %}
+{% if balances %}<div class="drawer-sec"><h3>Leave left in {{ fy_label }}</h3>
+  <div class="bal">{% for b in balances %}<div><span>{{ b.code }}</span><b {% if b.remaining < 0 %}style="color:var(--red)"{% endif %}>{{ b.remaining|floatformat:"-2" }}</b></div>{% endfor %}</div></div>{% endif %}
+{% if history %}<div class="drawer-sec"><h3>History</h3>
+  {% for a in history %}<div class="small" style="padding:4px 0;border-bottom:1px dashed var(--line)">{{ a.at|date:"d-m-Y H:i" }} · {{ a.user.username|default:"system" }} · {{ a.get_action_display }}
+    {% for k, v in a.changes.items %}{% if k == "First half" or k == "Second half" or k == "Remark" %}<br>{{ k }}: <span class="old">{{ v.0 }}</span> → <b>{{ v.1 }}</b>{% endif %}{% endfor %}{% if a.reason %}<br><i>{{ a.reason }}</i>{% endif %}</div>{% endfor %}</div>{% endif %}

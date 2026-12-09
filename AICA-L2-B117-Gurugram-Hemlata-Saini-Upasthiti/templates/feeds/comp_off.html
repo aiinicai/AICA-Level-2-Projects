@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Comp-off approvals{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Comp-off approvals</h1>
+  <div class="sub">Work on a weekly off or holiday (stand-up, daily update or timesheet) proposes one credit per person per date: 1 day, or ½ for a half day or under 4.5 timesheet hours. Only approved credits add to the balance. Approved credits expire {{ expiry_days }} days after the date worked (set on the company page). Using CO takes the oldest valid credit first.</div></div>
+  <div class="actions"><a class="btn" href="{% url 'report' 'comp_off_register' %}">Comp-off register</a></div>
+</div>
+<div class="tabs" style="margin-bottom:12px">
+  {% for s, label in page.object_list.model.STATES %}<a href="?state={{ s }}" class="{% if state == s %}active{% endif %}">{{ label }} <span class="badge">{% if s == 'pending' %}{{ counts.pending }}{% elif s == 'approved' %}{{ counts.approved }}{% else %}{{ counts.rejected }}{% endif %}</span></a>{% endfor %}
+  <a href="?state=all" class="{% if state == 'all' %}active{% endif %}">All</a>
+</div>
+<form method="post">{% csrf_token %}
+<div class="card flush"><div class="table-wrap"><table class="data">
+  <thead><tr>{% if can_decide and state == 'pending' %}<th><input type="checkbox" onclick="document.querySelectorAll('input[name=ids]').forEach(c=>c.checked=this.checked)"></th>{% endif %}
+    <th>Employee</th><th>Date worked</th><th>Day</th><th class="num">Days</th><th>Seen in</th><th>Evidence</th><th>State</th><th>Expires</th><th>Decided</th></tr></thead>
+  <tbody>{% for c in page %}
+  <tr>{% if can_decide and state == 'pending' %}<td><input type="checkbox" name="ids" value="{{ c.pk }}"></td>{% endif %}
+    <td><b>{{ c.employee.name }}</b> <span class="small muted">{{ c.employee.employee_id }}</span></td>
+    <td class="nowrap">{{ c.date|date:"d-m-Y" }} <span class="small muted">{{ c.date|date:"D" }}</span></td><td class="small">{{ c.day_kind }}</td>
+    <td class="num">{% if can_decide and c.state == 'pending' %}<select name="days_{{ c.pk }}"><option value="1" {% if c.days == 1 %}selected{% endif %}>1</option><option value="0.5" {% if c.days != 1 %}selected{% endif %}>½</option></select>{% else %}{{ c.days|floatformat:"-1" }}{% endif %}</td>
+    <td class="small">{{ c.sources }}</td><td class="small" title="{{ c.evidence }}">{{ c.evidence|truncatechars:110 }}</td>
+    <td><span class="badge {% if c.state == 'approved' %}green{% elif c.state == 'pending' %}amber{% else %}red{% endif %}">{{ c.get_state_display }}</span></td>
+    <td class="nowrap">{{ c.expires_on|date:"d-m-Y" }}</td>
+    <td class="small">{% if c.decided_at %}{{ c.decided_by }} · {{ c.decided_at|date:"d-m-Y" }}{% if c.note %}<div class="muted">{{ c.note }}</div>{% endif %}{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="10" class="empty">Nothing here.</td></tr>{% endfor %}</tbody>
+</table></div>{% include "core/_pager.html" %}</div>
+{% if can_decide and state == 'pending' and page.object_list %}
+<div class="savebar"><div class="field" style="flex:1"><input name="note" placeholder="Note (required to reject)"></div>
+  <button class="btn primary" name="do" value="approve">Approve ticked</button>
+  <button class="btn danger" name="do" value="reject">Reject ticked</button></div>{% endif %}
+</form>
+{% endblock %}

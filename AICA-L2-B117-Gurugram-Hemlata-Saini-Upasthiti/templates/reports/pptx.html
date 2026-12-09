@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% load upasthiti %}
+{% block title %}Compliance PowerPoint{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Monthly compliance PowerPoint</h1>
+  <div class="sub">Count = working days in the period on which the person was expected (on the rolls, not a weekly off or holiday, not on full-day leave) but the item is missing. Interns are marked *. Tick a row to leave it out (a reason is required and kept in the audit log).</div></div>
+  <div class="actions"><a class="btn" href="{% url 'reports' %}">All reports</a></div></div>
+<form method="get">
+  <div class="filters card" style="margin-bottom:12px;align-items:flex-end">
+    <div class="field"><label>From</label><input name="start" value="{{ start|date:'d-m-Y' }}" style="width:120px"></div>
+    <div class="field"><label>To</label><input name="end" value="{{ end|date:'d-m-Y' }}" style="width:120px"></div>
+    {% for s in sections %}<div class="field"><label>Min. days · {{ s.title }}</label><input name="min_{{ s.key }}" value="{{ s.minimum }}" style="width:80px"></div>{% endfor %}
+    <button class="btn primary">Preview</button>
+  </div>
+  {% include "reports/_filters.html" %}
+</form>
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="start" value="{{ start|date:'d-m-Y' }}"><input type="hidden" name="end" value="{{ end|date:'d-m-Y' }}">
+  {% for s in sections %}<input type="hidden" name="min_{{ s.key }}" value="{{ s.minimum }}">{% endfor %}
+  {% for key, label, items in filters %}<input type="hidden" name="{{ key }}" value="{{ params|get:key }}">{% endfor %}
+  <div class="grid cols-3">
+  {% for s in sections %}<div class="card flush">
+    <div class="card-head"><h2>{{ s.title }}</h2><span class="small muted">{{ s.subtitle }} · {{ period }} · {{ s.lines|length }} people</span></div>
+    <div class="table-wrap" style="max-height:60vh"><table class="data">
+      <thead><tr><th>Leave out</th><th>Name</th><th>Project</th><th class="num">Count</th></tr></thead>
+      <tbody>{% for l in s.lines %}<tr><td><input type="checkbox" name="x_{{ s.key }}_{{ l.employee.pk }}" {% if l.excluded %}checked{% endif %}>
+          <input name="r_{{ s.key }}_{{ l.employee.pk }}" value="{{ l.reason }}" placeholder="reason" style="width:110px"></td>
+        <td>{{ l.name }}</td><td class="small">{{ l.project }}</td><td class="num">{{ l.count }}</td></tr>
+      {% empty %}<tr><td colspan="4" class="empty">No defaulters</td></tr>{% endfor %}</tbody></table></div></div>{% endfor %}
+  </div>
+  <div class="savebar"><span class="small muted" style="flex:1">The file has one or more slides per section, two tables per slide, as in the client format.</span>
+    <button class="btn primary">Download PowerPoint</button></div>
+</form>
+{% endblock %}

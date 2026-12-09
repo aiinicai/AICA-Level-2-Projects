@@ -1,0 +1,106 @@
+{% extends "base.html" %}{% load upasthiti %}
+{% block title %}{{ info.title }} · {{ batch.file_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{% if kind == "daily" %}Daily update · {{ batch.file_date|date:"d-m-Y" }}{% else %}Timesheet · {{ first_date|date:"d-m-Y" }}{% if last_date != first_date %} to {{ last_date|date:"d-m-Y" }}{% endif %}{% endif %}</h1>
+  <div class="sub">{{ batch.file_name }} · uploaded {{ batch.created_at|date:"d-m-Y H:i" }} by {{ batch.created_by|default:"—" }}
+    {% if batch.state == "confirmed" %} · confirmed {{ batch.confirmed_at|date:"d-m-Y H:i" }} by {{ batch.confirmed_by }}{% endif %}</div></div>
+  <div class="actions"><a class="btn" href="{% url kind|add:'_list' %}">All imports</a></div>
+</div>
+{% if batch.state == "draft" %}
+<div class="steps"><span class="done">1 · Upload</span><span class="on">2 · Review</span><span>3 · Confirm</span></div>
+{% elif batch.state == "confirmed" %}
+<div class="steps"><span class="done">1 · Upload</span><span class="done">2 · Review</span><span class="done">3 · Confirmed</span></div>
+{% else %}<div class="alert warning" style="margin-bottom:14px">This import was cancelled. Nothing from it was saved.</div>{% endif %}
+
+{% if earlier %}<div class="alert warning" style="margin-bottom:12px">This same file was already imported on {{ earlier.confirmed_at|date:"d-m-Y H:i" }} by {{ earlier.confirmed_by }}. Confirming again changes nothing that is already the same; nothing is counted twice.</div>
+{% elif overlap %}<div class="alert info" style="margin-bottom:12px">Some dates in this file were imported before ({% for d in overlap|slice:":10" %}{{ d|date:"d-m-Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if overlap|length > 10 %} …{% endif %}). Those people's {% if kind == "timesheet" %}hours are replaced{% else %}updates are refreshed{% endif %}, never added twice.</div>{% endif %}
+{% if batch.counts.missing_headers %}<div class="alert warning" style="margin-bottom:12px">Columns not found: {{ batch.counts.missing_headers|join:", " }}.{% if "Submitted Date" in batch.counts.missing_headers %} Every row is counted as submitted.{% endif %}</div>{% endif %}
+
+{% if batch.counts.file_date_note %}<div class="alert info" style="margin-bottom:12px">{{ batch.counts.file_date_note }}</div>{% endif %}
+{% if batch.state == "draft" and batch.counts.blocks %}<div class="alert warning" style="margin-bottom:12px"><b>{{ batch.counts.blocks }} row{{ batch.counts.blocks|pluralize }} with a red ✕ will be held back</b> (not saved) when you confirm; every other row is saved.
+  Fix them now if you can — or confirm, then mark those people by hand in Attendance, or import the file again later (rows already saved then show “No change”).</div>{% endif %}
+{% if batch.state == "confirmed" and batch.counts.held %}<div class="alert warning" style="margin-bottom:12px"><b>{{ batch.counts.held }} row{{ batch.counts.held|pluralize }} held back</b> — not saved; see the “Result” of those rows (<a href="?show=attention">show them</a>).
+  Mark them by hand in <a href="{% url 'attendance' %}">Attendance</a>, or import the file again after fixing them.</div>{% endif %}
+<div class="grid cols-6" style="margin-bottom:16px">
+  <div class="card stat"><span class="label">{% if kind == "daily" %}Updates found{% else %}Employee-days{% endif %}</span><span class="value">{{ batch.counts.rows }}</span>{% if kind == "timesheet" %}<span class="small muted">from {{ batch.counts.lines }} rows</span>{% endif %}</div>
+  <div class="card stat"><span class="label">Matched</span><span class="value" style="color:var(--green)">{{ batch.counts.matched }}</span></div>
+  <div class="card stat"><span class="label">Not matched</span><span class="value" style="color:var(--saffron-text)">{{ batch.counts.unmatched }}</span></div>
+  <div class="card stat"><span class="label">Need attention</span><span class="value" style="color:var(--red)">{{ batch.counts.blocks }}</span></div>
+  {% if kind == "timesheet" %}<div class="card stat"><span class="label">Rows not counted</span><span class="value">{{ batch.counts.skipped|default:0 }}</span><span class="small muted">rejected / not submitted / unreadable</span></div>
+  {% else %}<div class="card stat"><span class="label">Lines not used</span><span class="value">{{ batch.counts.unused|length }}</span></div>{% endif %}
+  {% if batch.state == "confirmed" %}<div class="card stat"><span class="label">Saved</span><span class="value" style="color:var(--green)">{{ batch.counts.saved|default:0 }}</span><span class="small muted">{{ batch.counts.replaced|default:0 }} replaced · {{ batch.counts.held|default:0 }} held back · {{ batch.counts.comp_off|default:0 }} comp off</span></div>
+  {% else %}<div class="card stat"><span class="label">Will be saved</span><span class="value">{{ batch.counts.to_save }}</span></div>{% endif %}
+</div>
+{% if batch.counts.unused %}<details class="card" style="margin-bottom:12px"><summary><b>Lines not used</b> <span class="small muted">(not part of any "Work Done" block)</span></summary>
+  <div class="small" style="margin-top:8px">{% for u in batch.counts.unused %}<div>{{ u }}</div>{% endfor %}</div></details>{% endif %}
+{% if batch.counts.skipped_list %}<details class="card" style="margin-bottom:12px"><summary><b>Timesheet rows not counted</b> ({{ batch.counts.skipped }})</summary>
+  <div class="small" style="margin-top:8px">{% for u in batch.counts.skipped_list %}<div>{{ u }}</div>{% endfor %}</div></details>{% endif %}
+
+<div class="filters" style="margin-bottom:12px;align-items:center">
+  <div class="seg" id="seg"><button type="button" data-show="all">All</button><button type="button" data-show="attention">Needs attention</button></div>
+  <input id="find" placeholder="Find a name" style="max-width:260px"><span class="small muted" id="shown"></span>
+</div>
+
+<form method="post">{% csrf_token %}
+<input type="hidden" name="show" id="show-field" value="{{ show }}">
+<div class="card flush"><div class="table-wrap" style="max-height:none"><table class="data review">
+  <thead><tr><th style="width:24%">{% if kind == "daily" %}Name in chat{% else %}Code / name in file{% endif %} → employee</th>
+    <th style="width:10%">Date</th>
+    {% if kind == "daily" %}<th>Project / team · update</th>{% else %}<th class="num">Hours</th><th>Jobs</th>{% endif %}
+    <th style="width:10%">Action</th><th style="width:24%">Checks</th></tr></thead>
+  <tbody>{% for r in rows %}
+  <tr class="rv {% if r.level == 'block' %}row-error{% elif r.level == 'warn' %}row-warn{% endif %}{% if r.action != 'save' %} off{% endif %}"
+      data-attn="{{ r.attention|yesno:'1,' }}" data-name="{{ r.name_written|lower }} {{ r.code|lower }} {{ r.employee.name|lower }}">
+    <td><div><b>{% if kind == "timesheet" %}{{ r.code|default:"—" }} · {% endif %}{{ r.name_written|default:"(no name)" }}</b></div>
+      <input type="hidden" name="shown_{{ r.pk }}" value="{% if r.other_value %}other{% else %}{{ r.employee_id|default:'' }}{% endif %}">
+      <select name="emp_{{ r.pk }}" class="emp" {% if not editable %}disabled{% endif %}>
+        <option value="">— choose employee —</option>
+        {% for c in r.candidates %}<option value="{{ c.id }}" {% if c.id == r.employee_id %}selected{% endif %}>{{ c.name }} · {{ c.employee_id }} ({{ c.score }})</option>{% endfor %}
+        <option value="other" {% if r.other_value %}selected{% endif %}>Other employee…</option>
+      </select>
+      <input name="other_{{ r.pk }}" list="emps" value="{{ r.other_value }}" class="other" placeholder="Type ID or name" {% if not r.other_value %}hidden{% endif %} {% if not editable %}disabled{% endif %}>
+      <div class="small {% if r.employee_id %}muted{% else %}warn-text{% endif %}">{% if r.match_state == "picked" %}✓ chosen by you{% elif r.employee_id %}✓ {{ r.match_why|truncatechars:70 }}{% elif r.match_state == "choose" %}Several fit — pick one{% else %}Not found in the master{% endif %}</div>
+    </td>
+    <td>{% if kind == "daily" %}<input name="date_{{ r.pk }}" value="{{ r.date|date:'d-m-Y' }}" style="width:110px" {% if not editable %}disabled{% endif %}><div class="small muted" title="{{ r.date_text }}">{{ r.date_text|truncatechars:40 }}</div>
+      {% else %}{{ r.date|date:"d-m-Y" }}<div class="small muted">rows {{ r.excel_rows|truncatechars:30 }}</div>{% endif %}</td>
+    {% if kind == "daily" %}<td class="chat">{% if r.project or r.team %}<div><span class="lbl">{{ r.project }}{% if r.team %} · {{ r.team }}{% endif %}</span></div>{% endif %}<div>{{ r.text|linebreaksbr|truncatechars_html:260 }}</div></td>
+    {% else %}<td class="num"><b>{{ r.hours|floatformat:"-2" }}</b><div class="small muted">{{ r.lines }} line{{ r.lines|pluralize }}</div></td><td class="small">{{ r.jobs|truncatechars:120 }}</td>{% endif %}
+    <td><select name="act_{{ r.pk }}" class="act" {% if not editable %}disabled{% endif %}>
+        <option value="save" {% if r.action == 'save' %}selected{% endif %}>Save</option>
+        <option value="skip" {% if r.action == 'skip' %}selected{% endif %}>Skip</option>
+        <option value="not_person" {% if r.action == 'not_person' %}selected{% endif %}>Not a person</option></select>
+      {% if r.result %}<div class="small" style="margin-top:6px"><b>{{ r.result }}</b></div>{% endif %}</td>
+    <td class="flags">{% for f in r.flags %}<div class="fl {{ f.level }}">{% if f.level == 'block' %}✕{% elif f.level == 'warn' %}!{% else %}·{% endif %} {{ f.text }}</div>{% empty %}<span class="muted small">OK</span>{% endfor %}</td>
+  </tr>{% empty %}<tr><td colspan="6" class="empty">Nothing was found in this file.</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% if editable %}
+<div class="savebar">
+  <div class="field" style="flex:1"><input name="reason" placeholder="Reason (optional, kept in the audit log)"></div>
+  <button class="btn" name="do" value="save">Save changes</button>
+  <button class="btn primary" name="do" value="confirm" data-confirm="Save every row that is OK? Rows with a red ✕ are held back (not saved).">Confirm import</button>
+  <button class="btn danger" name="do" value="cancel" data-confirm="Cancel this import? Nothing will be saved.">Cancel import</button>
+</div>{% endif %}
+</form>
+<datalist id="emps">{% for e in emps %}<option value="{{ e.employee_id }} · {{ e.name }}"></option>{% endfor %}</datalist>
+<script>
+(() => {
+  const rows = [...document.querySelectorAll("tr.rv")], seg = document.getElementById("seg"),
+        find = document.getElementById("find"), showField = document.getElementById("show-field");
+  let show = showField.value || "all";
+  function apply() {
+    const q = find.value.trim().toLowerCase(); let n = 0;
+    rows.forEach(r => { const ok = (show === "all" || r.dataset.attn) && (!q || r.dataset.name.includes(q));
+      r.style.display = ok ? "" : "none"; if (ok) n++; });
+    seg.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.show === show));
+    showField.value = show; document.getElementById("shown").textContent = `${n} of ${rows.length} shown`;
+  }
+  seg.addEventListener("click", e => { const b = e.target.closest("button"); if (b) { show = b.dataset.show; apply(); } });
+  find.addEventListener("input", apply);
+  document.addEventListener("change", e => {
+    if (e.target.classList.contains("emp")) { const o = e.target.parentElement.querySelector("input.other"); o.hidden = e.target.value !== "other"; if (!o.hidden) o.focus(); }
+    if (e.target.classList.contains("act")) e.target.closest("tr").classList.toggle("off", e.target.value !== "save");
+  });
+  apply();
+})();
+</script>
+{% endblock %}

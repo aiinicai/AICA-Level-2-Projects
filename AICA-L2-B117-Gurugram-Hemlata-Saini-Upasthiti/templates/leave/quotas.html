@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Quotas{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Leave quotas · {{ fy_label }}</h1><div class="sub">Annual days per employee type, intern monthly additions and per-employee overrides.</div></div>
+  <div class="actions"><form method="get"><select name="fy" onchange="this.form.submit()">{% for y, l in fys %}<option value="{{ y }}" {% if y == fy %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form></div>
+</div>
+{% include "leave/_tabs.html" with tab="quotas" %}
+<form method="post" class="card">{% csrf_token %}<input type="hidden" name="fy" value="{{ fy }}">
+  <h2>Company defaults (days per year)</h2>
+  <table class="data" style="max-width:760px">
+    <thead><tr><th>Employee type</th>{% for t in types %}<th class="num">{{ t.code }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in grid %}<tr><td><b>{{ row.type }}</b></td>
+      {% for t, q in row.cells %}<td class="num"><input name="d_{{ row.type }}_{{ t.pk }}" value="{{ q.days|default_if_none:''|floatformat:'-2' }}" placeholder="0" style="width:80px;text-align:right" {% if not can_edit %}disabled{% endif %}></td>{% endfor %}</tr>{% endfor %}
+      <tr><td><b>Interns: added on the 1st of each month</b><div class="small muted">credited from {{ company.tracking_start|date:"d-m-Y" }}; before that it is in the opening data</div></td>
+      {% for t, r in rules %}<td class="num"><input name="a_{{ t.pk }}" value="{{ r.monthly_days|default_if_none:''|floatformat:'-2' }}" placeholder="0" style="width:80px;text-align:right" {% if not can_edit %}disabled{% endif %}></td>{% endfor %}</tr>
+    </tbody>
+  </table>
+  {% if can_edit %}<div class="filters" style="margin-top:14px"><div class="field search"><label>Reason (audit log)</label><input name="reason" placeholder="e.g. Policy for FY as per HR mail"></div><button class="btn primary">Save quotas</button></div>{% endif %}
+  <p class="small muted">For {{ company.opening_date|date:"d-m-Y" }} and before, balances come from the <a href="{% url 'opening_list' %}">opening data</a>; these defaults apply to people without opening data and to later years.</p>
+</form>
+<div class="card flush">
+  <div class="card-head"><h2>Per-employee overrides</h2>
+    {% if can_edit %}<div style="margin-left:auto;display:flex;gap:8px"><a class="btn small" href="{% url 'template_download' 'quota' %}">Download template</a><a class="btn small" href="{% url 'import_upload' 'quota' %}">Import from Excel</a></div>{% endif %}</div>
+  {% if can_edit %}
+  <form method="post" action="{% url 'override_save' %}" class="filters" style="padding:14px 18px;border-bottom:1px solid var(--line)">{% csrf_token %}<input type="hidden" name="fy" value="{{ fy }}">
+    <div class="field" style="min-width:260px"><label>Employee</label><select name="employee" required><option value="">Choose…</option>{% for e in employees %}<option value="{{ e.pk }}">{{ e.name }} ({{ e.employee_id }})</option>{% endfor %}</select></div>
+    <div class="field"><label>Leave</label><select name="leave_type">{% for t in types %}<option value="{{ t.pk }}">{{ t.code }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Days in {{ fy_label }}</label><input name="days" required></div>
+    <div class="field search"><label>Reason</label><input name="reason"></div>
+    <button class="btn primary">Save override</button>
+  </form>{% endif %}
+  <table class="data"><thead><tr><th>Employee</th><th>Leave</th><th class="num">Days</th><th></th></tr></thead>
+  <tbody>{% for o in overrides %}<tr><td>{{ o.employee.name }} <span class="muted">{{ o.employee.employee_id }}</span></td><td>{{ o.leave_type.code }}</td><td class="num">{{ o.days|floatformat:"-2" }}</td>
+    <td class="right">{% if can_edit %}<form method="post" action="{% url 'override_delete' o.pk %}">{% csrf_token %}<button class="btn small danger" data-confirm="Remove this override?">Remove</button></form>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="4" class="empty">No overrides — everyone uses the company defaults.</td></tr>{% endfor %}</tbody></table>
+</div>
+{% endblock %}
