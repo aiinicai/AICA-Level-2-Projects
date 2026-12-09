@@ -1,72 +1,82 @@
-from fastapi import FastAPI, Request
-from fastapi.staticfiles import StaticFiles
+"""MedCompare entry point.
 
-from app.core.config import settings
-from app.core.database import reset_active_client_slug, set_active_client_slug
-from app.services.client_store import is_testing, resolve_active_slug
-from app.services.client_runtime import bootstrap_clients
-import app.models  # noqa: F401 — register all tables for create_all
+    python -m app.main                      start the app (source)
+    MedCompare.exe                          start the app (packaged)
+    ... --selftest [--selftest-log FILE]    run the smoke test and exit 0/1
+    ... --cli report.pdf [more.pdf]         plain-text extraction (no window)
+"""
+from __future__ import annotations
 
-from app.api.views import router as views_router
-from app.api.auth import router as auth_router
-from app.api.branches import router as branches_router
-from app.api.daybook import router as daybook_router
-from app.api.cash_rec import router as cash_rec_router
-from app.api.card_qr_rec import router as card_qr_router
-from app.api.aggregators import router as aggregators_router
-from app.api.imports import router as imports_router
-from app.api.reports import router as reports_router
-from app.api.attendance_rec import router as attendance_router
-from app.api.audit import router as audit_router
-from app.api.settings import router as settings_router
-from app.api.users import router as users_router
-from app.api.gst_report import router as gst_report_router
-from app.api.clients import router as clients_router
-
-app = FastAPI(
-    title=settings.APP_NAME,
-    version="1.0.0",
-    docs_url="/docs",
-    redoc_url="/redoc"
-)
-
-# Mount Static Assets
-app.mount("/static", StaticFiles(directory="app/static"), name="static")
-
-# Include Routers
-app.include_router(views_router)
-app.include_router(auth_router)
-app.include_router(branches_router)
-app.include_router(daybook_router)
-app.include_router(cash_rec_router)
-app.include_router(card_qr_router)
-app.include_router(aggregators_router)
-app.include_router(imports_router)
-app.include_router(reports_router)
-app.include_router(attendance_router)
-app.include_router(audit_router)
-app.include_router(settings_router)
-app.include_router(users_router)
-app.include_router(gst_report_router)
-app.include_router(clients_router)
+import multiprocessing
+import os
+import sys
 
 
-@app.middleware("http")
-async def attach_client_context(request: Request, call_next):
-    slug = resolve_active_slug(request.cookies.get("restroreco_client") or "")
-    request.state.client_slug = slug
-    token = set_active_client_slug(slug)
+def _arg_value(argv: list[str], flag: str) -> str | None:
+    if flag in argv:
+        i = argv.index(flag)
+        if i + 1 < len(argv):
+            return argv[i + 1]
+    return None
+
+
+def main(argv: list[str] | None = None) -> int:
+    multiprocessing.freeze_support()                      # required for PyInstaller on Windows
+    for name in ("stdout", "stderr"):                     # a windowed exe has no console: libraries that print must not crash
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
+    argv = list(sys.argv[1:] if argv is None else argv)
+    os.environ.setdefault("MPLBACKEND", "Agg")
+
+    from app.bootstrap import ensure_dependencies
+
+    if not ensure_dependencies():
+        return 2
+
+    from core import netguard
+
+    netguard.install()                                    # first thing: nothing below can reach a network
+
+    if "--selftest" in argv:
+        from app.selftest import run
+
+        log = _arg_value(argv, "--selftest-log") or os.path.join(os.environ.get("TEMP", "."), "medcompare_selftest.txt")
+        return run(log)
+    if "--cli" in argv:
+        from core.cli import main as cli_main
+
+        return cli_main([a for a in argv if a != "--cli"])
+
+    from core.logutil import setup_logging
+
+    setup_logging()
+    from PySide6.QtWidgets import QApplication
+
+    from app.ui.main_window import MainWindow
+
+    app = QApplication(sys.argv[:1])
+    app.setApplicationName("MedCompare")
+    icon = _icon()
+    if icon is not None:
+        app.setWindowIcon(icon)
+    win = MainWindow()
+    if icon is not None:
+        win.setWindowIcon(icon)
+    win.show()
+    return app.exec()
+
+
+def _icon():
     try:
-        return await call_next(request)
-    finally:
-        reset_active_client_slug(token)
+        from PySide6.QtGui import QIcon
 
-@app.on_event("startup")
-def startup_event():
-    if is_testing():
-        return
-    bootstrap_clients()
+        from core import paths
+
+        p = paths.resource_path("assets", "icon.ico")
+        return QIcon(str(p)) if p.exists() else None
+    except Exception:
+        return None
+
 
 if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run("app.main:app", host="127.0.0.1", port=8001, reload=True)
+    raise SystemExit(main())
