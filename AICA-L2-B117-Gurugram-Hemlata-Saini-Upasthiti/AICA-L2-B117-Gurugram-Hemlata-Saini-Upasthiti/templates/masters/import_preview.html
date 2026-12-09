@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% load upasthiti %}
+{% block title %}Check import{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Check before importing</h1>
+  <div class="sub">{{ filename }} · header found on Excel row {{ imp.header_row }}{% if kind != "company" %} · into <b>{{ company.name }}</b>{% endif %}</div></div>
+  <div class="actions"><a class="btn" href="?report=1">Download check report (Excel)</a></div>
+</div>
+<div class="steps"><span class="done">1 · Upload</span><span class="on">2 · Check preview</span><span>3 · Confirm</span></div>
+<div class="grid cols-4" style="margin-bottom:16px">
+  <a class="card stat" href="?show=new"><span class="label">New</span><span class="value" style="color:var(--green)">{{ counts.new }}</span></a>
+  <a class="card stat" href="?show=update"><span class="label">Will be updated</span><span class="value" style="color:var(--saffron-text)">{{ counts.update }}</span></a>
+  <a class="card stat" href="?show=unchanged"><span class="label">No change</span><span class="value" style="color:var(--muted)">{{ counts.unchanged }}</span></a>
+  <a class="card stat" href="?show=error"><span class="label">Errors (will be skipped)</span><span class="value" style="color:var(--red)">{{ counts.error }}</span></a>
+</div>
+{% if imp.ignored_headers %}<div class="alert info" style="margin-bottom:12px">These columns are not used and will be ignored: {{ imp.ignored_headers|join:", " }}</div>{% endif %}
+<div class="card flush">
+  <div class="card-head"><h2>Rows {% if show %}<span class="badge">{{ show }}</span> <a class="small" href="?">show all {{ all_count }}</a>{% endif %}</h2></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Row</th><th>Result</th>{% for c in cols %}<th>{{ c.header }}</th>{% endfor %}<th>Problems / changes</th></tr></thead>
+    <tbody>
+    {% for r in results %}
+    <tr class="row-{{ r.action }}{% if r.errors %} row-error{% elif r.warnings %} row-warn{% endif %}">
+      <td>{{ r.row_no }}</td>
+      <td><span class="badge {% if r.action == 'new' %}green{% elif r.action == 'update' %}amber{% elif r.action == 'error' %}red{% endif %}">{{ r.action_label }}</span></td>
+      {% for c in cols %}<td class="nowrap">{{ r.raw|get:c.key|show|truncatechars:40 }}</td>{% endfor %}
+      <td style="min-width:280px">
+        {% for e in r.errors %}<div style="color:var(--red)">✕ {{ e }}</div>{% endfor %}
+        {% for w in r.warnings %}<div style="color:var(--saffron-text)">! {{ w }}</div>{% endfor %}
+        {% if r.changes %}<ul class="changes">{% for k, v in r.changes.items %}<li><b>{{ k }}</b>: <span class="old">{{ v.0 }}</span> → <span class="new">{{ v.1 }}</span></li>{% endfor %}</ul>{% endif %}
+      </td>
+    </tr>
+    {% empty %}<tr><td colspan="{{ cols|length|add:3 }}" class="empty">No rows.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+<form method="post" action="{% url 'import_confirm' kind %}" class="card" style="margin-top:16px">{% csrf_token %}
+  <div class="filters">
+    <div class="field search"><label>Reason (saved in the audit log)</label><input name="reason" placeholder="e.g. Monthly master update from HR"></div>
+    <button class="btn primary" {% if counts.new == 0 and counts.update == 0 %}disabled{% endif %}>Confirm: import {{ counts.new|add:counts.update }} row{{ counts.new|add:counts.update|pluralize }}</button>
+    <a class="btn" href="{% url 'import_upload' kind %}">Upload a different file</a>
+  </div>
+  {% if counts.error %}<p class="small muted">{{ counts.error }} row{{ counts.error|pluralize }} with errors will be skipped. Download the check report, fix them and import again — rows already imported will show “No change”.</p>{% endif %}
+</form>
+{% endblock %}

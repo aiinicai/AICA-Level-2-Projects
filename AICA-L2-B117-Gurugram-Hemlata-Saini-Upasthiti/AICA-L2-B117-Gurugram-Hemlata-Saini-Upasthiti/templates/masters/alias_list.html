@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% load upasthiti %}
+{% block title %}Name aliases{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Name aliases</h1><div class="sub">Other spellings and short names used in chat files (e.g. “Md Mohinia”, “Deepa”). Names you pick during imports are added here automatically.</div></div>
+  {% if "edit_masters" in rights %}<div class="actions">
+    <a class="btn" href="{% url 'template_download' 'alias' %}">Download template</a>
+    <a class="btn" href="{% url 'import_upload' 'alias' %}">Import from Excel</a></div>{% endif %}
+</div>
+{% if "edit_masters" in rights %}
+<form method="post" action="{% url 'alias_add' %}" class="card filters" style="margin-bottom:16px">{% csrf_token %}
+  {% field form.employee %}{% field form.alias %}<button class="btn primary">Add alias</button>
+</form>{% endif %}
+<form method="get" class="filters" style="margin-bottom:12px"><div class="field search"><input name="q" value="{{ q }}" placeholder="Search alias, name or ID"></div><button class="btn">Search</button></form>
+<div class="card flush"><div class="table-wrap">
+<table class="data">
+  <thead><tr><th>Alias (as written in chat)</th><th>Employee</th><th>Employee ID</th><th>Added</th><th>Source</th><th></th></tr></thead>
+  <tbody>
+  {% for a in page %}
+  <tr><td><b>{{ a.alias }}</b></td><td><a href="{% url 'employee_detail' a.employee.pk %}">{{ a.employee.name }}</a></td><td>{{ a.employee.employee_id }}</td>
+    <td class="nowrap">{{ a.created_at|date:"d-m-Y" }}</td><td>{{ a.source }}</td>
+    <td class="right">{% if "edit_masters" in rights %}<form method="post" action="{% url 'alias_delete' a.pk %}">{% csrf_token %}<button class="btn small danger" data-confirm="Remove alias '{{ a.alias }}'?">Remove</button></form>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6" class="empty">No aliases yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% include "core/_pager.html" %}</div>
+
+<h2 style="margin-top:26px">Learnt per poster</h2>
+<p class="small muted" style="margin-top:-6px">When you pick the employee for a name during a stand-up import, Upasthiti remembers it
+  for that poster (and project line) only — so “Deepa” in one team lead's post and “Deepa” in another's can be different people.</p>
+<div class="card flush"><div class="table-wrap">
+<table class="data">
+  <thead><tr><th>Name as written</th><th>Posted by</th><th>Project line</th><th>Employee</th><th>Learnt</th><th></th></tr></thead>
+  <tbody>
+  {% for a in learnt %}
+  <tr><td><b>{{ a.alias_key|title }}</b></td><td>{{ a.poster_key|title }}</td><td class="small">{{ a.project_key|default:"any"|title }}</td>
+    <td><a href="{% url 'employee_detail' a.employee.pk %}">{{ a.employee.name }}</a> <span class="muted">{{ a.employee.employee_id }}</span></td>
+    <td class="nowrap small">{{ a.created_at|date:"d-m-Y" }}{% if a.created_by %} · {{ a.created_by }}{% endif %}</td>
+    <td class="right">{% if "edit_masters" in rights %}<form method="post" action="{% url 'poster_alias_delete' a.pk %}">{% csrf_token %}<button class="btn small danger" data-confirm="Forget that {{ a.poster_key|title }}'s '{{ a.alias_key|title }}' is {{ a.employee.name }}?">Forget</button></form>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6" class="empty">Nothing learnt yet. Names you pick on the stand-up review screen appear here.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div></div>
+{% endblock %}

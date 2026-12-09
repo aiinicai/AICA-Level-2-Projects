@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Exceptions{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Exceptions (EX)</h1>
+  <div class="sub">Days marked EX because the chat said “on leave” without a type, or something unclear. Set the final status with a remark.</div></div></div>
+<div class="tabs">
+  <a href="?state=open" class="{% if state == 'open' %}active{% endif %}">Pending <span class="badge">{{ open_count }}</span></a>
+  <a href="?state=resolved" class="{% if state == 'resolved' %}active{% endif %}">Resolved</a>
+</div>
+<div class="card flush"><div class="table-wrap"><table class="data">
+  <thead><tr><th>Date</th><th>Employee</th><th>Why EX</th><th>Chat text</th>{% if state == 'open' %}<th style="width:36%">Final status</th>{% else %}<th>Final</th><th>Remark</th><th>By</th>{% endif %}</tr></thead>
+  <tbody>{% for r in rows %}
+  <tr><td class="nowrap">{{ r.date|date:"d-m-Y" }} <span class="muted small">{{ r.date|date:"D" }}</span></td>
+    <td class="nowrap">{{ r.e.name }} <span class="muted">{{ r.e.employee_id }}</span><div class="small muted">{{ r.e.project|default:"" }}</div></td>
+    <td class="small">{{ r.why }}</td>
+    <td class="small" style="max-width:380px">{{ r.chat|default:"—"|truncatechars:260 }}</td>
+    {% if state == 'open' %}
+    <td>{% if can_edit %}<form method="post" class="filters" style="gap:6px">{% csrf_token %}
+        <input type="hidden" name="employee" value="{{ r.e.pk }}"><input type="hidden" name="date" value="{{ r.date|date:'Y-m-d' }}">
+        <select name="first" style="width:auto">{% for c in codes %}<option>{{ c }}</option>{% endfor %}</select>
+        <select name="second" style="width:auto" title="Second half"><option value="">full day</option>{% for c in codes %}<option value="{{ c }}">½ {{ c }}</option>{% endfor %}</select>
+        <input name="remark" placeholder="Remark (required)" style="flex:1;min-width:140px" required>
+        <button class="btn small primary">Set</button></form>{% else %}<span class="muted small">No right to mark attendance</span>{% endif %}</td>
+    {% else %}
+    <td><b>{{ r.case.final_label }}</b></td><td class="small">{{ r.case.remark }}</td><td class="small nowrap">{{ r.case.resolved_by|default:"" }} · {{ r.case.resolved_at|date:"d-m-Y H:i" }}</td>
+    {% endif %}</tr>
+  {% empty %}<tr><td colspan="7" class="empty">{% if state == 'open' %}No pending exceptions. 🎉{% else %}Nothing resolved yet.{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}
