@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% load upasthiti %}
+{% block title %}Employees{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Employees</h1><div class="sub">{{ total }} shown</div></div>
+  <div class="actions">
+    <a class="btn" href="?{{ request.GET.urlencode }}&export=1">Export to Excel</a>
+    {% if "edit_masters" in rights or "add_employees" in rights %}
+    <a class="btn" href="{% url 'template_download' 'employee' %}">Download template</a>
+    <a class="btn" href="{% url 'import_upload' 'employee' %}">Import from Excel</a>
+    <a class="btn primary" href="{% url 'employee_add' %}">Add employee</a>{% endif %}
+  </div>
+</div>
+<form class="card filters" method="get" style="margin-bottom:16px">
+  <div class="field search"><label>Search</label><input name="q" value="{{ f.q }}" placeholder="Name, Employee ID, e-mail or alias"></div>
+  {% for key, items in filters.items %}
+  <div class="field"><label>{{ key|cut:"_"|capfirst }}</label><select name="{{ key }}"><option value="">All</option>
+    {% for o in items %}<option value="{{ o.pk }}" {% if f|get:key == o.pk|stringformat:"s" %}selected{% endif %}>{{ o.name }}</option>{% endfor %}</select></div>
+  {% endfor %}
+  <div class="field"><label>Type</label><select name="employee_type"><option value="">All</option>{% for k, l in types %}<option {% if f.employee_type == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></div>
+  <div class="field"><label>Status</label><select name="status"><option value="Active" {% if status == "Active" %}selected{% endif %}>Active</option><option value="Inactive" {% if status == "Inactive" %}selected{% endif %}>Inactive</option><option value="" {% if not status %}selected{% endif %}>All</option></select></div>
+  <button class="btn primary">Filter</button><a class="btn link" href="{% url 'employee_list' %}">Clear</a>
+</form>
+<div class="card flush"><div class="table-wrap">
+<table class="data">
+  <thead><tr><th>Employee ID</th><th>Name</th><th>Type</th><th>Designation</th><th>Department</th><th>Project</th><th>Team</th><th>Team leader</th><th>Reporting manager</th><th>Joined</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for e in page %}
+  <tr>
+    <td class="nowrap"><b>{{ e.employee_id }}</b></td>
+    <td><a href="{% url 'employee_detail' e.pk %}">{{ e.salutation }} {{ e.name }}</a></td>
+    <td>{% if e.is_intern %}<span class="badge amber">Intern</span>{% else %}{{ e.employee_type }}{% endif %}</td>
+    <td>{{ e.designation|default:"" }}</td><td>{{ e.department|default:"" }}</td><td>{{ e.project|default:"" }}</td><td>{{ e.team|default:"" }}</td>
+    <td>{{ e.team_leader.name|default:"" }}</td><td>{{ e.reporting_manager.name|default:"" }}</td>
+    <td class="nowrap">{{ e.date_of_joining|show }}</td>
+    <td>{% if e.status == "Active" %}<span class="badge green">Active</span>{% else %}<span class="badge">Inactive</span>{% endif %}</td>
+  </tr>
+  {% empty %}<tr><td colspan="11" class="empty">No employees found.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% include "core/_pager.html" %}
+</div>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% load upasthiti %}
+{% block title %}Attendance register {{ month|date:"M Y" }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Attendance register · {{ month|date:"F Y" }}</h1>
+  <div class="sub">{{ data.rows|length }} employees · same layout as Attendance_format.xlsx · weekly offs and holidays show as H, blank = unmarked, half days count ½.</div></div>
+  <div class="actions"><a class="btn" href="?month={{ prev|date:'Y-m' }}">‹ {{ prev|date:"M Y" }}</a><a class="btn" href="?month={{ next|date:'Y-m' }}">{{ next|date:"M Y" }} ›</a>
+    <a class="btn primary" href="?{{ request.GET.urlencode }}&month={{ month|date:'Y-m' }}&export=xlsx">Export to Excel</a></div></div>
+<form method="get"><input type="hidden" name="month" value="{{ month|date:'Y-m' }}">{% include "reports/_filters.html" %}<div style="margin:-6px 0 12px"><button class="btn small">Apply filters</button></div></form>
+<div class="card flush"><div class="table-wrap" style="max-height:70vh"><table class="data register">
+  <thead><tr><th>Sr</th><th>ID</th><th>Name</th>{% for n, i in data.heads %}<th class="day">{{ n }}<br><span class="muted">{{ i }}</span></th>{% endfor %}
+    {% for c in counts %}<th class="num">{{ c }}</th>{% endfor %}<th class="num">Days</th><th class="num">Payable</th><th class="num">Applicable</th><th class="num">Paid</th>
+    {% for c in quota %}<th class="num">{{ c }} left</th>{% endfor %}<th class="num">CO bal</th></tr></thead>
+  <tbody>{% for r in data.rows %}<tr><td>{{ r.sr }}</td><td>{{ r.employee.employee_id }}</td><td class="nowrap">{{ r.employee.name }}{% if r.employee.is_intern %}*{% endif %}</td>
+    {% for v, css in r.cell_css %}<td class="day s-{{ css }}">{{ v }}</td>{% endfor %}
+    {% for c in counts %}<td class="num">{{ r.counts|get:c|floatformat:"-1" }}</td>{% endfor %}
+    <td class="num">{{ r.total_days }}</td><td class="num">{{ r.payable|floatformat:"-1" }}</td><td class="num">{{ r.applicable|floatformat:"-1" }}</td><td class="num">{{ r.paid|floatformat:"-1" }}</td>
+    {% for c in quota %}<td class="num">{{ r.remaining|get:c|floatformat:"-1" }}</td>{% endfor %}<td class="num">{{ r.comp_off|floatformat:"-1" }}</td></tr>
+  {% empty %}<tr><td colspan="40" class="empty">No employees.</td></tr>{% endfor %}</tbody>
+</table></div></div>
+<p class="small muted">The Excel file also has intern additions, total leaves for the FY, leave taken this month and FY to date, and unpaid leave — exactly as in the current format.</p>
+{% endblock %}
