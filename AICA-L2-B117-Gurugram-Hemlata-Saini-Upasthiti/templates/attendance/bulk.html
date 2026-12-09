@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Bulk mark{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Bulk mark</h1><div class="sub">Mark the same status for several people or days — e.g. maternity leave for a month, or P for a team. Holidays and weekly offs are skipped unless you untick that box.</div></div>
+  <div class="actions"><a class="btn" href="{% url 'attendance' %}">Back to attendance</a></div></div>
+<form method="post" class="card">{% csrf_token %}
+  <div class="form-grid">
+    <div class="field" style="grid-row:span 4"><label>Employees</label>
+      <input placeholder="Type to filter…" oninput="for(const o of this.nextElementSibling.options){o.hidden=!o.text.toLowerCase().includes(this.value.toLowerCase())}" style="margin-bottom:6px">
+      <select name="employees" multiple size="14">{% for e in emps %}<option value="{{ e.pk }}" {% if e.pk in selected %}selected{% endif %}>{{ e.name }} ({{ e.employee_id }})</option>{% endfor %}</select>
+      <div class="help">Hold Ctrl to pick several.</div></div>
+    <div class="field"><label>From</label><input name="start" value="{{ p.start }}" placeholder="DD-MM-YYYY" required></div>
+    <div class="field"><label>To</label><input name="end" value="{{ p.end }}" placeholder="DD-MM-YYYY" required></div>
+    <div class="field"><label>Status</label><select name="first">{% for code, label in choices %}{% if code != "H" and code != "WO" %}<option value="{{ code }}" {% if code == p.first %}selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}</select></div>
+    <div class="field"><label><input type="checkbox" name="mode" value="half" {% if p.mode == "half" %}checked{% endif %}> Half day — 2nd half:</label><select name="second">{% for code, label in choices %}{% if code != "H" and code != "WO" %}<option value="{{ code }}" {% if code == p.second %}selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}</select></div>
+    <div class="field"><label>Remark</label><input name="remark" value="{{ p.remark }}"></div>
+    <div class="field"><label>Reason (needed for locked/earlier months)</label><input name="reason" value="{{ p.reason }}"></div>
+    <div class="field full checks">
+      <label><input type="checkbox" name="skip_off_days" {% if not p or p.skip_off_days %}checked{% endif %}> Skip holidays and weekly offs</label>
+      <label><input type="checkbox" name="overwrite" {% if p.overwrite %}checked{% endif %}> Replace days already marked</label>
+      <label><input type="checkbox" name="allow_negative" {% if p.allow_negative %}checked{% endif %}> Allow negative leave balance (remark required)</label>
+    </div>
+  </div>
+  <div class="form-actions"><button class="btn primary">Mark</button></div>
+</form>
+{% if result %}
+<div class="grid cols-3" style="margin-top:16px">
+  <div class="card"><h2>Marked ({{ result.done|length }})</h2><div class="small" style="max-height:300px;overflow:auto">{{ result.done|join:"<br>"|safe }}</div></div>
+  <div class="card"><h2>Skipped ({{ result.skipped|length }})</h2><div class="small" style="max-height:300px;overflow:auto">{{ result.skipped|join:"<br>"|safe }}</div></div>
+  <div class="card"><h2>Not allowed ({{ result.errors|length }})</h2><div class="small" style="max-height:300px;overflow:auto;color:var(--red)">{{ result.errors|join:"<br>"|safe }}</div></div>
+</div>{% endif %}
+{% endblock %}

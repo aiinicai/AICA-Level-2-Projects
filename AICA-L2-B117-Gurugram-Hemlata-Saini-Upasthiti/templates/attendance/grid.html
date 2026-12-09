@@ -1,0 +1,81 @@
+{% extends "base.html" %}{% load upasthiti %}
+{% block title %}Attendance {{ month|date:"M Y" }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Attendance · {{ month|date:"F Y" }} {% if locked %}<span class="badge red" title="Only Admin or users with the 'edit locked months' right can change it">Locked</span>{% endif %}</h1>
+    <div class="sub">{{ rows|length }} employees · <b>{{ unmarked_total }}</b> unmarked working day{{ unmarked_total|pluralize }} up to today · <b>{{ ex_total }}</b> exception{{ ex_total|pluralize }}. Click a cell to see or change it.</div></div>
+  <div class="actions">
+    <a class="btn" href="?month={{ prev|date:'Y-m' }}">‹ {{ prev|date:"M" }}</a>
+    <form method="get" style="display:flex;gap:6px"><input type="month" name="month" value="{{ month|date:'Y-m' }}" onchange="this.form.submit()" style="width:160px"></form>
+    <a class="btn" href="?month={{ next|date:'Y-m' }}">{{ next|date:"M" }} ›</a>
+    {% if "mark_attendance" in rights %}<a class="btn primary" href="{% url 'bulk_mark' %}">Bulk mark</a>{% endif %}
+  </div>
+</div>
+<details class="card" style="margin-bottom:14px" {% if f.department or f.project or f.team or f.designation or f.team_leader or f.reporting_manager or f.employee_type or f.q %}open{% endif %}>
+  <summary style="cursor:pointer;font-weight:650">Filters</summary>
+  <form method="get" class="filters" style="margin-top:12px"><input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+    <div class="field search"><label>Name or ID</label><input name="q" value="{{ f.q }}"></div>
+    {% for key, items in filters.items %}<div class="field"><label>{{ key|cut:"_"|capfirst }}</label><select name="{{ key }}"><option value="">All</option>{% for o in items %}<option value="{{ o.pk }}" {% if f|get:key == o.pk|stringformat:"s" %}selected{% endif %}>{{ o.name }}</option>{% endfor %}</select></div>{% endfor %}
+    <div class="field"><label>Type</label><select name="employee_type"><option value="">All</option>{% for k, l in types %}<option {% if f.employee_type == k %}selected{% endif %}>{{ k }}</option>{% endfor %}</select></div>
+    <button class="btn primary">Apply</button><a class="btn link" href="?month={{ month|date:'Y-m' }}">Clear</a>
+  </form>
+</details>
+<div class="legend">{% for l in legend %}<span><i style="background:{{ l.color }}"></i>{{ l.code }} {{ l.label }}</span>{% endfor %}<span><i class="half-i"></i>½ = half day</span><span><i style="background:#fff;border:1px dashed #CBD5E1"></i>blank = unmarked</span></div>
+<div class="card flush"><div class="table-wrap grid-wrap">
+<table class="att">
+  <thead><tr>
+    <th class="sticky c1">ID</th><th class="sticky c2">Employee</th>
+    {% for h in head %}<th class="day {{ h.kind }}{% if h.today %} today{% endif %}" title="{{ h.title }}">{{ h.n }}<small>{{ h.i }}</small></th>{% endfor %}
+    <th class="tot">P</th><th class="tot">Leave</th><th class="tot">Blank</th>
+  </tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr id="e{{ r.e.pk }}">
+    <td class="sticky c1">{{ r.e.employee_id }}</td>
+    <td class="sticky c2"><a href="{% url 'employee_detail' r.e.pk %}">{{ r.e.name }}</a>{% if r.e.is_intern %}<span class="star" title="Intern">*</span>{% endif %}<div class="small muted">{{ r.e.designation|default:"" }}</div></td>
+    {% for c in r.cells %}<td class="cell {{ c.c }}" data-e="{{ r.e.pk }}" data-d="{{ c.d }}" style="{{ c.s }}" title="{{ c.tip }}">{{ c.t }}{% if c.h %}<sup class="hrs">{{ c.h }}</sup>{% endif %}</td>{% endfor %}
+    <td class="tot">{{ r.p|floatformat:"-1" }}</td><td class="tot">{{ r.leave|floatformat:"-1" }}</td><td class="tot {% if r.unmarked %}warn{% endif %}">{{ r.unmarked }}</td>
+  </tr>
+  {% empty %}<tr><td colspan="40" class="empty">No employees for this month and filter.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div></div>
+
+<aside id="drawer" class="drawer" aria-hidden="true"><div id="drawer-body"></div></aside>
+<div id="toast" class="toast"></div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const drawer = document.getElementById("drawer"), body = document.getElementById("drawer-body"), toast = document.getElementById("toast");
+  let current = null;
+  function show(msg, bad) { toast.textContent = msg; toast.className = "toast on" + (bad ? " bad" : ""); setTimeout(() => toast.className = "toast", 3500); }
+  function close() { drawer.classList.remove("open"); if (current) current.classList.remove("sel"); current = null; }
+  async function open(td) {
+    if (current) current.classList.remove("sel");
+    current = td; td.classList.add("sel");
+    const r = await fetch(`/attendance/cell/${td.dataset.e}/${td.dataset.d}/`);
+    body.innerHTML = await r.text(); drawer.classList.add("open"); wire();
+  }
+  function wire() {
+    body.querySelector("[data-close]")?.addEventListener("click", close);
+    const form = body.querySelector("form"); if (!form) return;
+    const half = () => form.querySelector(".second").style.display = form.mode.value === "half" ? "" : "none";
+    form.querySelectorAll("input[name=mode]").forEach(r => r.addEventListener("change", half)); half();
+    form.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const data = new FormData(form); if (ev.submitter && ev.submitter.name) data.append(ev.submitter.name, ev.submitter.value);
+      const r = await fetch(form.getAttribute("action"), { method: "POST", body: data, headers: { "X-Requested-With": "fetch" } });
+      const j = await r.json();
+      if (j.ok) {
+        const c = j.cell; current.textContent = c.t; current.setAttribute("style", c.s); current.title = c.tip;
+        current.className = "cell " + c.c; show(j.message + (j.warnings.length ? " " + j.warnings.join(" ") : ""), j.warnings.length > 0);
+        drawer.classList.remove("open"); current = null;
+      } else { body.innerHTML = j.html; wire(); }
+    });
+  }
+  document.querySelector("table.att").addEventListener("click", e => { const td = e.target.closest("td.cell"); if (td && !td.classList.contains("off")) open(td); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+})();
+</script>
+{% endblock %}

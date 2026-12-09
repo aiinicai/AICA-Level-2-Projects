@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% load upasthiti %}
+{% block title %}{{ info.title }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ info.title }}</h1>
+  <div class="sub">{{ info.intro }} Nothing is saved until you check it and click Confirm.</div></div>
+  <div class="actions"><a class="btn" href="{% url 'comp_off' %}">Comp-off approvals</a></div>
+</div>
+{% if can_import %}
+<div class="steps"><span class="on">1 · Upload</span><span>2 · Review</span><span>3 · Confirm</span></div>
+<form method="post" enctype="multipart/form-data" class="card" style="max-width:760px;margin-bottom:20px">{% csrf_token %}
+  <div class="form-grid" style="grid-template-columns:2fr 1fr">{% field form.file %}{% field form.file_date %}</div>
+  <div class="form-actions"><button class="btn primary">Upload and read</button></div>
+</form>
+{% endif %}
+<div class="card flush">
+  <div class="card-head"><h2>Imports</h2></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>File</th><th>File date</th><th>State</th><th class="num">Rows</th><th class="num">Matched</th><th class="num">Saved</th><th class="num">Comp off</th><th>Uploaded</th><th>Confirmed</th><th></th></tr></thead>
+    <tbody>{% for b in page %}
+    <tr><td><a href="{% url kind|add:'_review' b.pk %}">{{ b.file_name }}</a></td><td class="nowrap">{{ b.file_date|date:"d-m-Y" }}</td>
+      <td><span class="badge {% if b.state == 'confirmed' %}green{% elif b.state == 'draft' %}amber{% endif %}">{{ b.get_state_display }}</span></td>
+      <td class="num">{{ b.counts.rows|default:"" }}</td><td class="num">{{ b.counts.matched|default:"" }}</td>
+      <td class="num">{% if b.state == 'confirmed' %}{{ b.counts.saved|default:0 }}{% if b.counts.replaced %} +{{ b.counts.replaced }} replaced{% endif %}{% endif %}</td>
+      <td class="num">{{ b.counts.comp_off|default:"" }}</td>
+      <td class="nowrap small">{{ b.created_at|date:"d-m-Y H:i" }} · {{ b.created_by|default:"" }}</td>
+      <td class="nowrap small">{% if b.confirmed_at %}{{ b.confirmed_at|date:"d-m-Y H:i" }} · {{ b.confirmed_by|default:"" }}{% endif %}</td>
+      <td class="right"><a class="btn small" href="{% url kind|add:'_review' b.pk %}">{% if b.state == 'draft' and can_import %}Review{% else %}Open{% endif %}</a></td></tr>
+    {% empty %}<tr><td colspan="10" class="empty">No files imported yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% include "core/_pager.html" %}
+</div>
+{% endblock %}
