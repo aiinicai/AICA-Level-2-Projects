@@ -1,0 +1,397 @@
+{
+  "schema_version": "1.0",
+  "rule_set_name": "Corporate Compliance Intelligence System - MVP rule set",
+  "rule_set_version": "2026-12-08.1",
+  "last_reviewed": "2026-12-08",
+  "disclaimer": "These rules were compiled from public sources (mostly secondary commentary) for a capstone demonstration. They are NOT legal advice and have NOT been verified against the primary statutory text. Every rule starts as 'Pending' CA verification. All monetary thresholds below are in INR lakh (1 crore = 100 lakh). Statutory due dates can be extended by notification; always check the latest notification before relying on a date.",
+
+  "inputs": [
+    {"key": "financial_year", "label": "Financial year", "unit": ""},
+    {"key": "company_type", "label": "Company type", "unit": ""},
+    {"key": "paid_up_share_capital", "label": "Paid-up share capital", "unit": "lakh"},
+    {"key": "turnover", "label": "Turnover (FY under assessment)", "unit": "lakh"},
+    {"key": "total_income", "label": "Total income / total revenue (FY under assessment)", "unit": "lakh"},
+    {"key": "total_borrowings", "label": "Total borrowings (year end)", "unit": "lakh"},
+    {"key": "net_worth", "label": "Net worth", "unit": "lakh"},
+    {"key": "gst_registration_type", "label": "GST registration type", "unit": ""},
+    {"key": "is_private_company", "label": "Is a private company (derived from company type)", "unit": ""},
+    {"key": "is_one_person_company", "label": "Is a one person company (derived from company type)", "unit": ""},
+    {"key": "is_company", "label": "Is a company (derived from company type)", "unit": ""}
+  ],
+
+  "facts": [
+    {"key": "agm_date", "label": "Date of Annual General Meeting for the FY", "type": "date", "help": "Needed to compute AOC-4 (30 days) and annual return (60 days) due dates."},
+    {"key": "prior_year_turnover_lakh", "label": "Turnover of the immediately preceding financial year (INR lakh)", "type": "number", "unit": "lakh", "help": "The small-company test, IFC exemption and GST filing frequency look at the preceding year. The ABC pack shows it in the comparative column of the Profit and Loss statement."},
+    {"key": "reserves_and_surplus_lakh", "label": "Reserves and surplus at year end (INR lakh)", "type": "number", "unit": "lakh", "help": "Used in the CARO 2020 private-company exemption test."},
+    {"key": "is_holding_or_subsidiary", "label": "Is the company a holding or subsidiary company?", "type": "boolean", "help": "A holding or subsidiary company cannot be a small company."},
+    {"key": "is_section8_or_special_act_company", "label": "Is it a Section 8 company or governed by a special Act?", "type": "boolean", "help": "Such companies are excluded from the small-company definition."},
+    {"key": "max_bank_fi_borrowings_during_year_lakh", "label": "Highest borrowings from banks / financial institutions at any time in the year (INR lakh)", "type": "number", "unit": "lakh", "help": "CARO 2020 private-company exemption test. Year-end balance is not enough; the law looks at any point in the year."},
+    {"key": "max_total_borrowings_during_year_lakh", "label": "Highest borrowings from banks, FIs or any body corporate at any time in the year (INR lakh)", "type": "number", "unit": "lakh", "help": "IFC reporting exemption test."},
+    {"key": "cash_receipts_within_5pct", "label": "Cash receipts are 5% or less of total receipts?", "type": "boolean", "help": "Needed for the INR 10 crore tax-audit limit (only if turnover is between INR 1 crore and INR 10 crore)."},
+    {"key": "cash_payments_within_5pct", "label": "Cash payments are 5% or less of total payments?", "type": "boolean", "help": "Needed for the INR 10 crore tax-audit limit (only if turnover is between INR 1 crore and INR 10 crore)."}
+  ],
+
+  "definitions": {
+    "small_company": {
+      "description": "Small company under Section 2(85) of the Companies Act, 2013 read with Rule 2(1)(t) of the Companies (Specification of Definitions Details) Rules, 2014, as amended with effect from 1 December 2025 (paid-up capital not above INR 10 crore; turnover of the preceding financial year not above INR 100 crore; not a public, holding, subsidiary, Section 8 or special-Act company).",
+      "condition": {
+        "all": [
+          {"input": "is_private_company", "op": "is_true"},
+          {"input": "paid_up_share_capital", "op": "<=", "value": 1000},
+          {"input": "prior_year_turnover_lakh", "op": "<=", "value": 10000},
+          {"input": "is_holding_or_subsidiary", "op": "is_false"},
+          {"input": "is_section8_or_special_act_company", "op": "is_false"}
+        ]
+      }
+    }
+  },
+
+  "rules": [
+    {
+      "rule_id": "CA-AOC4",
+      "rule_version": "1.0",
+      "name": "Filing of financial statements with the Registrar (Form AOC-4)",
+      "legislation": "Companies Act, 2013",
+      "section": "Section 137 read with Rule 12 of the Companies (Accounts) Rules, 2014",
+      "effective_from": "2014-04-01",
+      "effective_to": null,
+      "fy_from": 2014,
+      "fy_to": null,
+      "show_only_in_range": false,
+      "applicable_when": null,
+      "exempt_when": null,
+      "threshold_text": "Applies to every company. Due within 30 days of the Annual General Meeting. XBRL (AOC-4 XBRL) applicability is not assessed in this MVP.",
+      "due_date": {"type": "days_after_fact", "fact": "agm_date", "days": 30},
+      "due_date_note": "30 days from the date of the AGM. Enter the AGM date to compute it.",
+      "ca_verification_status": "Pending",
+      "sources": [
+        {"title": "Taxguru - annual ROC compliance guide (AOC-4 within 30 days of AGM)", "url": "https://taxguru.in/?p=1076902"},
+        {"title": "Taxguru - forms and time limits (secondary source)", "url": "https://taxguru.in/?p=780563"}
+      ],
+      "verification_flags": [],
+      "notes": "Verify against the text of Section 137 and the latest MCA notifications."
+    },
+    {
+      "rule_id": "CA-MGT7",
+      "rule_version": "1.0",
+      "name": "Annual return (Form MGT-7) - companies other than OPC and small companies",
+      "legislation": "Companies Act, 2013",
+      "section": "Section 92(4) read with Rule 11 of the Companies (Management and Administration) Rules, 2014",
+      "effective_from": "2025-12-01",
+      "effective_to": null,
+      "fy_from": 2025,
+      "fy_to": null,
+      "show_only_in_range": false,
+      "applicable_when": {
+        "all": [
+          {"input": "is_one_person_company", "op": "is_false"},
+          {"not": {"ref": "small_company"}}
+        ]
+      },
+      "exempt_when": null,
+      "threshold_text": "Form MGT-7 applies unless the company is a One Person Company or a small company (small company: paid-up capital up to INR 10 crore and preceding-year turnover up to INR 100 crore, effective 1 Dec 2025). Due within 60 days of the AGM.",
+      "due_date": {"type": "days_after_fact", "fact": "agm_date", "days": 60},
+      "due_date_note": "60 days from the date of the AGM. Enter the AGM date to compute it.",
+      "ca_verification_status": "Pending",
+      "sources": [
+        {"title": "ICAI Navi Mumbai - Rule 2(1)(t): INR 10 crore / INR 100 crore", "url": "https://navimumbai.icai.org/detail/57133.aspx"},
+        {"title": "Taxguru - small company definition revised w.e.f. 1 Dec 2025", "url": "https://taxguru.in/?p=1006041"},
+        {"title": "Taxguru - MGT-7 for all companies except OPC and small company", "url": "https://taxguru.in/?p=893460"}
+      ],
+      "verification_flags": [],
+      "notes": "The Corporate Laws (Amendment) Bill, 2026 proposes higher small-company limits (INR 20 crore / INR 200 crore). It is a proposal, not law, and is NOT applied here."
+    },
+    {
+      "rule_id": "CA-MGT7A",
+      "rule_version": "1.0",
+      "name": "Abridged annual return (Form MGT-7A) - OPC and small companies",
+      "legislation": "Companies Act, 2013",
+      "section": "Section 92(4) read with Rule 11 of the Companies (Management and Administration) Rules, 2014",
+      "effective_from": "2025-12-01",
+      "effective_to": null,
+      "fy_from": 2025,
+      "fy_to": null,
+      "show_only_in_range": false,
+      "applicable_when": {
+        "any": [
+          {"input": "is_one_person_company", "op": "is_true"},
+          {"ref": "small_company"}
+        ]
+      },
+      "exempt_when": null,
+      "threshold_text": "Form MGT-7A applies to a One Person Company or a small company (paid-up capital up to INR 10 crore and preceding-year turnover up to INR 100 crore, effective 1 Dec 2025). Due within 60 days of the AGM.",
+      "due_date": {"type": "days_after_fact", "fact": "agm_date", "days": 60},
+      "due_date_note": "60 days from the date of the AGM. Enter the AGM date to compute it.",
+      "ca_verification_status": "Pending",
+      "sources": [
+        {"title": "ICAI Navi Mumbai - Rule 2(1)(t): INR 10 crore / INR 100 crore", "url": "https://navimumbai.icai.org/detail/57133.aspx"},
+        {"title": "Taxguru - small company definition revised w.e.f. 1 Dec 2025 (exclusions)", "url": "https://taxguru.in/?p=1006041"},
+        {"title": "Legalsuvidha - MGT-7A for small companies and OPCs", "url": "https://legalsuvidha.com/blog/annual-compliance-u-s-92"}
+      ],
+      "verification_flags": [],
+      "notes": "Small-company status is tested on the preceding year's turnover. Confirm which balance sheet date and turnover year the status should be tested on."
+    },
+    {
+      "rule_id": "CA-CARO2020",
+      "rule_version": "1.0",
+      "name": "Auditor's report under CARO 2020 (reporting by the statutory auditor)",
+      "legislation": "Companies Act, 2013 - Companies (Auditor's Report) Order, 2020",
+      "section": "Section 143(11); CARO 2020 paragraph 1(2)",
+      "effective_from": "2025-12-01",
+      "effective_to": null,
+      "fy_from": 2025,
+      "fy_to": null,
+      "show_only_in_range": false,
+      "applicable_when": null,
+      "exempt_when": {
+        "any": [
+          {"input": "is_one_person_company", "op": "is_true"},
+          {"ref": "small_company"},
+          {
+            "all": [
+              {"input": "is_private_company", "op": "is_true"},
+              {"input": "is_holding_or_subsidiary", "op": "is_false"},
+              {"sum": ["paid_up_share_capital", "reserves_and_surplus_lakh"], "op": "<=", "value": 100},
+              {"input": "max_bank_fi_borrowings_during_year_lakh", "op": "<=", "value": 100},
+              {"input": "total_income", "op": "<=", "value": 1000}
+            ]
+          }
+        ]
+      },
+      "threshold_text": "CARO 2020 applies to companies except banking, insurance and Section 8 companies, OPCs, small companies, and private companies (not holding/subsidiary) with paid-up capital plus reserves up to INR 1 crore, bank/FI borrowings up to INR 1 crore at any time in the year, and revenue up to INR 10 crore. Banking, insurance and Section 8 status are not tested in this MVP.",
+      "due_date": null,
+      "due_date_note": "Reported as part of the audit report; no separate filing date.",
+      "ca_verification_status": "Pending",
+      "sources": [
+        {"title": "Calcguru - CARO 2020 applicability (2026)", "url": "https://calcguru.in/?p=5884"},
+        {"title": "Taxguru - CARO 2020 applicability", "url": "https://taxguru.in/company-law/caro-2020-applicability.html"},
+        {"title": "ICAI Navi Mumbai - Recent amendments to CARO 2020 (PPT)", "url": "https://navimumbai.icai.org/resource/Image/PPT_17-05-2025_Recent-Amendments-to-CARO-2020_CA-Shriniwas-Joshi.pdf"}
+      ],
+      "verification_flags": [
+        {
+          "on": ["Not applicable"],
+          "text": "Exemption relies on the small-company route. Professional commentary shows the interaction between the 1 Dec 2025 small-company limits and CARO paragraph 1(2) is debated, and the Corporate Laws (Amendment) Bill, 2026 proposes further changes. The CA must confirm the position (including the date on which small-company status is tested) before the auditor omits CARO reporting."
+        }
+      ],
+      "notes": "Result is forced to 'Requires further verification' when the exemption applies, because this is a legally contested area."
+    },
+    {
+      "rule_id": "CA-IFC",
+      "rule_version": "1.0",
+      "name": "Auditor's reporting on internal financial controls over financial reporting (IFC)",
+      "legislation": "Companies Act, 2013 - MCA notification G.S.R. 583(E) dated 13 June 2017 as corrected on 13 July 2017",
+      "section": "Section 143(3)(i)",
+      "effective_from": "2017-06-13",
+      "effective_to": null,
+      "fy_from": 2025,
+      "fy_to": null,
+      "show_only_in_range": false,
+      "applicable_when": null,
+      "exempt_when": {
+        "any": [
+          {"input": "is_one_person_company", "op": "is_true"},
+          {"ref": "small_company"},
+          {
+            "all": [
+              {"input": "is_private_company", "op": "is_true"},
+              {"input": "prior_year_turnover_lakh", "op": "<", "value": 5000},
+              {"input": "max_total_borrowings_during_year_lakh", "op": "<", "value": 2500}
+            ]
+          }
+        ]
+      },
+      "threshold_text": "IFC reporting by the auditor does not apply to an OPC, a small company, or a private company with turnover below INR 50 crore as per the latest audited financial statements AND aggregate borrowings from banks, financial institutions or any body corporate below INR 25 crore at any point during the financial year. The 13 July 2017 corrigendum replaced 'or' with 'and' between the two tests.",
+      "due_date": null,
+      "due_date_note": "Reported in the auditor's report; no separate filing date.",
+      "ca_verification_status": "Pending",
+      "sources": [
+        {"title": "Brahmayya Bulletin July 2017 - corrigendum replaced 'or' with 'and'", "url": "https://brahmayya.com/wp-content/uploads/pdf_attachments/410/Brahmayya%20Bulletin%20-%20July%202017.pdf"},
+        {"title": "DPNC - IFC applicability on private limited companies", "url": "https://dpncindia.com/wp-content/uploads/2023/03/Applicability-of-Internal-Financial-Controls-IFCs-on-Private-Limited-Companies.pdf"},
+        {"title": "Vinod Kothari - MCA clarification on IFC reporting (Circular 08/2017)", "url": "https://vinodkothari.com/?p=12467"}
+      ],
+      "verification_flags": [],
+      "notes": "The 'latest audited financial statement' for an audit of FY 2025-26 is read as the preceding year's, which is a common reading. Confirm."
+    },
+    {
+      "rule_id": "IT-44AB",
+      "rule_version": "1.0",
+      "name": "Tax audit and audit report (Forms 3CA / 3CD)",
+      "legislation": "Income-tax Act, 1961",
+      "section": "Section 44AB(a) read with Section 139(1)",
+      "effective_from": "2025-04-01",
+      "effective_to": "2026-03-31",
+      "fy_from": 2025,
+      "fy_to": 2025,
+      "show_only_in_range": true,
+      "applicable_when": {
+        "all": [
+          {"input": "turnover", "op": ">", "value": 100},
+          {
+            "any": [
+              {"input": "turnover", "op": ">", "value": 1000},
+              {"not": {"all": [
+                {"input": "cash_receipts_within_5pct", "op": "is_true"},
+                {"input": "cash_payments_within_5pct", "op": "is_true"}
+              ]}}
+            ]
+          }
+        ]
+      },
+      "exempt_when": null,
+      "threshold_text": "Business turnover above INR 1 crore; the limit rises to INR 10 crore where cash receipts and cash payments are each 5% or less of total receipts and payments. Presumptive-scheme and profession limits are not assessed. Verified for FY 2025-26 (AY 2026-27) only.",
+      "due_date": {"type": "fy_relative", "month": 9, "day": 30, "year_offset": 0},
+      "due_date_note": "30 September following the financial year (30 Sep 2026 for FY 2025-26). A secondary source reports a CBDT order (No. 07/2026 dated 28 Sep 2026) extending the audit-report date for a specified category to 21 Oct 2026. Verify on the Income Tax Department website which category the extension covers.",
+      "ca_verification_status": "Pending",
+      "sources": [
+        {"title": "Calcguru - Section 44AB limits, AY 2026-27", "url": "https://calcguru.in/?p=5834"},
+        {"title": "Taxguru - Tax audit under Section 44AB for FY 2025-26", "url": "https://taxguru.in/?p=1076632"},
+        {"title": "Taxguru - Forms 3CA/3CB/3CD FAQs AY 2026-27 (extension reported)", "url": "https://taxguru.in/finance/forms-3ca-3cb-3cd-faqs-ay-2026-27.html"}
+      ],
+      "verification_flags": [],
+      "notes": "FY 2025-26 income is governed by the Income-tax Act, 1961 (assessed in AY 2026-27)."
+    },
+    {
+      "rule_id": "IT-ITR6",
+      "rule_version": "1.0",
+      "name": "Filing of income-tax return by a company (ITR-6)",
+      "legislation": "Income-tax Act, 1961",
+      "section": "Section 139(1)",
+      "effective_from": "2025-04-01",
+      "effective_to": "2026-03-31",
+      "fy_from": 2025,
+      "fy_to": 2025,
+      "show_only_in_range": true,
+      "applicable_when": {"input": "is_company", "op": "is_true"},
+      "exempt_when": null,
+      "threshold_text": "Every company must furnish a return of income, whether or not it has income or loss. Verified for FY 2025-26 (AY 2026-27) only.",
+      "due_date": {"type": "fy_relative", "month": 10, "day": 31, "year_offset": 0},
+      "due_date_note": "31 October of the assessment year where audit is required (31 Oct 2026 for AY 2026-27). The date is 30 November where a transfer pricing report under Section 92E is required; related-party transactions exist in many companies, so confirm whether Form 3CEB applies. Check for any CBDT extension.",
+      "ca_verification_status": "Pending",
+      "sources": [
+        {"title": "ClearTax - Section 44AB: ITR due date 31 Oct 2026 for audit cases", "url": "https://cleartax.in/s/income-tax-audit-limit-for-businesses-professionals"},
+        {"title": "Income Tax Department FAQ - FY 2025-26 ITR is filed under the 1961 Act", "url": "https://www.incometax.gov.in/iec/foportal/help/all-topics/e-filing-services/%20income%20tax%20returns-faq"}
+      ],
+      "verification_flags": [],
+      "notes": "The 22% concessional regime (Section 115BAA) and its Form 10-IC are not assessed in this MVP."
+    },
+    {
+      "rule_id": "IT-2025-ACT-NOTICE",
+      "rule_version": "1.0",
+      "name": "Income-tax compliances under the Income-tax Act, 2025 (no verified rules loaded)",
+      "legislation": "Income-tax Act, 2025",
+      "section": "Transition from the Income-tax Act, 1961 (in force from 1 April 2026)",
+      "effective_from": "2026-04-01",
+      "effective_to": null,
+      "fy_from": 2026,
+      "fy_to": null,
+      "show_only_in_range": true,
+      "applicable_when": null,
+      "exempt_when": null,
+      "threshold_text": "Income of FY 2026-27 onwards is governed by the Income-tax Act, 2025. This MVP has no verified rules for that Act; the 1961 Act rules are not applied to these years.",
+      "due_date": null,
+      "due_date_note": "",
+      "ca_verification_status": "Pending",
+      "sources": [
+        {"title": "CBDT press release - Income-tax Act, 2025 comes into force from 1 April 2026", "url": "https://www.incometaxindia.gov.in/documents/d/guest/press-release-income-tax-act-2025-comes-into-force-from-01-april-2026-pdf"},
+        {"title": "Income Tax Department FAQ on returns under the 2025 Act", "url": "https://www.incometax.gov.in/iec/foportal/help/all-topics/e-filing-services/%20income%20tax%20returns-faq"}
+      ],
+      "verification_flags": [
+        {
+          "on": ["Applicable"],
+          "text": "No verified rule set exists in this application for the Income-tax Act, 2025. Income-tax compliances for this financial year must be assessed manually by the CA, using the 2025 Act and its Rules, 2026."
+        }
+      ],
+      "notes": "Placeholder rule. Replace with verified rules when the 2025 Act rules are added."
+    },
+    {
+      "rule_id": "GST-MONTHLY",
+      "rule_version": "1.0",
+      "name": "Periodic GST returns: GSTR-1 and GSTR-3B",
+      "legislation": "Central Goods and Services Tax Act, 2017 (and State GST Acts)",
+      "section": "Sections 37 and 39 read with Rules 59 and 61",
+      "effective_from": "2025-04-01",
+      "effective_to": "2026-03-31",
+      "fy_from": 2025,
+      "fy_to": 2025,
+      "show_only_in_range": false,
+      "applicable_when": {"input": "gst_registration_type", "op": "equals_ci", "value": "regular"},
+      "exempt_when": null,
+      "threshold_text": "Applies to registered regular taxpayers. Monthly filing is required where aggregate turnover in the preceding year exceeds INR 5 crore; smaller taxpayers may opt for the QRMP scheme. Verified for FY 2025-26 only.",
+      "annotations": [
+        {
+          "condition": {"input": "prior_year_turnover_lakh", "op": ">", "value": 500},
+          "if_true": "Preceding-year turnover is above INR 5 crore: monthly GSTR-1 (11th) and GSTR-3B (20th of the following month) apply; QRMP is not available.",
+          "if_false": "Preceding-year turnover is INR 5 crore or less: the taxpayer may opt for QRMP (quarterly returns, monthly payment); monthly filing is also permitted.",
+          "if_unknown": "Preceding-year turnover not entered: monthly versus QRMP filing cannot be determined. (Aggregate turnover is PAN-level, all-India.)"
+        }
+      ],
+      "due_date": {"type": "recurring", "text": "Monthly filers: GSTR-1 by the 11th and GSTR-3B by the 20th of the following month. QRMP filers: GSTR-1 by the 13th and GSTR-3B by the 22nd/24th after the quarter."},
+      "due_date_note": "Recurring monthly deadlines; GSTN notifications sometimes extend individual months.",
+      "ca_verification_status": "Pending",
+      "sources": [
+        {"title": "ICSI GST Newsletter April 2026 - due dates and QRMP", "url": "https://www.icsi.edu/media/webmodules/PDR/GST_Newsletter_Apr2026.pdf"},
+        {"title": "IndiaFilings - GST return due dates", "url": "https://www.indiafilings.com/gst-return-filing/due-dates"}
+      ],
+      "verification_flags": [],
+      "notes": "The turnover test uses the company turnover entered by the CA as a stand-in for PAN-level aggregate turnover."
+    },
+    {
+      "rule_id": "GST-GSTR9",
+      "rule_version": "1.0",
+      "name": "GST annual return (Form GSTR-9)",
+      "legislation": "Central Goods and Services Tax Act, 2017",
+      "section": "Section 44 read with Rule 80(1)",
+      "effective_from": "2025-04-01",
+      "effective_to": "2026-03-31",
+      "fy_from": 2025,
+      "fy_to": 2025,
+      "show_only_in_range": false,
+      "applicable_when": {
+        "all": [
+          {"input": "gst_registration_type", "op": "equals_ci", "value": "regular"},
+          {"input": "turnover", "op": ">", "value": 200}
+        ]
+      },
+      "exempt_when": null,
+      "threshold_text": "Mandatory for regular taxpayers whose aggregate turnover in the financial year exceeds INR 2 crore (optional up to INR 2 crore, subject to the exemption notification). Verified for FY 2025-26 only.",
+      "due_date": {"type": "fy_relative", "month": 12, "day": 31, "year_offset": 0},
+      "due_date_note": "31 December following the financial year (31 Dec 2026 for FY 2025-26), unless extended by notification.",
+      "ca_verification_status": "Pending",
+      "sources": [
+        {"title": "CAclubindia - GST annual return FY 2025-26: eligibility and last date", "url": "https://www.caclubindia.com/articles/gst-annual-return-for-fy-2025-26-eligibility-and-last-date--56798.asp"},
+        {"title": "Corplawupdates - GSTR-9 guide, no extension notified as of 2 Dec 2026", "url": "https://www.corplawupdates.in/updates/gstr-9-annual-return-filing-guide"}
+      ],
+      "verification_flags": [],
+      "notes": "Turnover uses the company's turnover for the FY as a stand-in for PAN-level aggregate turnover."
+    },
+    {
+      "rule_id": "GST-GSTR9C",
+      "rule_version": "1.0",
+      "name": "GST reconciliation statement (Form GSTR-9C)",
+      "legislation": "Central Goods and Services Tax Act, 2017",
+      "section": "Section 44 read with Rule 80(3)",
+      "effective_from": "2025-04-01",
+      "effective_to": "2026-03-31",
+      "fy_from": 2025,
+      "fy_to": 2025,
+      "show_only_in_range": false,
+      "applicable_when": {
+        "all": [
+          {"input": "gst_registration_type", "op": "equals_ci", "value": "regular"},
+          {"input": "turnover", "op": ">", "value": 500}
+        ]
+      },
+      "exempt_when": null,
+      "threshold_text": "Self-certified reconciliation statement required where aggregate turnover exceeds INR 5 crore, filed with GSTR-9. Verified for FY 2025-26 only.",
+      "due_date": {"type": "fy_relative", "month": 12, "day": 31, "year_offset": 0},
+      "due_date_note": "31 December following the financial year (31 Dec 2026 for FY 2025-26), unless extended by notification.",
+      "ca_verification_status": "Pending",
+      "sources": [
+        {"title": "Cashfree - GSTR-9C applicability above INR 5 crore, due 31 Dec 2026", "url": "https://www.cashfree.com/blog/gstr-9c-due-date-applicability-turnover-limit-filing-process/"},
+        {"title": "TaxAJ - GSTR-9 and 9C for FY 2025-26", "url": "https://www.taxaj.com/learn/?p=92575"}
+      ],
+      "verification_flags": [],
+      "notes": "Turnover uses the company's turnover for the FY as a stand-in for PAN-level aggregate turnover."
+    }
+  ]
+}
