@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TaxMate 2025 – New Act TDS & Advance Tax</title>
+<meta name="theme-color" content="#0b3d91">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="TaxMate">
+<link rel="manifest" href='data:application/manifest+json,{"name":"TaxMate 2025","short_name":"TaxMate","display":"standalone","start_url":".","background_color":"%23ffffff","theme_color":"%230b3d91"}'>
+<style>
+  :root{--p:#0b3d91;--p2:#e8eefb;--ink:#1b1f24;--mut:#5b6470;--ok:#0a7a3d;--no:#b42318;--bd:#d9dee6;--bg:#f5f7fb}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:76px}
+  header{background:var(--p);color:#fff;padding:14px 16px 12px;position:sticky;top:0;z-index:5}
+  header h1{margin:0;font-size:19px}
+  header p{margin:2px 0 0;font-size:12px;opacity:.85}
+  main{padding:12px;max-width:640px;margin:auto}
+  .card{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+  label{display:block;font-size:12.5px;color:var(--mut);margin:10px 0 4px}
+  input,select{width:100%;padding:11px;border:1px solid var(--bd);border-radius:8px;font-size:16px;background:#fff}
+  .row{display:flex;gap:10px}.row>div{flex:1}
+  button.go{width:100%;margin-top:14px;padding:12px;border:0;border-radius:8px;background:var(--p);color:#fff;font-size:16px;font-weight:600}
+  .res{margin-top:12px;padding:12px;border-radius:10px;background:var(--p2)}
+  .big{font-size:22px;font-weight:700}
+  .tag{display:inline-block;padding:3px 8px;border-radius:20px;font-size:12px;font-weight:600}
+  .y{background:#dcfce7;color:var(--ok)}.n{background:#fee2e2;color:var(--no)}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px}
+  td,th{padding:7px 6px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}
+  td.r,th.r{text-align:right}
+  .mut{color:var(--mut);font-size:12px}
+  nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--bd);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+  nav button{flex:1;border:0;background:none;padding:10px 2px;font-size:12px;color:var(--mut)}
+  nav button b{display:block;font-size:19px}
+  nav button.on{color:var(--p);font-weight:700}
+  .tab{display:none}.tab.on{display:block}
+  .chip{display:inline-block;border:1px solid var(--bd);border-radius:18px;padding:6px 10px;margin:4px 4px 0 0;font-size:13px;background:#fff}
+  .map td:first-child{font-weight:600;white-space:nowrap}
+</style>
+</head>
+<body>
+<header>
+  <h1>TaxMate 2025</h1>
+  <p>Income-tax Act, 2025 · TDS section finder · Advance tax · Old→New sections</p>
+</header>
+
+<main>
+<!-- ============ TDS ============ -->
+<section id="t1" class="tab on">
+  <div class="card">
+    <label>Nature of payment</label>
+    <select id="nat"></select>
+    <div id="tdsInputs"></div>
+    <div class="row">
+      <div><label>Payee type</label>
+        <select id="payee"><option value="ind">Individual / HUF</option><option value="oth">Firm / Company / Others</option></select></div>
+      <div><label>PAN furnished?</label>
+        <select id="pan"><option value="y">Yes</option><option value="n">No</option></select></div>
+    </div>
+    <button class="go" onclick="calcTDS()">Check TDS</button>
+    <div id="tdsOut"></div>
+  </div>
+  <div class="card mut">Quick examples:
+    <span class="chip" onclick="ex('rentB',45000)">Rent ₹45,000/month</span>
+    <span class="chip" onclick="ex('rentB',60000)">Rent ₹60,000/month</span>
+    <span class="chip" onclick="ex('cont',25000,90000)">Contract ₹25,000</span>
+    <span class="chip" onclick="ex('prof',75000)">Professional fee ₹75,000</span>
+  </div>
+</section>
+
+<!-- ============ ADVANCE TAX ============ -->
+<section id="t2" class="tab">
+  <div class="card">
+    <div class="row">
+      <div><label>Financial year</label>
+        <select id="fy"><option value="2026">FY 2026-27 (Tax Year, 2025 Act)</option><option value="2025">FY 2025-26 (AY 2026-27, 1961 Act)</option></select></div>
+      <div><label>Assessee</label>
+        <select id="ent" onchange="entUI()">
+          <option value="ind">Individual</option><option value="huf">HUF</option>
+          <option value="firm">Partnership firm / LLP</option>
+          <option value="co25">Company – turnover ≤ ₹400 cr</option>
+          <option value="co30">Company – others</option>
+          <option value="coBAA">Company – concessional 22% (old 115BAA)</option>
+        </select></div>
+    </div>
+    <div id="indBox" class="row">
+      <div><label>Tax regime</label>
+        <select id="reg"><option value="new">New regime (default)</option><option value="old">Old regime</option></select></div>
+      <div><label>Age (individual)</label>
+        <select id="age"><option value="0">Below 60</option><option value="60">60 to 79</option><option value="80">80 and above</option></select></div>
+    </div>
+    <label>Estimated total income for the year (after deductions) ₹</label>
+    <input id="inc" type="number" inputmode="numeric" placeholder="e.g. 1800000">
+    <label>TDS / TCS expected for the year ₹</label>
+    <input id="tdsCr" type="number" inputmode="numeric" placeholder="0">
+    <div class="row">
+      <div><label>Presumptive income (44AD/44ADA type)?</label>
+        <select id="pres"><option value="n">No</option><option value="y">Yes</option></select></div>
+      <div><label>Business / professional income?</label>
+        <select id="biz"><option value="y">Yes</option><option value="n">No</option></select></div>
+    </div>
+    <button class="go" onclick="calcAT()">Calculate advance tax</button>
+    <div id="atOut"></div>
+  </div>
+  <p class="mut">Slab income only. Special-rate income (capital gains, lottery etc.) is not covered.</p>
+</section>
+
+<!-- ============ MAP ============ -->
+<section id="t3" class="tab">
+  <div class="card">
+    <label>Search old or new section / payment</label>
+    <input id="q" oninput="drawMap()" placeholder="e.g. 194C, rent, 234B, salary">
+    <table class="map"><thead><tr><th>Old (1961)</th><th>New (2025)</th><th>What</th></tr></thead><tbody id="mapBody"></tbody></table>
+  </div>
+</section>
+
+<!-- ============ ABOUT ============ -->
+<section id="t4" class="tab">
+  <div class="card">
+    <b>Why TaxMate?</b>
+    <p>From 1 April 2026 the Income-tax Act, 2025 replaced the 1961 Act. All non-salary TDS moved into one section – <b>Section 393</b> with tables – salary TDS to <b>Section 392</b>, TCS to <b>Section 394</b>. Rates and thresholds were carried over, but the section numbers clients and staff remember (194C, 194I, 194J…) no longer apply.</p>
+    <p>TaxMate answers the client's call in seconds: payment → new section, table entry, rate, threshold and TDS amount; plus advance tax with instalment dates.</p>
+    <b>Key dates</b>
+    <table>
+      <tr><td>TDS deposit</td><td>7th of next month (30 April for March)</td></tr>
+      <tr><td>Advance tax</td><td>15 Jun 15% · 15 Sep 45% · 15 Dec 75% · 15 Mar 100%</td></tr>
+      <tr><td>Presumptive cases</td><td>100% by 15 March</td></tr>
+    </table>
+    <p class="mut">Rates as per Finance Act 2025, continued for FY 2026-27 by Finance Act 2026. Payment codes are as per Form 140 code lists – verify in the TDS utility. For professional reference only; confirm with the bare Act before advising.</p>
+  </div>
+</section>
+</main>
+
+<nav>
+  <button class="on" onclick="go(1,this)"><b>₹</b>TDS finder</button>
+  <button onclick="go(2,this)"><b>📅</b>Advance tax</button>
+  <button onclick="go(3,this)"><b>⇄</b>Old→New</button>
+  <button onclick="go(4,this)"><b>ⓘ</b>About</button>
+</nav>
+
+<script>
+const R = n => '₹' + Math.round(n).toLocaleString('en-IN');
+const P = r => (r*100).toFixed(r<0.01?1:0) + '%';
+function go(i,b){document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));document.getElementById('t'+i).classList.add('on');
+  document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');window.scrollTo(0,0);}
+
+/* ---------- TDS master: Section 393(1) Table (payments to residents) ---------- */
+// basis: 'month' (per month), 'year' (aggregate in year), 'cont' (single + aggregate), 'whole' (whole value if >= limit), 'excess' (only on excess), 'nil'
+const T = [
+ {k:'rentB', n:'Rent – land, building, furniture, fittings', sl:'2(ii)', code:'1009', old:'194-I(b)', r:.10, lim:50000, b:'month'},
+ {k:'rentM', n:'Rent – plant, machinery, equipment', sl:'2(ii)', code:'1008', old:'194-I(a)', r:.02, lim:50000, b:'month'},
+ {k:'rentI', n:'Rent paid by individual/HUF not liable to audit', sl:'2(i)', code:'Form 141', old:'194-IB', r:.02, lim:50000, b:'month'},
+ {k:'cont',  n:'Payment to contractor / sub-contractor', sl:'6(i)', code:'1023 (Ind/HUF) · 1024 (others)', old:'194C', r:'cont', lim:30000, agg:100000, b:'cont'},
+ {k:'prof',  n:'Fees for professional services / royalty / non-compete', sl:'6(iii)', code:'1027', old:'194J(b)', r:.10, lim:50000, b:'year'},
+ {k:'tech',  n:'Fees for technical services / film royalty / call centre', sl:'6(iii)', code:'1026', old:'194J(a)', r:.02, lim:50000, b:'year'},
+ {k:'dir',   n:"Director's fees / commission (not salary)", sl:'6(iii)', code:'1028', old:'194J', r:.10, lim:0, b:'nil'},
+ {k:'comm',  n:'Commission or brokerage (not insurance)', sl:'1(ii)', code:'1006', old:'194H', r:.02, lim:20000, b:'year'},
+ {k:'insc',  n:'Insurance commission', sl:'1(i)', code:'1005', old:'194D', r:'insc', lim:20000, b:'year'},
+ {k:'intO',  n:'Interest (other than securities) – non-bank payer', sl:'5(iii)', code:'1022', old:'194A', r:.10, lim:10000, b:'year'},
+ {k:'intB',  n:'Interest by bank / co-op bank / post office – others', sl:'5(ii)', code:'1021', old:'194A', r:.10, lim:50000, b:'year'},
+ {k:'intS',  n:'Interest by bank / co-op bank / post office – senior citizen', sl:'5(ii)', code:'1020', old:'194A', r:.10, lim:100000, b:'year'},
+ {k:'sec',   n:'Interest on securities', sl:'5(i)', code:'1019', old:'193', r:.10, lim:10000, b:'year'},
+ {k:'div',   n:'Dividend', sl:'7', code:'1029', old:'194', r:.10, lim:10000, b:'year'},
+ {k:'mf',    n:'Income from mutual fund units', sl:'4(i)', code:'1013', old:'194K', r:.10, lim:10000, b:'year'},
+ {k:'prop',  n:'Purchase of immovable property (not agri land)', sl:'3(i)', code:'1011', old:'194-IA', r:.01, lim:5000000, b:'whole'},
+ {k:'goods', n:'Purchase of goods (buyer turnover > ₹10 cr)', sl:'8(ii)', code:'1031', old:'194Q', r:.001, lim:5000000, b:'excess'},
+ {k:'perq',  n:'Benefit / perquisite from business or profession', sl:'8(iv)', code:'1033', old:'194R', r:.10, lim:20000, b:'year'},
+ {k:'lic',   n:'Life insurance payout (income portion)', sl:'8(i)', code:'1030', old:'194DA', r:.02, lim:100000, b:'year'},
+ {k:'big',   n:'Work / professional fee / commission by individual/HUF not otherwise liable', sl:'6(ii)', code:'Form 141', old:'194M', r:.02, lim:5000000, b:'year'},
+];
+const nat = document.getElementById('nat');
+T.forEach(t=>nat.add(new Option(t.n + '  (old ' + t.old + ')', t.k)));
+nat.onchange = tdsUI;
+function tdsUI(){
+  const t = T.find(x=>x.k===nat.value); let h='';
+  if(t.b==='month') h=`<label>Rent per month ₹</label><input id="a1" type="number" inputmode="numeric">`;
+  else if(t.b==='cont') h=`<div class="row"><div><label>This payment ₹</label><input id="a1" type="number" inputmode="numeric"></div><div><label>Total paid in year incl. this ₹</label><input id="a2" type="number" inputmode="numeric"></div></div>`;
+  else if(t.b==='whole') h=`<label>Sale consideration ₹</label><input id="a1" type="number" inputmode="numeric">`;
+  else if(t.b==='excess') h=`<label>Purchases from this seller in the year ₹</label><input id="a1" type="number" inputmode="numeric">`;
+  else h=`<label>Amount paid / credited in the year ₹</label><input id="a1" type="number" inputmode="numeric">`;
+  document.getElementById('tdsInputs').innerHTML=h; document.getElementById('tdsOut').innerHTML='';
+}
+tdsUI();
+function ex(k,a,b){nat.value=k;tdsUI();document.getElementById('a1').value=a;if(b)document.getElementById('a2').value=b;calcTDS();}
+function calcTDS(){
+  const t=T.find(x=>x.k===nat.value), payee=document.getElementById('payee').value, pan=document.getElementById('pan').value;
+  const a1=+document.getElementById('a1').value||0, a2el=document.getElementById('a2'), a2=a2el?(+a2el.value||a1):0;
+  let rate = t.r==='cont' ? (payee==='ind'?.01:.02) : t.r==='insc' ? (payee==='ind'?.02:.10) : t.r;
+  let app=false, base=0, why='';
+  if(t.b==='month'){app=a1>t.lim;base=a1;why=`Limit: ₹50,000 per month or part of a month`;}
+  else if(t.b==='cont'){app=a1>t.lim||a2>t.agg;base=a1;why=`Limit: single payment above ₹30,000 or aggregate above ₹1,00,000 in the year`;}
+  else if(t.b==='whole'){app=a1>=t.lim;base=a1;why=`Limit: consideration ₹50 lakh or more – TDS on full value`;}
+  else if(t.b==='excess'){app=a1>t.lim;base=Math.max(0,a1-t.lim);why=`TDS only on purchases above ₹50 lakh from the seller`;}
+  else if(t.b==='nil'){app=a1>0;base=a1;why=`No threshold`;}
+  else {app=a1>t.lim;base=a1;why=`Limit: ₹${t.lim.toLocaleString('en-IN')} in the year`;}
+  if(pan==='n') rate = t.k==='goods' ? .05 : Math.max(.20,rate);
+  const tds=app?base*rate:0;
+  document.getElementById('tdsOut').innerHTML=`<div class="res">
+   <div>New section: <b>Section 393(1), Table Sl. No. ${t.sl}</b></div>
+   <div class="mut">Old section: ${t.old} · Payment code: ${t.code}</div>
+   <div style="margin-top:8px">${app?'<span class="tag y">TDS applicable</span>':'<span class="tag n">No TDS – below limit</span>'}</div>
+   <div class="big" style="margin-top:6px">${app?R(tds):'₹0'}</div>
+   <div>Rate: <b>${P(rate)}</b>${pan==='n'?' (no PAN)':''}</div>
+   <div class="mut">${why}</div></div>`;
+}
+
+/* ---------- Advance tax ---------- */
+function entUI(){document.getElementById('indBox').style.display=['ind','huf'].includes(document.getElementById('ent').value)?'flex':'none';
+  document.getElementById('age').disabled=document.getElementById('ent').value!=='ind';}
+function slab(inc,s){let t=0,prev=0;for(const [up,r] of s){if(inc>prev){t+=(Math.min(inc,up)-prev)*r;}prev=up;}return t;}
+const NEW=[[400000,0],[800000,.05],[1200000,.10],[1600000,.15],[2000000,.20],[2400000,.25],[Infinity,.30]];
+const OLD=a=>{const b=a>=80?500000:a>=60?300000:250000;return a>=80?[[500000,0],[1000000,.20],[Infinity,.30]]:[[b,0],[500000,.05],[1000000,.20],[Infinity,.30]];};
+function withSurcharge(inc,taxFn,bands){ // bands: [[threshold,rate]...] ascending; marginal relief
+  const base=taxFn(inc); let rate=0,th=0; for(const [t,r] of bands){if(inc>t){rate=r;th=t;}}
+  if(!rate) return {tax:base,sur:0};
+  let sur=base*rate;
+  const prevRate=(bands.filter(([t])=>t<th).pop()||[0,0])[1];
+  const atTh=taxFn(th)*(1+prevRate);
+  const cap=atTh+(inc-th);
+  if(base+sur>cap) sur=Math.max(0,cap-base);
+  return {tax:base,sur};
+}
+function calcAT(){
+  const fy=+document.getElementById('fy').value, ent=document.getElementById('ent').value, reg=document.getElementById('reg').value,
+        age=+document.getElementById('age').value, inc=+document.getElementById('inc').value||0, cr=+document.getElementById('tdsCr').value||0,
+        pres=document.getElementById('pres').value==='y', biz=document.getElementById('biz').value==='y';
+  let fn, bands, note='', rebate=0;
+  if(ent==='ind'||ent==='huf'){
+    const s = reg==='new'?NEW:OLD(ent==='ind'?age:0);
+    fn = i=>{let t=slab(i,s);
+      if(ent==='ind'){ if(reg==='new'){ if(i<=1200000) t=0; else t=Math.min(t,i-1200000); } else if(i<=500000) t=0; }
+      return t;};
+    bands = reg==='new'?[[5000000,.10],[10000000,.15],[20000000,.25]]:[[5000000,.10],[10000000,.15],[20000000,.25],[50000000,.37]];
+    if(ent==='ind'){ const raw=slab(inc,s); rebate=raw-fn(inc); }
+  } else if(ent==='firm'){fn=i=>i*.30;bands=[[10000000,.12]];}
+  else if(ent==='co25'){fn=i=>i*.25;bands=[[10000000,.07],[100000000,.12]];}
+  else if(ent==='co30'){fn=i=>i*.30;bands=[[10000000,.07],[100000000,.12]];}
+  else {fn=i=>i*.22;bands=[[0,.10]];}
+  let {tax,sur}= ent==='coBAA'?{tax:inc*.22,sur:inc*.22*.10}:withSurcharge(inc,fn,bands);
+  const cess=(tax+sur)*.04, total=tax+sur+cess, net=Math.max(0,total-cr);
+  const y1=fy, y2=fy+1, act= fy===2026 ? {inst:'Section 408',d:'Section 424',def:'Section 425',lbl:'Income-tax Act, 2025'} : {inst:'Section 211',d:'Section 234B',def:'Section 234C',lbl:'Income-tax Act, 1961'};
+  let liable = net>=10000, why='';
+  if(ent==='ind' && age>=60 && !biz){liable=false;why='Resident senior citizen without business/professional income – advance tax not payable.';}
+  else if(!liable) why='Tax after TDS/TCS is below ₹10,000 – advance tax not payable.';
+  const sched = pres ? [[`15 Mar ${y2}`,1]] : [[`15 Jun ${y1}`,.15],[`15 Sep ${y1}`,.45],[`15 Dec ${y1}`,.75],[`15 Mar ${y2}`,1]];
+  let rows='', prevC=0; sched.forEach(([d,c])=>{const cum=net*c; rows+=`<tr><td>${d}</td><td class="r">${P(c)}</td><td class="r">${R(cum-prevC)}</td><td class="r">${R(cum)}</td></tr>`; prevC=cum;});
+  document.getElementById('atOut').innerHTML=`<div class="res">
+    <table>
+     <tr><td>Tax on income</td><td class="r">${R(tax)}</td></tr>
+     ${rebate>0?`<tr><td>Less: rebate / marginal relief (included above)</td><td class="r">${R(rebate)}</td></tr>`:''}
+     <tr><td>Surcharge</td><td class="r">${R(sur)}</td></tr>
+     <tr><td>Health & education cess 4%</td><td class="r">${R(cess)}</td></tr>
+     <tr><td><b>Total tax</b></td><td class="r"><b>${R(total)}</b></td></tr>
+     <tr><td>Less: TDS / TCS</td><td class="r">${R(cr)}</td></tr>
+     <tr><td><b>Advance tax payable</b></td><td class="r"><b>${R(liable?net:0)}</b></td></tr>
+    </table>
+    ${liable?`<p style="margin:10px 0 0"><b>Instalments</b> (${act.inst}, ${act.lbl})</p>
+     <table><tr><th>Due date</th><th class="r">Cum.</th><th class="r">Pay</th><th class="r">Cumulative</th></tr>${rows}</table>
+     <p class="mut">Short payment: interest 1% p.m. under ${act.d} (default) and ${act.def} (deferment).</p>`
+     :`<p><span class="tag n">Not liable</span> ${why}</p>`}
+  </div>`;
+}
+entUI();
+
+/* ---------- Old → New map ---------- */
+const M=[
+ ['192','392','TDS on salary'],['193','393(1) Sl. 5(i)','Interest on securities'],['194','393(1) Sl. 7','Dividend'],
+ ['194A','393(1) Sl. 5(ii)/(iii)','Interest other than securities'],['194C','393(1) Sl. 6(i)','Contractor'],
+ ['194D','393(1) Sl. 1(i)','Insurance commission'],['194DA','393(1) Sl. 8(i)','Life insurance payout'],
+ ['194H','393(1) Sl. 1(ii)','Commission / brokerage'],['194-I','393(1) Sl. 2(ii)','Rent'],['194-IA','393(1) Sl. 3(i)','Purchase of immovable property'],
+ ['194-IB','393(1) Sl. 2(i)','Rent by individual/HUF'],['194J','393(1) Sl. 6(iii)','Professional / technical fees'],
+ ['194K','393(1) Sl. 4(i)','Mutual fund income'],['194M','393(1) Sl. 6(ii)','Payments by individual/HUF'],
+ ['194-O','393(1) Sl. 8(v)','E-commerce operator'],['194Q','393(1) Sl. 8(ii)','Purchase of goods'],['194R','393(1) Sl. 8(iv)','Business perquisite'],
+ ['194S','393(1) Sl. 8(vi)','Virtual digital assets'],['206C','394','TCS'],
+ ['207','403','Liability for advance tax'],['209','405','Computation of advance tax'],['211','408','Advance tax instalments & due dates'],
+ ['234A','423','Interest – late return'],['234B','424','Interest – default in advance tax'],['234C','425','Interest – deferment of advance tax'],
+];
+function drawMap(){const q=(document.getElementById('q').value||'').toLowerCase().replace(/\s/g,'');
+  document.getElementById('mapBody').innerHTML=M.filter(m=>!q||m.join(' ').toLowerCase().replace(/\s/g,'').includes(q))
+   .map(m=>`<tr><td>${m[0]}</td><td>${m[1]}</td><td>${m[2]}</td></tr>`).join('');}
+drawMap();
+</script>
+</body>
+</html>
