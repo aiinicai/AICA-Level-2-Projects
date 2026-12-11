@@ -1,61 +1,61 @@
-# Month-End MIS & Audit Analytics Tool for a Textile Processing Unit
+# FinLedger MIS — ICAI AICA Level-2 Capstone Project
 
-**AICA Level 2 Capstone Project** | CA Abhishek Jain | Batch [__], [City]
+An interactive **Management Information System (MIS) & FP&A Financial Dashboard** built for the **ICAI AICA Level-2 Capstone Project**. Upload any Trial Balance (`.xlsx`, `.xls`, `.csv`) to automatically generate Schedule III Profit & Loss Statements, a reconciled Balance Sheet, Financial Ratios, 12-month Actual vs. Budget Trends, an editable Monthly Budgeted P&L, and one-click ICAI Presentation & Submission PDFs.
 
-**Video walkthrough:** [ADD YOUTUBE UNLISTED / DRIVE LINK]
+---
 
-## In one line
-A Windows desktop tool that turns a month's trial balance into a GST-inclusive and GST-exclusive P&L, process-wise profitability, receivable/payable exceptions, ageing with MSME s.43B(h) checks, TB ratio analysis and tax-audit ledger scrutiny, as Excel and PDF reports, in minutes.
+## Key Features
 
-## The problem
-A dyeing & printing job-work unit with four process lines keeps its books in accounting software. Every month the CA team rebuilt the P&L in Excel by hand, prepared GST-inclusive and GST-exclusive views separately, allocated common costs to each process line manually, and found receivable/payable problems (credit balances in debtors, MSME dues past 45 days, round sums, duplicates) only at year-end. Ledger scrutiny for the tax audit was also manual.
+1. **Trial Balance Ingestion & Auto-Classification**
+   - Upload Excel (`.xlsx` / `.xls`) or `.csv` Trial Balances from TallyPrime, Zoho Books, or ERP exports.
+   - Automatic Debit = Credit parity check and intelligent Indian ledger mapping across 21 Schedule III groups with manual reclassification support.
+   - Pre-loaded balanced sample datasets (*Apex Precision Manufacturing Pvt. Ltd.* and *Verdant Tech & Analytics Pvt. Ltd.*) plus downloadable Excel templates.
 
-## The solution
-Attach the Excel exports, type the few figures that are not in the books (consumption of colour, coal, power, gas, diesel; labour and master salary; production metres) and press Run.
+2. **Automated Schedule III Financial Statements**
+   - **Statement of Profit & Loss**: Calculates Revenue, Gross Profit, EBITDA, PBT, and PAT with Actual vs. Budget, Variance (₹/$), Variance (%), and Favorable/Unfavorable indicators. Includes expandable ledger-level drilldown.
+   - **Balance Sheet**: Equity & Liabilities vs. Assets with automatic roll-up of Current Period Net Profit (PAT) into Reserves & Surplus and live Accounting Equation verification.
+   - **Financial Ratios**: Gross Margin %, EBITDA Margin %, Net Profit Margin %, Current Ratio, Quick Ratio, Debt-to-Equity, Return on Equity (ROE), and Working Capital.
 
-| Module | Output | Value for the CA |
-| --- | --- | --- |
-| Monthly P&L | Without / with GST, month-wise, YTD, per metre | Management MIS in minutes |
-| Master-wise P&L | Profit per process line with the allocation driver of each line | Pricing and capacity decisions |
-| Debtors & Creditors Exceptions | Severity-rated exceptions with suggested action | Clean-up before audit |
-| Ageing | Buckets, provision matrix, MSME 45-day check, TB reconciliation | s.43B(h) and bad-debt review |
-| TB Analysis | Integrity checks, abnormal balances, ratios, expense trend | Bank / credit review |
-| Ledger Scrutiny | s.40A(3), 269ST, 269SS, TDS thresholds, round sums, holidays, duplicates | Tax audit (Form 3CD) support |
-| Mapping Master | Ledger to P&L head, treatment, GST rate; new ledgers flagged | No code change when the chart of accounts changes |
+3. **Manual Editable Monthly Budgeted P&L**
+   - Edit any P&L line item across all 12 fiscal months (`Apr`–`Mar`) or adjust the Annual Budget directly with automatic proportional distribution.
+   - One-click sensitivity scenarios (`+10% Revenue Target`, `-5% Cost Optimization`, `Set Budget = Actuals`, `Reset Baseline`).
 
-Built-in controls: TB tie-out (TB profit to P&L profit, difference must be nil), unmapped / new ledger flags, purchase vs consumption test, colour / chemical swap test, totals check.
+4. **Monthly Trends & Variance Analytics**
+   - Interactive SVG Actual vs. Budget combo chart and Monthly Variance Divergence bars across Revenue, Gross Profit, EBITDA, and Net Profit (PAT).
+   - Full 12-month Actual vs. Budget Variance Matrix table.
 
-## How AI was used (AICA Level 2 learning applied)
-- **AI agent as developer (Modules 1, 2, 10):** I wrote the requirements and accounting rules in plain language; Claude, an AI coding agent, generated, tested and revised the code over several iterations. Prompts are in `02_Prompts`.
-- **Python for CAs (Module 6):** pandas, openpyxl, reportlab, Tkinter; packaged as one .exe with PyInstaller.
-- **Data confidentiality (Module 2):** the tool runs offline on the office PC with no internet or API calls. Everything in this submission is synthetic; no client is identifiable.
+5. **ICAI Capstone Submission Kit (PDF + ZIP)**
+   - **7-Slide 16:9 Presentation Deck (PDF)** tailored for ICAI AICA Level-2 evaluation.
+   - **Schedule III Financial Report (PDF)** in portrait A4 format.
+   - **Complete Google Drive Submission Pack (`.zip`)** containing documentation, PDFs, Excel Trial Balance & Budget schedules, and submission guide.
 
-My role: problem definition, accounting / GST rules, allocation bases, scrutiny limits, validation of outputs against the trial balance. AI's role: writing and debugging the code and drafting the user guide.
+---
 
-## Folder guide
-| Folder | Contents |
-| --- | --- |
-| `01_Project_Summary` | Project summary document |
-| `02_Prompts` | Prompts and requirements given to the AI |
-| `03_Example_Files` | Synthetic input Excel files and the reports the tool produced from them |
-| `04_Source_Code` | Python source, build files, configuration |
-| `05_Executable` | How to get / build MISTool.exe |
-| `06_Supporting_Docs` | User guide |
-| `07_Video` | Script of the video walkthrough |
+## Tech Stack
+- **React 19 + TypeScript + Vite**
+- **Tailwind CSS v4** (Mint Green, Crisp White & Soft Sky-Blue visual system)
+- **SheetJS (`xlsx`)** for Excel/CSV parsing & template generation
+- **jsPDF & jsPDF-AutoTable** for client-side multi-slide PDF presentation & report generation
+- **JSZip** for bundling Google Drive submission archives
 
-## Run it
+---
+
+## Running Locally
+
+### Option 1: Web Dashboard (React + Vite)
+```bash
+npm install
+npm run dev
 ```
-cd 04_Source_Code
+
+Open `http://localhost:3000` in your browser.
+
+### Option 2: Offline Python Edition (Streamlit)
+Run the complete tool 100% offline using Python:
+```bash
+cd python_offline
 pip install -r requirements.txt
-python mis_app.py
+streamlit run app.py
 ```
-Or double-click `build.bat` on Windows to create `dist\MISTool.exe`. Command-line examples are in `04_Source_Code/README.md`.
+Open `http://localhost:8501` locally. On Windows, you can also double-click `python_offline/run_offline.bat`.
 
-## Future scope
-- Pull the trial balance straight from Tally through an MCP connector (Modules 5 and 10).
-- Email the monthly MIS to management automatically with n8n (Module 9).
-- Owner's web dashboard on Lovable + Supabase (Module 7).
-- The same approach for a saree manufacturer's production MIS: work-in-process by stage, yarn requirement vs stock, unsold stock and repeat demand.
-
-## Declaration
-This tool was designed, specified, tested and validated by me for use in my practice. The code was generated with Claude, an AI coding agent, from my requirements, as taught in AICA Level 2. All data in this submission is synthetic.
