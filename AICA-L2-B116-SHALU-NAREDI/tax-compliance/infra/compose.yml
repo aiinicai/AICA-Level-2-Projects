@@ -1,0 +1,121 @@
+# From repo root: docker compose -f infra/compose.yml up -d --build
+# Or: .\infra\up.ps1 -Build
+
+name: tax-compliance
+
+services:
+  postgres:
+    image: docker.io/library/postgres:16
+    environment:
+      POSTGRES_USER: tax
+      POSTGRES_PASSWORD: tax
+      POSTGRES_DB: tax_compliance
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tax -d tax_compliance"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: docker.io/library/redis:7
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  minio:
+    image: docker.io/bitnamilegacy/minio:2025.7.23-debian-12-r5
+    command: server /bitnami/minio/data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/bitnami/minio/data
+
+  minio-init:
+    image: docker.io/bitnamilegacy/minio-client:2025.7.21-debian-12-r3
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 minioadmin minioadmin 2>/dev/null; do sleep 2; done;
+      mc mb -p local/tax-compliance || true
+      "
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Containerfile.api
+    ports:
+      - "8000:8000"
+    environment: &app_env
+      APP_ENV: development
+      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}"
+      DATABASE_URL: postgresql+asyncpg://tax:tax@postgres:5432/tax_compliance
+      SYNC_DATABASE_URL: postgresql://tax:tax@postgres:5432/tax_compliance
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: dev-compose-secret
+      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-http://localhost:8000/api/v1/auth/oidc/callback}
+      OIDC_FRONTEND_URL: ${OIDC_FRONTEND_URL:-http://localhost:3000}
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      S3_BUCKET: tax-compliance
+      ALLOW_EXTERNAL_LLM: "false"
+      ALLOW_EXTERNAL_EMAIL: "false"
+      CELERY_ALWAYS_EAGER: "0"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 40s
+
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/Containerfile.worker
+    environment: *app_env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/Containerfile.web
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata: {}
+  miniodata: {}
