@@ -1,0 +1,50 @@
+rules_version = '2';
+
+// TripSplit security rules.
+// - Every phone signs in anonymously (no passwords).
+// - A trip's id is a long random code that is only shared through the invite link.
+//   Knowing the code = access to that trip. Nobody can list or search all trips.
+// - Only the person who created a trip can delete the whole trip.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    match /trips/{tripId} {
+      function validTrip() {
+        let d = request.resource.data;
+        return d.name is string && d.name.size() > 0 && d.name.size() <= 60
+          && d.members is list && d.members.size() <= 50;
+      }
+      function tripExistsAfter() {
+        return existsAfter(/databases/$(database)/documents/trips/$(tripId));
+      }
+      function validAmount() {
+        let d = request.resource.data;
+        return d.amount is int && d.amount > 0 && d.amount <= 100000000000;
+      }
+
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && tripId.size() >= 20
+        && request.resource.data.ownerUid == request.auth.uid && validTrip();
+      allow update: if signedIn() && validTrip()
+        && request.resource.data.ownerUid == resource.data.ownerUid;
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+
+      match /expenses/{id} {
+        allow read: if signedIn();
+        allow create, update: if signedIn() && tripExistsAfter() && validAmount();
+        allow delete: if signedIn();
+      }
+
+      match /payments/{id} {
+        allow read: if signedIn();
+        allow create, update: if signedIn() && tripExistsAfter() && validAmount();
+        allow delete: if signedIn();
+      }
+    }
+  }
+}
