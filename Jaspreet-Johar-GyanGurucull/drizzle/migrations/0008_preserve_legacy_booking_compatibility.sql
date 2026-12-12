@@ -1,0 +1,3 @@
+ALTER TABLE public.bookings ALTER COLUMN state SET DEFAULT 'Delhi';
+GRANT EXECUTE ON FUNCTION public.create_booking(text,text,text,date,time,integer,text) TO anon, authenticated;
+COMMENT ON FUNCTION public.create_booking(text,text,text,date,time,integer,text) IS 'Legacy public booking creator retained for deployed form compatibility; new forms use create_booking_with_state. State defaults to Delhi for legacy submissions.';
