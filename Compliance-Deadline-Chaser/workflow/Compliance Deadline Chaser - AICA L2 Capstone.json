@@ -1,0 +1,778 @@
+{
+  "name": "Compliance Deadline Chaser - AICA L2 Capstone",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "fe83c022-226f-48b6-9e50-7ce5d64c1391",
+      "name": "Daily 9 AM (IST)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "sheet_url",
+              "value": "https://docs.google.com/spreadsheets/d/1YVX8Pc4WEPbWMhWfLboTr5JgBL46kMomMrXA6ULog-g/edit?gid=0#gid=0",
+              "type": "string"
+            },
+            {
+              "id": "c2",
+              "name": "firm_name",
+              "value": "VB Agrawal & Associates",
+              "type": "string"
+            },
+            {
+              "id": "c3",
+              "name": "partner_email",
+              "value": "cagvinodagrawal@gmail.com",
+              "type": "string"
+            },
+            {
+              "id": "c4",
+              "name": "test_mode",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "c5",
+              "name": "test_email",
+              "value": "gvinodagrawal@gmail.com",
+              "type": "string"
+            },
+            {
+              "id": "c6",
+              "name": "demo_date",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "c7",
+              "name": "today",
+              "value": "={{ $now.setZone('Asia/Kolkata').toFormat('yyyy-MM-dd') }}",
+              "type": "string"
+            },
+            {
+              "id": "c8",
+              "name": "reminder_days",
+              "value": "7,3,1,0",
+              "type": "string"
+            },
+            {
+              "id": "c9",
+              "name": "digest_lookahead_days",
+              "value": 7,
+              "type": "number"
+            },
+            {
+              "id": "c10",
+              "name": "overdue_repeat_every_days",
+              "value": 3,
+              "type": "number"
+            },
+            {
+              "id": "c11",
+              "name": "overdue_max_days",
+              "value": 30,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "046d0183-71fd-4315-87f1-2b26f8bc7218",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        288,
+        432
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "25066dd6-c1d2-4284-ac7e-e1e25c657077",
+      "name": "Run Demo Now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $('Config').first().json.sheet_url }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Clients"
+        },
+        "options": {}
+      },
+      "id": "d42ee022-38cf-4ed3-8c62-aa173d0fe98e",
+      "name": "Read Clients",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        512,
+        432
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "V7HvgRfpSplgCcJr",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $('Config').first().json.sheet_url }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Compliance_Calendar"
+        },
+        "options": {}
+      },
+      "id": "35b01a15-7b52-4345-9898-664a4153f4a9",
+      "name": "Read Calendar",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        736,
+        432
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "V7HvgRfpSplgCcJr",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $('Config').first().json.sheet_url }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Status_Tracker"
+        },
+        "options": {}
+      },
+      "id": "aeb4de12-c836-472c-9bcf-06e975ee67d2",
+      "name": "Read Status Tracker",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        960,
+        432
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "V7HvgRfpSplgCcJr",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Find Due Items =====\n// Joins Clients x Compliance_Calendar, skips items already Filed,\n// works out days left and the reminder stage for each open item.\nconst cfg = $('Config').first().json;\nconst runDateStr = String(cfg.demo_date || '').trim() || String(cfg.today);\nconst reminderDays = String(cfg.reminder_days || '7,3,1,0')\n  .split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));\nconst lookAhead = Math.max(Number(cfg.digest_lookahead_days || 7), ...reminderDays);\nconst overdueEvery = Math.max(1, Number(cfg.overdue_repeat_every_days || 3));\nconst overdueMax = Number(cfg.overdue_max_days || 30);\n\nconst MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];\n\n// Accepts 2026-12-20, 20/12/2026, 20-12-2026, 20-Dec-2026, 20 Dec 2026 or a Sheets serial number\nfunction parseDate(v) {\n  if (v === null || v === undefined || v === '') return null;\n  if (typeof v === 'number') {\n    const ms = Date.UTC(1899, 11, 30) + Math.round(v) * 86400000;\n    const d = new Date(ms);\n    return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };\n  }\n  const s = String(v).trim();\n  let m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);\n  if (m) return { y: +m[1], m: +m[2], d: +m[3] };\n  m = s.match(/^(\\d{1,2})[\\/\\-.](\\d{1,2})[\\/\\-.](\\d{4})$/);\n  if (m) return { y: +m[3], m: +m[2], d: +m[1] };\n  m = s.match(/^(\\d{1,2})[\\s\\-]([A-Za-z]{3})[A-Za-z]*[\\s\\-,]+(\\d{4})$/);\n  if (m) {\n    const mi = MONTHS.findIndex(x => x.toLowerCase() === m[2].toLowerCase());\n    if (mi >= 0) return { y: +m[3], m: mi + 1, d: +m[1] };\n  }\n  return null;\n}\nconst utc = p => Date.UTC(p.y, p.m - 1, p.d);\nconst iso = p => `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;\nconst pretty = p => `${String(p.d).padStart(2, '0')}-${MONTHS[p.m - 1]}-${p.y}`;\nconst yes = v => String(v || '').trim().toLowerCase().startsWith('y');\nconst norm = v => String(v || '').trim().toLowerCase();\n\nconst run = parseDate(runDateStr);\nif (!run) throw new Error(`Invalid run date \"${runDateStr}\". Use YYYY-MM-DD in Config > demo_date.`);\n\nconst clients = $('Read Clients').all().map(i => i.json).filter(c => c.Client_ID && yes(c.Active));\nconst calendar = $('Read Calendar').all().map(i => i.json).filter(r => r.Compliance_ID);\nconst statusMap = {};\nfor (const i of $('Read Status Tracker').all()) {\n  const r = i.json;\n  if (r.Client_ID && r.Compliance_ID) {\n    statusMap[`${String(r.Client_ID).trim()}|${String(r.Compliance_ID).trim()}`] = {\n      status: String(r.Status || 'Pending').trim(), remarks: r.Remarks || ''\n    };\n  }\n}\n\nfunction applies(c, tag) {\n  const scheme = norm(c.GST_Scheme);\n  switch (String(tag || '').trim().toUpperCase()) {\n    case 'GST_MONTHLY': return scheme === 'monthly';\n    case 'GST_QRMP':    return scheme === 'qrmp';\n    case 'GST_ANNUAL':  return yes(c.GST_Annual_Return) && scheme !== 'not registered' && scheme !== '';\n    case 'TDS':         return yes(c.TDS_Deductor);\n    case 'ADV_TAX':     return yes(c.Advance_Tax);\n    case 'ALL':         return true;\n    default:            return false;\n  }\n}\n\nfunction stageFor(daysLeft) {\n  if (daysLeft < 0) return 'Overdue';\n  if (daysLeft === 0) return 'Due today';\n  if (daysLeft === 1) return 'Urgent';\n  if (daysLeft <= 3) return 'Reminder';\n  return 'Friendly reminder';\n}\n\nfunction clientReminderDue(daysLeft) {\n  if (daysLeft >= 0) return reminderDays.includes(daysLeft);\n  const late = -daysLeft;\n  return late <= overdueMax && (late === 1 || late % overdueEvery === 0);\n}\n\nconst out = [];\nfor (const c of clients) {\n  for (const r of calendar) {\n    if (!applies(c, r.Applies_To)) continue;\n    const due = parseDate(r.Due_Date);\n    if (!due) continue;\n    const daysLeft = Math.round((utc(due) - utc(run)) / 86400000);\n    if (daysLeft > lookAhead || daysLeft < -overdueMax) continue;\n\n    const key = `${String(c.Client_ID).trim()}|${String(r.Compliance_ID).trim()}`;\n    const st = statusMap[key] || { status: 'Pending', remarks: '' };\n    if (norm(st.status) === 'filed') continue;\n\n    const pending = norm(st.status) === 'pending';\n    out.push({\n      run_date: iso(run),\n      client_id: String(c.Client_ID).trim(),\n      client_name: c.Client_Name,\n      contact_person: c.Contact_Person || 'Sir/Madam',\n      client_email: c.Client_Email || '',\n      staff_name: c.Assigned_Staff || cfg.firm_name,\n      staff_email: c.Staff_Email || '',\n      compliance_id: String(r.Compliance_ID).trim(),\n      compliance_name: r.Compliance_Name,\n      period: r.Period,\n      due_date: iso(due),\n      due_date_display: pretty(due),\n      days_left: daysLeft,\n      status: st.status,\n      remarks: st.remarks,\n      documents_required: r.Documents_Required || '',\n      notes: r.Notes || '',\n      stage: stageFor(daysLeft),\n      // Clients are chased only while documents are still pending with them\n      send_client_reminder: pending && !!c.Client_Email && clientReminderDue(daysLeft),\n      escalate_to_partner: daysLeft < 0,\n      firm_name: cfg.firm_name,\n      partner_email: cfg.partner_email,\n      test_mode: cfg.test_mode === true || norm(cfg.test_mode) === 'true',\n      test_email: cfg.test_email\n    });\n  }\n}\n\nout.sort((a, b) => a.days_left - b.days_left || a.client_name.localeCompare(b.client_name));\n\nif (out.length === 0) {\n  return [{ json: { no_items: true, send_client_reminder: false, run_date: iso(run),\n    firm_name: cfg.firm_name, partner_email: cfg.partner_email,\n    test_mode: cfg.test_mode === true || norm(cfg.test_mode) === 'true' } }];\n}\nreturn out.map(j => ({ json: j }));\n"
+      },
+      "id": "0a91068a-3d71-4822-abf7-98e19c13ef8b",
+      "name": "Find Due Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.send_client_reminder }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "id": "7038b86c-e4e1-46a4-a539-607aaa6c24ce"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "d0b2758a-093b-467c-94eb-9cccf2c574ee",
+      "name": "Client Reminder Due?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1520,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an assistant at {{ $json.firm_name }}, a firm of Chartered Accountants in India. Write a short email body reminding a client about a statutory compliance deadline.\n\nClient: {{ $json.client_name }}\nContact person: {{ $json.contact_person }}\nCompliance: {{ $json.compliance_name }}\nPeriod: {{ $json.period }}\nDue date: {{ $json.due_date_display }}\nDays left: {{ $json.days_left }} (a negative number means it is overdue)\nStage: {{ $json.stage }}\nDocuments or information needed from the client (separated by ;): {{ $json.documents_required }}\nStaff member handling this client: {{ $json.staff_name }}\n\nRules:\n- Greet the contact person by name.\n- Match the tone to the stage: warm for \"Friendly reminder\", polite but firm for \"Reminder\", clearly urgent for \"Urgent\" or \"Due today\", serious but respectful for \"Overdue\".\n- List the documents needed as short bullet points, each line starting with \"- \".\n- Ask the client to send the documents by replying to this email or on WhatsApp to the staff member.\n- If the stage is \"Overdue\" or \"Due today\", say that late fees and interest may apply. Do not quote any amount, rate or section number.\n- Do not invent facts, dates or amounts that are not given above.\n- Under 140 words. Plain text only: no subject line, no markdown, no headings.\n- Sign off with: Regards, {{ $json.staff_name }}, {{ $json.firm_name }} (each on its own line).",
+        "batching": {}
+      },
+      "id": "82e981c2-139e-4095-9401-3aec43b8769e",
+      "name": "AI Draft Reminder",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1744,
+        128
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "id": "6d829142-a453-4f09-8119-049ca40e6ce2",
+      "name": "Google Gemini Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1816,
+        360
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "bSZXq1CoaiK4VObh",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ===== Prepare Email =====\n// Takes the AI draft (or a fallback template if the AI step failed),\n// builds subject, recipients and HTML. Test mode sends everything to test_email.\nconst d = $('Find Due Items').item.json;\nlet body = String(($json && $json.text) || '').trim();\nlet draftedBy = 'AI (Gemini)';\n\n// Remove any subject line or markdown the model may have added\nbody = body.replace(/^subject:.*$/im, '').replace(/\\*\\*/g, '').replace(/^#+\\s*/gm, '').trim();\n\nif (!body || ($json && $json.error)) {\n  draftedBy = 'Template (AI unavailable)';\n  const docs = String(d.documents_required || '').split(';').map(s => s.trim()).filter(Boolean)\n    .map(s => `- ${s.charAt(0).toUpperCase() + s.slice(1)}`).join('\\n');\n  const timing = d.days_left < 0\n    ? `was due on ${d.due_date_display} and is now ${-d.days_left} day(s) overdue. Late fees and interest may apply, so please treat this as urgent.`\n    : d.days_left === 0\n      ? `is due today (${d.due_date_display}).`\n      : `is due on ${d.due_date_display} (${d.days_left} day(s) from today).`;\n  body = `Dear ${d.contact_person},\\n\\nThis is a reminder that ${d.compliance_name} for ${d.period} ${timing}\\n\\n` +\n    `To complete the filing, please share:\\n${docs}\\n\\n` +\n    `You can reply to this email or send the documents to ${d.staff_name} on WhatsApp.\\n\\n` +\n    `Regards,\\n${d.staff_name}\\n${d.firm_name}`;\n}\n\nconst esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst tag = { 'Overdue': 'OVERDUE', 'Due today': 'Due today', 'Urgent': 'Urgent',\n              'Reminder': 'Reminder', 'Friendly reminder': 'Reminder' }[d.stage] || 'Reminder';\nconst testMode = d.test_mode === true;\n\nconst realTo = d.client_email;\nconst realCc = [d.staff_email, d.escalate_to_partner ? d.partner_email : '']\n  .filter(Boolean).join(',');\n\nconst subject = `${testMode ? '[TEST] ' : ''}${tag}: ${d.compliance_name} (${d.period}) due ${d.due_date_display} - ${d.client_name}`;\nconst colour = d.days_left < 0 ? '#C00000' : d.days_left <= 1 ? '#E26B0A' : '#1F4E79';\n\nconst banner = testMode\n  ? `<div style=\"background:#FFF2CC;border:1px solid #BF9000;padding:8px;margin-bottom:12px;font-size:12px\">` +\n    `<b>TEST MODE</b> - live run would send to: ${esc(realTo)}${realCc ? ' | cc: ' + esc(realCc) : ''}</div>`\n  : '';\n\nconst html = `<div style=\"font-family:Arial,sans-serif;font-size:14px;color:#222;max-width:600px\">${banner}` +\n  `<div style=\"border-left:4px solid ${colour};padding:6px 12px;margin-bottom:12px;background:#F7F9FC\">` +\n  `<b>${esc(d.compliance_name)}</b> | ${esc(d.period)} | Due: <b>${esc(d.due_date_display)}</b></div>` +\n  `${esc(body).replace(/\\n/g, '<br>')}` +\n  `<p style=\"font-size:11px;color:#888;margin-top:20px\">Automated compliance reminder from ${esc(d.firm_name)}. ` +\n  `If the documents are already shared, please ignore this email.</p></div>`;\n\nreturn {\n  json: {\n    ...d,\n    to: testMode ? d.test_email : realTo,\n    cc: testMode ? '' : realCc,\n    subject,\n    html,\n    body_text: body,\n    drafted_by: draftedBy,\n    mode: testMode ? 'TEST' : 'LIVE'\n  }\n};\n"
+      },
+      "id": "ab411797-2580-449a-a4a9-d250fda39157",
+      "name": "Prepare Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2096,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "ccList": "={{ $json.cc }}",
+          "senderName": "={{ $json.firm_name }}"
+        }
+      },
+      "id": "e56f932f-4d10-426a-8b9c-d687fda7fe39",
+      "name": "Send Reminder (Gmail)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2320,
+        128
+      ],
+      "webhookId": "8f735207-5d9a-4fa0-8da0-e8a214818874",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "fxGOih1WwdH9vN3D",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ===== Build Log Row =====\n// One row per email sent, written to the Reminder_Log sheet (audit trail).\nconst p = $('Prepare Email').item.json;\nreturn {\n  json: {\n    Timestamp: $now.setZone('Asia/Kolkata').toFormat('yyyy-MM-dd HH:mm:ss'),\n    Run_Date: p.run_date,\n    Client_ID: p.client_id,\n    Client_Name: p.client_name,\n    Compliance_ID: p.compliance_id,\n    Compliance: p.compliance_name,\n    Period: p.period,\n    Due_Date: p.due_date,\n    Days_Left: p.days_left,\n    Stage: p.stage,\n    Sent_To: p.to + (p.cc ? ` (cc: ${p.cc})` : ''),\n    Mode: p.mode,\n    Drafted_By: p.drafted_by,\n    Message_ID: ($json && $json.id) || ''\n  }\n};\n"
+      },
+      "id": "13fe56d4-2172-4092-bb2e-a658857cabba",
+      "name": "Build Log Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2544,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "={{ $('Config').first().json.sheet_url }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Reminder_Log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Run_Date",
+              "displayName": "Run_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Client_ID",
+              "displayName": "Client_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Client_Name",
+              "displayName": "Client_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Compliance_ID",
+              "displayName": "Compliance_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Compliance",
+              "displayName": "Compliance",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Period",
+              "displayName": "Period",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Due_Date",
+              "displayName": "Due_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Days_Left",
+              "displayName": "Days_Left",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Stage",
+              "displayName": "Stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Sent_To",
+              "displayName": "Sent_To",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Mode",
+              "displayName": "Mode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Drafted_By",
+              "displayName": "Drafted_By",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Message_ID",
+              "displayName": "Message_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "c451450e-5017-46a8-a647-5bd613e5a864",
+      "name": "Append to Reminder_Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2768,
+        128
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "V7HvgRfpSplgCcJr",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Build Partner Digest =====\n// One summary email per run for the partner: everything open, overdue first.\nconst items = $input.all().map(i => i.json);\nconst first = items[0] || {};\nconst esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst rows = items.filter(i => !i.no_items);\n\nconst overdue = rows.filter(r => r.days_left < 0);\nconst today = rows.filter(r => r.days_left === 0);\nconst upcoming = rows.filter(r => r.days_left > 0);\nconst chased = rows.filter(r => r.send_client_reminder).length;\n\nconst th = 'style=\"background:#1F4E79;color:#fff;padding:6px;text-align:left;font-size:12px\"';\nconst td = 'style=\"padding:6px;border-bottom:1px solid #ddd;font-size:12px\"';\n\nfunction table(title, list, colour) {\n  if (!list.length) return '';\n  const body = list.map(r =>\n    `<tr><td ${td}><b style=\"color:${colour}\">${r.days_left < 0 ? (-r.days_left) + ' d late' : r.days_left === 0 ? 'Today' : r.days_left + ' d'}</b></td>` +\n    `<td ${td}>${esc(r.due_date_display)}</td><td ${td}>${esc(r.client_name)}</td>` +\n    `<td ${td}>${esc(r.compliance_name)}<br><span style=\"color:#888\">${esc(r.period)}</span></td>` +\n    `<td ${td}>${esc(r.status)}${r.remarks ? '<br><span style=\"color:#888\">' + esc(r.remarks) + '</span>' : ''}</td>` +\n    `<td ${td}>${esc(r.staff_name)}</td><td ${td}>${r.send_client_reminder ? 'Yes' : '-'}</td></tr>`).join('');\n  return `<h3 style=\"color:${colour};margin:18px 0 6px\">${title} (${list.length})</h3>` +\n    `<table style=\"border-collapse:collapse;width:100%\"><tr><th ${th}>Days</th><th ${th}>Due date</th>` +\n    `<th ${th}>Client</th><th ${th}>Compliance</th><th ${th}>Status</th><th ${th}>Staff</th>` +\n    `<th ${th}>Client chased today</th></tr>${body}</table>`;\n}\n\nconst summary = rows.length\n  ? `<p><b>${overdue.length}</b> overdue &nbsp;|&nbsp; <b>${today.length}</b> due today &nbsp;|&nbsp; ` +\n    `<b>${upcoming.length}</b> due soon &nbsp;|&nbsp; <b>${chased}</b> client reminder(s) sent today</p>`\n  : '<p>No open compliances in the look-ahead window. Nothing to chase today.</p>';\n\nconst html = `<div style=\"font-family:Arial,sans-serif;color:#222;max-width:900px\">` +\n  `<h2 style=\"color:#1F4E79;margin-bottom:4px\">Compliance status - ${esc(first.run_date)}</h2>` +\n  `<div style=\"color:#666;font-size:12px\">${esc(first.firm_name)} | Mode: ${first.test_mode ? 'TEST' : 'LIVE'}</div>` +\n  summary +\n  table('Overdue', overdue, '#C00000') +\n  table('Due today', today, '#E26B0A') +\n  table('Due in the coming days', upcoming, '#1F4E79') +\n  `<p style=\"font-size:11px;color:#888;margin-top:20px\">\"Docs Received\" items are not chased with the client; ` +\n  `they are shown here so the staff member files them on time.</p></div>`;\n\nreturn [{\n  json: {\n    to: first.partner_email,\n    subject: `${first.test_mode ? '[TEST] ' : ''}Daily compliance digest ${first.run_date}: ` +\n      `${overdue.length} overdue, ${today.length} due today, ${upcoming.length} upcoming`,\n    html,\n    overdue: overdue.length, due_today: today.length, upcoming: upcoming.length, client_reminders: chased\n  }\n}];\n"
+      },
+      "id": "8d0dee5e-2c0f-4fce-a290-045926e2b83e",
+      "name": "Build Partner Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2048,
+        784
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Config').first().json.test_mode ? $('Config').first().json.test_email : $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "1d0b4e52-1034-44d1-9e66-a59be7453889",
+      "name": "Send Digest to Partner",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2272,
+        784
+      ],
+      "webhookId": "11fa5b81-ab64-428f-801b-67c8f121b55b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "fxGOih1WwdH9vN3D",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Daily 9 AM (IST)": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read Clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Demo Now": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Clients": {
+      "main": [
+        [
+          {
+            "node": "Read Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Calendar": {
+      "main": [
+        [
+          {
+            "node": "Read Status Tracker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Status Tracker": {
+      "main": [
+        [
+          {
+            "node": "Find Due Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Due Items": {
+      "main": [
+        [
+          {
+            "node": "Client Reminder Due?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build Partner Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Client Reminder Due?": {
+      "main": [
+        [
+          {
+            "node": "AI Draft Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Draft Reminder": {
+      "main": [
+        [
+          {
+            "node": "Prepare Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Draft Reminder",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Email": {
+      "main": [
+        [
+          {
+            "node": "Send Reminder (Gmail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reminder (Gmail)": {
+      "main": [
+        [
+          {
+            "node": "Build Log Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Log Row": {
+      "main": [
+        [
+          {
+            "node": "Append to Reminder_Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Partner Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Digest to Partner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "1dd584dc-ce34-46c8-a2a6-b58c3660bb36",
+  "meta": {
+    "instanceId": "1d691dafe284635fdcaf922fc924f7d0d79337666a26ac3c70a56207bd08e0b7"
+  },
+  "nodeGroups": [
+    {
+      "id": "9fed19c5-1d12-4e13-8811-67e67dfead69",
+      "name": "Find due compliances",
+      "nodeIds": [
+        "046d0183-71fd-4315-87f1-2b26f8bc7218",
+        "d42ee022-38cf-4ed3-8c62-aa173d0fe98e",
+        "35b01a15-7b52-4345-9898-664a4153f4a9",
+        "aeb4de12-c836-472c-9bcf-06e975ee67d2",
+        "0a91068a-3d71-4822-abf7-98e19c13ef8b"
+      ],
+      "description": "Reads clients, calendar and filing status from the sheet; lists open items with days left and reminder stage"
+    },
+    {
+      "id": "2742a9d6-84fb-409a-80dd-a2aa57470901",
+      "name": "Remind clients",
+      "nodeIds": [
+        "d0b2758a-093b-467c-94eb-9cccf2c574ee",
+        "82e981c2-139e-4095-9401-3aec43b8769e",
+        "6d829142-a453-4f09-8119-049ca40e6ce2",
+        "ab411797-2580-449a-a4a9-d250fda39157",
+        "e56f932f-4d10-426a-8b9c-d687fda7fe39",
+        "13fe56d4-2172-4092-bb2e-a658857cabba",
+        "c451450e-5017-46a8-a647-5bd613e5a864"
+      ],
+      "description": "Drafts a stage-appropriate email with Gemini, sends it (test mode redirects), and logs each send to Reminder_Log"
+    },
+    {
+      "id": "d34c50d3-2eca-4c4f-8ce2-b81235660273",
+      "name": "Brief the partner",
+      "nodeIds": [
+        "8d0dee5e-2c0f-4fce-a290-045926e2b83e",
+        "1d0b4e52-1034-44d1-9e66-a59be7453889"
+      ],
+      "description": "Sends the partner one daily digest of overdue, due-today and upcoming items"
+    }
+  ],
+  "id": "m42jVzBFvJZAoMkY",
+  "tags": []
+}
