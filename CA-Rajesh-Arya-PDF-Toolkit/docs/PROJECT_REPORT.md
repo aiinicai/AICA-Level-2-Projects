@@ -5,9 +5,9 @@
 | | |
 |---|---|
 | **Submitted by** | CA Rajesh Arya |
-| **Membership No.** | *[add]* |
-| **Batch** | *[add]* |
-| **Repository** | *[add GitHub link]* |
+| **Membership No.** | *581614* |
+| **Batch** | *B118* |
+| **Repository** | *https://github.com/aiinicai/AICA-Level-2-Projects/tree/main/CA-Rajesh-Arya-PDF-Toolkit* |
 
 > *If your batch requires the standard AICA declaration, insert it here.*
 
