@@ -9,8 +9,6 @@
 | **Batch** | *B118* |
 | **Repository** | *https://github.com/aiinicai/AICA-Level-2-Projects/tree/main/CA-Rajesh-Arya-PDF-Toolkit* |
 
-> *If your batch requires the standard AICA declaration, insert it here.*
-
 ---
 
 ## 1. Introduction
