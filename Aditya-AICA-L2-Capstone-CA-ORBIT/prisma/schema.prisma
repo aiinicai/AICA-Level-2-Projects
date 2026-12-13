@@ -1,0 +1,333 @@
+// CA ORBIT — Phase 1 schema
+// Every tenant-scoped model carries firmId. No query against these models
+// should ever run without scoping by firmId — see src/lib/tenant.ts.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  PARTNER
+  MANAGER
+  SENIOR
+  STAFF
+  CLIENT
+}
+
+enum EntityType {
+  INDIVIDUAL
+  PROPRIETORSHIP
+  PARTNERSHIP
+  LLP
+  COMPANY
+  TRUST
+  OTHER
+}
+
+enum ComplianceType {
+  GST // GSTR-3B specifically — see src/lib/complianceLabels.ts for display text
+  GSTR1
+  INCOME_TAX
+  TDS
+  ROC
+  TAX_AUDIT
+  STATUTORY_AUDIT
+  OTHER
+}
+
+enum ComplianceStatus {
+  DATA_REQUIRED
+  DATA_RECEIVED
+  AI_PROCESSING
+  STAFF_REVIEW
+  PARTNER_REVIEW
+  COMPLETED
+}
+
+enum TaskStatus {
+  OPEN
+  IN_PROGRESS
+  BLOCKED
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum AIInteractionType {
+  DOCUMENT_CLASSIFY
+  PRIORITY_EXPLAIN
+  GST_REVIEW
+  ITR_REVIEW
+}
+
+model Firm {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users               User[]
+  clients             Client[]
+  complianceItems     ComplianceItem[]
+  tasks               Task[]
+  documents           Document[]
+  auditLogs           AuditLog[]
+  aiInteractions      AIInteraction[]
+  fees                Fee[]
+  feeReminders        FeeReminder[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  firmId       String
+  firm         Firm     @relation(fields: [firmId], references: [id])
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         UserRole
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  clientsManaged     Client[]          @relation("RelationshipManager")
+  assignedCompliance ComplianceItem[]  @relation("ComplianceAssignee")
+  assignedTasks      Task[]            @relation("TaskAssignee")
+  uploadedDocuments  Document[]        @relation("DocumentUploader")
+  auditLogs          AuditLog[]
+  aiInteractions     AIInteraction[]
+  feesRecorded       Fee[]             @relation("FeeCreatedBy")
+  remindersLogged    FeeReminder[]     @relation("ReminderCreatedBy")
+
+  @@index([firmId])
+}
+
+model Client {
+  id                   String     @id @default(cuid())
+  firmId               String
+  firm                 Firm       @relation(fields: [firmId], references: [id])
+  name                 String
+  entityType           EntityType
+  pan                  String?
+  gstin                String?
+  tan                  String?
+  cin                  String?
+  industry             String?
+  mobile               String?
+  email                String?
+  // Manually set on /invoices — deliberately NOT derived from whether a Fee
+  // exists (that made every client show "Yes" as soon as any fee was
+  // logged, which isn't what "invoice raised" actually means to the firm).
+  invoiceRaised        Boolean    @default(false)
+  invoiceRaisedAt      DateTime?
+  relationshipManagerId String?
+  relationshipManager  User?      @relation("RelationshipManager", fields: [relationshipManagerId], references: [id])
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  complianceItems ComplianceItem[]
+  tasks           Task[]
+  documents       Document[]
+  fees            Fee[]
+  feeReminders    FeeReminder[]
+
+  @@index([firmId])
+}
+
+/**
+ * A single fee/billing entry for a client. Deliberately simple for Phase 1
+ * (not a full invoice/partial-payment ledger): `received` is a single
+ * tick — when true, this amount stops counting toward the client's /
+ * firm's outstanding total. Amount is stored as whole Rupees (Int) rather
+ * than Decimal to avoid Prisma Decimal's serialization friction across the
+ * Server->Client Component boundary; revisit if paise-level precision or
+ * partial payments are ever needed.
+ */
+model Fee {
+  id          String    @id @default(cuid())
+  firmId      String
+  firm        Firm      @relation(fields: [firmId], references: [id])
+  clientId    String
+  client      Client    @relation(fields: [clientId], references: [id])
+  description String
+  amount      Int
+  received    Boolean   @default(false)
+  receivedAt  DateTime?
+  createdById String
+  createdBy   User      @relation("FeeCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([firmId])
+  @@index([clientId])
+}
+
+enum ReminderMode {
+  EMAIL // "Mail"
+  MSG // "Msg" — WhatsApp/SMS/text-style follow-up
+  POST // physical/courier post
+}
+
+/** A log entry each time someone follows up with a client about an
+ * outstanding fee. Drives the "Invoice Raised" dashboard view (date of
+ * last reminder + its mode, per client). */
+model FeeReminder {
+  id          String       @id @default(cuid())
+  firmId      String
+  firm        Firm         @relation(fields: [firmId], references: [id])
+  clientId    String
+  client      Client       @relation(fields: [clientId], references: [id])
+  mode        ReminderMode
+  sentAt      DateTime     @default(now())
+  notes       String?
+  createdById String
+  createdBy   User         @relation("ReminderCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime     @default(now())
+
+  @@index([firmId])
+  @@index([clientId])
+}
+
+model ComplianceItem {
+  id           String            @id @default(cuid())
+  firmId       String
+  firm         Firm              @relation(fields: [firmId], references: [id])
+  clientId     String
+  client       Client            @relation(fields: [clientId], references: [id])
+  type         ComplianceType
+  period       String
+  dueDate      DateTime
+  status       ComplianceStatus  @default(DATA_REQUIRED)
+  assigneeId   String?
+  assignee     User?             @relation("ComplianceAssignee", fields: [assigneeId], references: [id])
+  notes        String?
+  // GST filing status tracker (Phase 2 "GST Filing Review") — only ever
+  // populated for type GST (GSTR-3B) / GSTR1 items; stays null/false for
+  // every other compliance type. gstReviewNote is computed once when the
+  // filing is saved (AI narration, or a deterministic fallback if the AI
+  // call fails/is unavailable), not regenerated on every page view.
+  gstFiled       Boolean   @default(false)
+  gstFilingDate  DateTime?
+  gstArn         String?
+  gstReviewNote  String?
+  // ITR filing status tracker (Phase 2 "ITR Filing Review") — only ever
+  // populated for type INCOME_TAX items. Deliberately simpler than the GST
+  // tracker above: the user asked for just a Yes/No, no filing date or
+  // acknowledgement number — so there's no timeliness claim to make, only
+  // an overdue-if-unfiled flag computed from the existing dueDate.
+  itrFiled       Boolean   @default(false)
+  itrReviewNote  String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  tasks              Task[]
+  documents          Document[]
+  checklistItems     DocumentChecklistItem[]
+
+  @@index([firmId])
+  @@index([clientId])
+  @@index([status])
+  @@index([dueDate])
+}
+
+model DocumentChecklistItem {
+  id               String          @id @default(cuid())
+  complianceItemId String
+  complianceItem   ComplianceItem  @relation(fields: [complianceItemId], references: [id])
+  label            String
+  required         Boolean         @default(true)
+  received         Boolean         @default(false)
+  documentId       String?
+  document         Document?       @relation(fields: [documentId], references: [id])
+  createdAt        DateTime        @default(now())
+
+  @@index([complianceItemId])
+}
+
+model Task {
+  id               String          @id @default(cuid())
+  firmId           String
+  firm             Firm            @relation(fields: [firmId], references: [id])
+  clientId         String?
+  client           Client?         @relation(fields: [clientId], references: [id])
+  complianceItemId String?
+  complianceItem   ComplianceItem? @relation(fields: [complianceItemId], references: [id])
+  title            String
+  description      String?
+  assigneeId       String?
+  assignee         User?           @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  status           TaskStatus      @default(OPEN)
+  priority         TaskPriority    @default(MEDIUM)
+  dueDate          DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([firmId])
+  @@index([assigneeId])
+  @@index([status])
+}
+
+model Document {
+  id               String          @id @default(cuid())
+  firmId           String
+  firm             Firm            @relation(fields: [firmId], references: [id])
+  clientId         String?
+  client           Client?         @relation(fields: [clientId], references: [id])
+  complianceItemId String?
+  complianceItem   ComplianceItem? @relation(fields: [complianceItemId], references: [id])
+  fileName         String
+  storagePath      String
+  mimeType         String
+  sizeBytes        Int
+  uploadedById     String
+  uploadedBy       User            @relation("DocumentUploader", fields: [uploadedById], references: [id])
+  aiDocumentType   String?
+  aiExtractedData  Json?
+  aiConfidence     Float?
+  createdAt        DateTime        @default(now())
+
+  checklistLinks DocumentChecklistItem[]
+
+  @@index([firmId])
+  @@index([clientId])
+}
+
+model AIInteraction {
+  id         String             @id @default(cuid())
+  firmId     String
+  firm       Firm               @relation(fields: [firmId], references: [id])
+  userId     String?
+  user       User?              @relation(fields: [userId], references: [id])
+  type       AIInteractionType
+  input      Json
+  output     Json
+  confidence Float?
+  createdAt  DateTime           @default(now())
+
+  @@index([firmId])
+  @@index([type])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  firmId     String
+  firm       Firm     @relation(fields: [firmId], references: [id])
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([firmId])
+  @@index([entityType, entityId])
+}
