@@ -1,0 +1,50 @@
+# Builds the Android APK and the Windows desktop app on GitHub's servers.
+# Push this folder to a GitHub repo, then open the "Actions" tab -> "Build Utility Hub"
+# -> "Run workflow". When it finishes, download the APK / Windows zip from the run's "Artifacts".
+name: Build Utility Hub
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+env:
+  PYTHONUTF8: 1
+  FLET_CLI_NO_RICH_OUTPUT: 1
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Flet CLI
+        run: pip install "flet[all]==1.1.4"
+      - name: Build APK
+        run: flet build apk --yes --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UtilityHub-android-apk
+          path: build/apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Flet CLI
+        run: pip install "flet[all]==1.1.4"
+      - name: Build Windows app
+        run: flet build windows --yes --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UtilityHub-windows
+          path: build/windows
