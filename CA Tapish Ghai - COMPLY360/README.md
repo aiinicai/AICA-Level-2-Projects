@@ -2,6 +2,8 @@
 
 AICA Level 2 Project | CA Tapish Ghai
 
+Video walkthrough and executable (comply360.exe): [Google Drive folder](https://drive.google.com/drive/folders/1Tmu48KiFiuXwUf3fgQPOAhEb4kPo9uqY?usp=sharing)
+
 ## In one line
 
 An offline-first Windows desktop application that tracks every statutory compliance (GST, Direct Tax, Payroll & HR, ROC & Corporate Law) for a CA firm and its client entities, with a Maker - Checker - Reviewer workflow, automatic due dates, dashboards and a full audit trail.
