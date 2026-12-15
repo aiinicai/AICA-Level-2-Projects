@@ -4,7 +4,7 @@
 
 **Author:** Huzefa Khoj Dakorwala 
 
-Batch:** AICA-L2-B130-Kuwait
+**Batch:** AICA-L2-B130-Kuwait
 
 An offline billing system for gold and jewellery shops. It calculates each bill from gold weight, karat rate, making charges and stone charges, prints an invoice, and keeps a searchable record of past bills. Amounts are in Kuwaiti Dinar, to 3 decimals (1 fils).
 
