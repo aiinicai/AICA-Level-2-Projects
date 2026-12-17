@@ -1,61 +1,53 @@
-# Month-End MIS & Audit Analytics Tool for a Textile Processing Unit
+# PeerReady – Peer Review Readiness Assessor
 
-**AICA Level 2 Capstone Project** | CA Abhishek Jain | Batch [__], [City]
+**ICAI AICA Level 2 – Individual Capstone Project**
+Participant: CA Nikhil Sunil Bhate · Membership No. 141885 · Batch AICA-L2-B128 (Pune)
 
-**Video walkthrough:** [ADD YOUTUBE UNLISTED / DRIVE LINK]
+PeerReady helps a Chartered Accountant practice unit find and fix gaps **before** its ICAI peer review.
+It reads the firm's Quality Control manual and engagement files with AI. It then tests the firm's registers against a
+checklist built on the **Peer Review Guidelines, 2022 – Form 1 Part B (General Controls, based on SQC 1)**
+and selects a reviewer-style sample of assurance engagements. It produces a readiness score, a gap register,
+a remediation plan and a Word report.
 
-## In one line
-A Windows desktop tool that turns a month's trial balance into a GST-inclusive and GST-exclusive P&L, process-wise profitability, receivable/payable exceptions, ageing with MSME s.43B(h) checks, TB ratio analysis and tax-audit ledger scrutiny, as Excel and PDF reports, in minutes.
+Link for video is: https://drive.google.com/file/d/1FpI2SQrwUHRAEh2c4gRi0i9dZpVQmAQt/view?usp=sharing
 
-## The problem
-A dyeing & printing job-work unit with four process lines keeps its books in accounting software. Every month the CA team rebuilt the P&L in Excel by hand, prepared GST-inclusive and GST-exclusive views separately, allocated common costs to each process line manually, and found receivable/payable problems (credit balances in debtors, MSME dues past 45 days, round sums, duplicates) only at year-end. Ledger scrutiny for the tax audit was also manual.
+|||
+|-|-|
+|AI|Offline keyword engine by default (no key, no credits); optional Google Gemini (AI Studio key) for QC-manual mapping, document classification and summary drafting; Claude Skill for drafting missing policies|
+|Action pack|Every gap gets an owner and a target date; one click exports calendar reminders (.ics), draft e-mails to each partner (.eml) and a plan for the Tracker|
+|PeerReady Tracker|Installable **offline PWA** for partners: import the plan, update status and comments, export progress – which PeerReady reads back into a completion dashboard|
+|Controls|Human-in-the-loop review of every AI result; AI quotes checked against the source; all numbers rule-based; progress files validated|
+|Stack|Python, Streamlit, pandas, python-docx, Plotly; PWA in HTML/CSS/JavaScript (manifest + service worker); config in YAML|
+|Data|**Synthetic only** – fictional firm "Ledgerwise \& Co. (SAMPLE)" with seeded gaps and an answer key|
+|Tests|26 automated tests; full scan finds all 22 seeded gaps with zero false positives; browser round-trip test app → Tracker → app|
 
-## The solution
-Attach the Excel exports, type the few figures that are not in the books (consumption of colour, coal, power, gas, diesel; labour and master salary; production metres) and press Run.
+## Run it (Windows)
 
-| Module | Output | Value for the CA |
-| --- | --- | --- |
-| Monthly P&L | Without / with GST, month-wise, YTD, per metre | Management MIS in minutes |
-| Master-wise P&L | Profit per process line with the allocation driver of each line | Pricing and capacity decisions |
-| Debtors & Creditors Exceptions | Severity-rated exceptions with suggested action | Clean-up before audit |
-| Ageing | Buckets, provision matrix, MSME 45-day check, TB reconciliation | s.43B(h) and bad-debt review |
-| TB Analysis | Integrity checks, abnormal balances, ratios, expense trend | Bank / credit review |
-| Ledger Scrutiny | s.40A(3), 269ST, 269SS, TDS thresholds, round sums, holidays, duplicates | Tax audit (Form 3CD) support |
-| Mapping Master | Ledger to P&L head, treatment, GST rate; new ledgers flagged | No code change when the chart of accounts changes |
+1. Install Python 3.10+ (tick **Add to PATH**).
+2. Open `02\\\\\\\\\\\\\\\_Source\\\\\\\\\\\\\\\_Code` and double-click **`start\\\\\\\\\\\\\\\_app.bat`**. The first run installs the packages.
+3. The browser opens at `http://localhost:8501`. Choose **Sample firm (demo)**.
+4. Optional: choose **Google Gemini** in the sidebar and paste an AI Studio key (the app works fully without it).
+5. Tracker: double-click **`start\\\\\\\\\\\\\\\_tracker.bat`** (opens http://localhost:8600) – or deploy `pwa\\\\\\\\\\\\\\\_tracker` (see `DEPLOY\\\\\\\\\\\\\\\_PWA.md`).
 
-Built-in controls: TB tie-out (TB profit to P&L profit, difference must be nil), unmapped / new ledger flags, purchase vs consumption test, colour / chemical swap test, totals check.
+Mac/Linux: `pip install -r requirements.txt \\\\\\\\\\\\\\\&\\\\\\\\\\\\\\\& streamlit run app.py`
 
-## How AI was used (AICA Level 2 learning applied)
-- **AI agent as developer (Modules 1, 2, 10):** I wrote the requirements and accounting rules in plain language; Claude, an AI coding agent, generated, tested and revised the code over several iterations. Prompts are in `02_Prompts`.
-- **Python for CAs (Module 6):** pandas, openpyxl, reportlab, Tkinter; packaged as one .exe with PyInstaller.
-- **Data confidentiality (Module 2):** the tool runs offline on the office PC with no internet or API calls. Everything in this submission is synthetic; no client is identifiable.
+## Folder map
 
-My role: problem definition, accounting / GST rules, allocation bases, scrutiny limits, validation of outputs against the trial balance. AI's role: writing and debugging the code and drafting the user guide.
+|Folder|Contents|
+|-|-|
+|`01\\\\\\\\\\\\\\\_Prompt`|Prompts used to build the project|
+|`02\\\\\\\\\\\\\\\_Source\\\\\\\\\\\\\\\_Code`|App (`app.py`), engine (incl. `actionpack.py`), config, sample data, tests, Claude Skill, `pwa\\\\\\\\\\\\\\\_tracker/` (offline PWA)|
+|`03\\\\\\\\\\\\\\\_User\\\\\\\\\\\\\\\_Guide`|User guide (Word)|
+|`04\\\\\\\\\\\\\\\_Project\\\\\\\\\\\\\\\_Report`|Project report (Word)|
+|`05\\\\\\\\\\\\\\\_Test\\\\\\\\\\\\\\\_Evidence`|Test cases, pytest log, screenshots, sample outputs|
+|`06\\\\\\\\\\\\\\\_Presentation`|Presentation deck and video script|
 
-## Folder guide
-| Folder | Contents |
-| --- | --- |
-| `01_Project_Summary` | Project summary document |
-| `02_Prompts` | Prompts and requirements given to the AI |
-| `03_Example_Files` | Synthetic input Excel files and the reports the tool produced from them |
-| `04_Source_Code` | Python source, build files, configuration |
-| `05_Executable` | How to get / build MISTool.exe |
-| `06_Supporting_Docs` | User guide |
-| `07_Video` | Script of the video walkthrough |
+## Important
 
-## Run it
-```
-cd 04_Source_Code
-pip install -r requirements.txt
-python mis_app.py
-```
-Or double-click `build.bat` on Windows to create `dist\MISTool.exe`. Command-line examples are in `04_Source_Code/README.md`.
+A self-assessment aid only. It is not a peer review and expresses no opinion. Parameters marked `verify` in
+`02\\\\\\\\\\\\\\\_Source\\\\\\\\\\\\\\\_Code/config/rules.yaml` (CPE hours, audit ceilings, UDIN period, file-assembly period, sample size)
+must be confirmed from current ICAI and statutory sources before use on a real practice unit.
 
-## Future scope
-- Pull the trial balance straight from Tally through an MCP connector (Modules 5 and 10).
-- Email the monthly MIS to management automatically with n8n (Module 9).
-- Owner's web dashboard on Lovable + Supabase (Module 7).
-- The same approach for a saree manufacturer's production MIS: work-in-process by stage, yarn requirement vs stock, unsold stock and repeat demand.
+*Declaration: this project is my original work prepared for the AICA Level 2 Certificate Course. I accept ICAI's terms on
+ownership and publication of submitted projects.*
 
-## Declaration
-This tool was designed, specified, tested and validated by me for use in my practice. The code was generated with Claude, an AI coding agent, from my requirements, as taught in AICA Level 2. All data in this submission is synthetic.
