@@ -1,0 +1,87 @@
+# ForeignAsset Workbench - rulebook (machine-readable)
+# Status markers:  WS = well-settled | CP = contested / practice varies | US = unsettled
+# "verify" = could not be checked against a primary source; confirm before filing.
+
+meta:
+  version: "1.0"
+  prepared_on: "2026-12-12"
+  law: "Income-tax Act, 1961 (AY 2026-27)"
+  note: "ITR-2 AY 2026-27 instruction PDF was not retrievable; paragraph/page numbers are NOT verified."
+
+periods:
+  fa_start: "2025-01-01"      # Schedule FA = calendar year   [WS]
+  fa_end:   "2025-12-31"
+  fsi_start: "2025-04-01"     # Schedule FSI / TR = financial year   [WS]
+  fsi_end:   "2026-03-31"
+  assessment_year: "2026-27"
+
+fx:
+  rate_type: "SBI telegraphic transfer buying rate"
+  max_lookback_days: 10       # last published rate on or before the required date [CP]
+  source_url: "https://raw.githubusercontent.com/sahilgupta/sbi-fx-ratekeeper/main/csv_files/SBI_REFERENCE_RATES_{cur}.csv"
+  source_note: "Community archive (MIT licence) of SBI's daily card-rate PDFs. Not an SBI or CBDT service."
+
+# ---- Choices where the law or practice is not uniform. Change here, not in code. ----
+choices:
+  peak_method: fc_peak_then_convert     # or inr_daily_max (highest daily rupee value)          [CP]
+  gross_amount_rate: closing_date       # A1/A2/A3 income: closing_date (31-Dec) or transaction_date [CP]
+  proceeds_rate: closing_date           # sale proceeds: closing_date or transaction_date        [US]
+  a2_balance_basis: total_account_value # or cash_only                                          [CP]
+  lot_method: fifo                      # or specified_lot_then_fifo (uses lot_ref column)      [CP]
+  espp_initial_value: fmv               # or paid (price actually paid)                         [CP]
+  peak_includes_same_day_sales: true    # shares sold on a day still count for that day's peak  [US]
+
+tables:
+  A1:
+    title: "Foreign Depository Accounts"
+    columns: ["Country name", "Country code", "Name of financial institution", "Address of financial institution",
+              "ZIP code", "Account number", "Status", "Account opening date", "Peak balance during the period",
+              "Closing balance", "Gross interest paid/credited during the period"]
+  A2:
+    title: "Foreign Custodial Accounts"
+    columns: ["Country name", "Country code", "Name of financial institution", "Address of financial institution",
+              "ZIP code", "Account number", "Status", "Account opening date", "Peak balance during the period",
+              "Closing balance", "Gross amount paid/credited during the period"]
+  C:
+    title: "Immovable Property"
+  A3:
+    title: "Foreign Equity and Debt Interest"
+    columns: ["Country name", "Country code", "Name of entity", "Address of entity", "ZIP code", "Nature of entity",
+              "Date of acquiring the interest", "Initial value of the investment",
+              "Peak value of investment during the period", "Closing value",
+              "Total gross amount paid/credited with respect to the holding",
+              "Total gross proceeds from sale or redemption"]
+
+# Rate date used for each column (the date on which the SBI TT buying rate is taken)
+rate_dates:
+  peak: "date on which the peak arose"                  # [WS]
+  initial: "date of acquisition / investment"           # [WS]
+  closing: "31 December of the calendar year"           # [WS]
+  gross_amount: "see choices.gross_amount_rate"         # [CP]
+  proceeds: "see choices.proceeds_rate"                 # [US]
+
+fsi:
+  # Rule 115 specified dates (income) and Rule 128(5) (foreign tax)
+  dividend_rate_date: prev_month_end        # Rule 115 Expl.2(e)   [WS]
+  interest_rate_date: previous_year_end     # other sources, not interest on securities: Expl.2(c) [WS for bank deposits]
+  tax_rate_date: prev_month_end             # Rule 128(5)(ii)      [WS]
+  relief_section: "90"
+  treaty_cap:                               # ceiling on creditable foreign tax - verify against the DTAA text
+    "2":   { dividend: 0.25, interest: 0.15, article: "25", name: "India-USA DTAA" }
+    "971": { dividend: 0.10, interest: 0.125, article: "25", name: "India-UAE DTAA (verify)" }
+
+black_money:
+  threshold_inr: 2000000          # aggregate of assets other than immovable property - "does not exceed"  [WS]
+  penalty_inr: 1000000            # s.42 / s.43, per assessment year                                        [WS]
+  effective_from: "2024-10-01"
+  prosecution: "ss.49/50: rigorous imprisonment 6 months to 7 years and fine; same Rs 20 lakh carve-out inserted by Finance Act, 2026 (retrospective from 1-10-2024)"
+
+compliance:
+  ftc_form: "Form 67 (Rule 128) - applies to FY 2025-26. Form 44 (Rule 76, Income-tax Rules, 2026) applies from Tax Year 2026-27."
+  ftc_due: "2027-03-31"           # Rule 128(9): end of the assessment year, return filed u/s 139(1)/(4)
+  belated_return_due: "2026-12-31"
+  revised_return_free_till: "2026-12-31"
+  revised_return_last: "2027-03-31"   # fee u/s 234-I after 31-12-2026
+  fast_ds_last_date: "2026-12-31"     # FAST-DS 2026 (eligibility conditions apply)
+
+country_codes: { "2": "United States of America", "971": "United Arab Emirates", "44": "United Kingdom", "65": "Singapore" }   # ITR utility codes - verify in utility
