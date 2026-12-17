@@ -1,61 +1,33 @@
-# Month-End MIS & Audit Analytics Tool for a Textile Processing Unit
+# ForeignAsset Workbench - Schedule FA and Foreign Income
 
-**AICA Level 2 Capstone Project** | CA Abhishek Jain | Batch [__], [City]
+**Participant:**CA Nupura Rawal | **Membership No.:** 162495 | **AICA Level 2 Batch:** 128
 
-**Video walkthrough:** [ADD YOUTUBE UNLISTED / DRIVE LINK]
+A Streamlit app that reads foreign broker and bank statements, converts each value at the SBI TT buying rate for the required date, computes Schedule FA Tables A1, A2, A3 and C (immovable property) for calendar year 2025, prepares Schedules FSI and TR for FY 2025-26 with a Form 67 reminder, and flags Black Money Act exposure against the Rs 20 lakh relaxation. It also shows the average tax rate working, checks previous years' ITR JSON for omissions, and emails the reviewed result through n8n. AI is used only to read PDFs and to reword the memo note; all figures are computed by code after the user confirms the data. All data is synthetic.
 
-## In one line
-A Windows desktop tool that turns a month's trial balance into a GST-inclusive and GST-exclusive P&L, process-wise profitability, receivable/payable exceptions, ageing with MSME s.43B(h) checks, TB ratio analysis and tax-audit ledger scrutiny, as Excel and PDF reports, in minutes.
+## Run (Windows)
+1. Install Python 3.11+ (tick "Add to PATH").
+2. Double-click `02_Source_Code/start_app.bat`.
+3. Load a sample taxpayer, review, confirm, download.
 
-## The problem
-A dyeing & printing job-work unit with four process lines keeps its books in accounting software. Every month the CA team rebuilt the P&L in Excel by hand, prepared GST-inclusive and GST-exclusive views separately, allocated common costs to each process line manually, and found receivable/payable problems (credit balances in debtors, MSME dues past 45 days, round sums, duplicates) only at year-end. Ledger scrutiny for the tax audit was also manual.
+Publishing and hosting steps: `03_User_Guide/Deployment_and_Publishing_Guide.docx`. Email set-up: `07_n8n/n8n_Email_Guide.docx`.
 
-## The solution
-Attach the Excel exports, type the few figures that are not in the books (consumption of colour, coal, power, gas, diesel; labour and master salary; production metres) and press Run.
+**Hosted demo link:** [add after deployment]
 
-| Module | Output | Value for the CA |
-| --- | --- | --- |
-| Monthly P&L | Without / with GST, month-wise, YTD, per metre | Management MIS in minutes |
-| Master-wise P&L | Profit per process line with the allocation driver of each line | Pricing and capacity decisions |
-| Debtors & Creditors Exceptions | Severity-rated exceptions with suggested action | Clean-up before audit |
-| Ageing | Buckets, provision matrix, MSME 45-day check, TB reconciliation | s.43B(h) and bad-debt review |
-| TB Analysis | Integrity checks, abnormal balances, ratios, expense trend | Bank / credit review |
-| Ledger Scrutiny | s.40A(3), 269ST, 269SS, TDS thresholds, round sums, holidays, duplicates | Tax audit (Form 3CD) support |
-| Mapping Master | Ledger to P&L head, treatment, GST rate; new ledgers flagged | No code change when the chart of accounts changes |
+Tests (from this folder, after installing requirements): `python -m pytest 05_Test_Evidence/tests -v`
+The expected-results test recalculates the workbook with LibreOffice if present; otherwise it uses the pasted Python column.
 
-Built-in controls: TB tie-out (TB profit to P&L profit, difference must be nil), unmapped / new ledger flags, purchase vs consumption test, colour / chemical swap test, totals check.
-
-## How AI was used (AICA Level 2 learning applied)
-- **AI agent as developer (Modules 1, 2, 10):** I wrote the requirements and accounting rules in plain language; Claude, an AI coding agent, generated, tested and revised the code over several iterations. Prompts are in `02_Prompts`.
-- **Python for CAs (Module 6):** pandas, openpyxl, reportlab, Tkinter; packaged as one .exe with PyInstaller.
-- **Data confidentiality (Module 2):** the tool runs offline on the office PC with no internet or API calls. Everything in this submission is synthetic; no client is identifiable.
-
-My role: problem definition, accounting / GST rules, allocation bases, scrutiny limits, validation of outputs against the trial balance. AI's role: writing and debugging the code and drafting the user guide.
-
-## Folder guide
+## Folder map
 | Folder | Contents |
-| --- | --- |
-| `01_Project_Summary` | Project summary document |
-| `02_Prompts` | Prompts and requirements given to the AI |
-| `03_Example_Files` | Synthetic input Excel files and the reports the tool produced from them |
-| `04_Source_Code` | Python source, build files, configuration |
-| `05_Executable` | How to get / build MISTool.exe |
-| `06_Supporting_Docs` | User guide |
-| `07_Video` | Script of the video walkthrough |
+|---|---|
+| 00_Rulebook | Rulebook summary for CA verification (machine version: 02_Source_Code/rules.yaml) |
+| 01_Prompt | Prompts used |
+| 02_Source_Code | App, engine, rules, saved exchange rates |
+| 03_User_Guide | User guide |
+| 04_Project_Report | Project report |
+| 05_Test_Evidence | Test report, pytest tests and log, screenshots |
+| 06_Presentation | 7-slide deck, video script and tools list (Video_Script_and_Tools_Used.docx) |
+| 07_n8n | n8n email workflow (import file) and guide |
+| sample_data | Four fictional taxpayers, prices, rates, expected results |
 
-## Run it
-```
-cd 04_Source_Code
-pip install -r requirements.txt
-python mis_app.py
-```
-Or double-click `build.bat` on Windows to create `dist\MISTool.exe`. Command-line examples are in `04_Source_Code/README.md`.
+Video Link: https://drive.google.com/file/d/1uNYLN0SrTxXJHP1_9W-KLpfJP7ZKfxTg/view?usp=drive_link
 
-## Future scope
-- Pull the trial balance straight from Tally through an MCP connector (Modules 5 and 10).
-- Email the monthly MIS to management automatically with n8n (Module 9).
-- Owner's web dashboard on Lovable + Supabase (Module 7).
-- The same approach for a saree manufacturer's production MIS: work-in-process by stage, yarn requirement vs stock, unsold stock and repeat demand.
-
-## Declaration
-This tool was designed, specified, tested and validated by me for use in my practice. The code was generated with Claude, an AI coding agent, from my requirements, as taught in AICA Level 2. All data in this submission is synthetic.
