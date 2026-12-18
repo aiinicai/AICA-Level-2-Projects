@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dues Desk</title>
+<meta name="claude:search" content="A mobile-first dues tracker for an Indian small-business proprietor and household. It keeps GST, TDS, advance tax, PF/ESIC, insurance, vehicle renewals, Raipur property tax, school fees, electricity and WiFi bills in one list with due dates, amounts, pay links, mark-as-paid and calendar export. Also known as a bill reminder or compliance calendar app.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#14201e;--mute:#5d6b68;--line:#dde4e2;--brand:#0f766e;--brand-ink:#fff;--bad:#b91c1c;--warn:#b45309;--ok:#15803d;--badbg:#fee2e2;--warnbg:#fef3c7;--okbg:#dcfce7}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1514;--card:#17211f;--ink:#e8f0ee;--mute:#9bb0ab;--line:#26342f;--brand:#2dd4bf;--brand-ink:#052e2a;--bad:#fca5a5;--warn:#fcd34d;--ok:#86efac;--badbg:#3b1616;--warnbg:#3a2a0a;--okbg:#0f2e1a}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--brand);color:var(--brand-ink);padding:calc(14px + env(safe-area-inset-top)) 16px 16px}
+header h1{margin:0;font-size:20px}header p{margin:2px 0 0;opacity:.85;font-size:13px}
+main{padding:12px;max-width:640px;margin:0 auto}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.stat b{display:block;font-size:20px}.stat span{font-size:12px;color:var(--mute)}
+.stat.bad b{color:var(--bad)}.stat.warn b{color:var(--warn)}
+h2{font-size:15px;margin:16px 4px 8px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;border-left:5px solid var(--line)}
+.item.bad{border-left-color:var(--bad)}.item.warn{border-left-color:var(--warn)}.item.ok{border-left-color:var(--ok)}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.t{font-weight:600}.sub{font-size:13px;color:var(--mute)}
+.pill{font-size:12px;border-radius:99px;padding:2px 8px;white-space:nowrap}
+.pill.bad{background:var(--badbg);color:var(--bad)}.pill.warn{background:var(--warnbg);color:var(--warn)}.pill.ok{background:var(--okbg);color:var(--ok)}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+button,.btn{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 12px;text-decoration:none;cursor:pointer;min-height:40px}
+button.pri,.btn.pri{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+button.danger{color:var(--bad)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;border-radius:0;background:none;padding:12px 4px;font-size:13px;color:var(--mute)}
+nav button.on{color:var(--brand);font-weight:700}
+.fab{position:fixed;right:16px;bottom:calc(72px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;font-size:28px;padding:0;box-shadow:0 4px 12px #0004}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}.chips button{white-space:nowrap;border-radius:99px;padding:6px 12px;min-height:34px}.chips button.on{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+input,select,textarea{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-width:0}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+.modal{position:fixed;inset:0;background:#0007;display:flex;align-items:flex-end;justify-content:center;z-index:10}
+.sheet{background:var(--card);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+.sheet h3{margin:0 0 4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.empty{text-align:center;padding:28px 12px;color:var(--mute)}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}.chk input{width:22px;height:22px;margin-top:2px;flex:none}
+.note{font-size:12px;color:var(--mute);margin:8px 4px}
+.tool{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}
+.tool p{margin:4px 0 8px;font-size:14px;color:var(--mute)}
+</style>
+<header><h1>Dues Desk</h1><p id="sub">Business + household dues in one place</p></header>
+<main id="main"></main>
+<button class="pri fab" id="fab" aria-label="Add due">+</button>
+<nav id="nav"></nav>
+<div id="modal" hidden></div>
+
+<script>
+"use strict";
+const CATS={gst:["🧾","GST"],tds:["✂️","TDS / Income tax"],pf:["👥","PF / ESIC / Staff"],insurance:["🛡️","Insurance premium"],vehicle:["🚗","Car / Bike"],property:["🏠","Property tax"],school:["🎓","Child education"],utility:["💡","Electricity / Water / WiFi"],loan:["🏦","EMI / Loan"],other:["📌","Other"]};
+const LINKS={gst:"https://www.gst.gov.in",tds:"https://www.incometax.gov.in",property:"https://mcraipur.in",utility:"https://www.cspdcl.co.in"};
+const REPEATS={none:"One time",monthly:"Every month",quarterly:"Every 3 months",halfyearly:"Every 6 months",yearly:"Every year"};
+const KEY="duesdesk.v1";
+let items=[],tab="home",filter="all",q="",store=null,uid=null;
+
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+function h(tag,attrs,...kids){const e=document.createElement(tag);for(const k in(attrs||{})){const v=attrs[k];if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(v!==false&&v!=null)e.setAttribute(k,v===true?"":v)}
+ for(const c of kids.flat())if(c!=null&&c!==false)e.append(c.nodeType?c:document.createTextNode(c));return e}
+const pad=n=>String(n).padStart(2,"0");
+const fmt=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const parse=s=>{const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+const midnight=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
+const dim=(y,m)=>new Date(y,m+1,0).getDate();
+function addMonths(s,n,anchor){const d=parse(s);const t=d.getFullYear()*12+d.getMonth()+n;const y=Math.floor(t/12),m=t%12;return fmt(new Date(y,m,Math.min(anchor||d.getDate(),dim(y,m))))}
+function nextRoll(it){const n={monthly:1,quarterly:3,halfyearly:6,yearly:12}[it.repeat];return addMonths(it.due,n,it.anchor)}
+const daysLeft=it=>Math.round((parse(it.due)-midnight())/864e5);
+const inr=n=>n?"₹"+Number(n).toLocaleString("en-IN"):"";
+const nice=s=>parse(s).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
+function nextDayOfMonth(day){const t=midnight();let d=new Date(t.getFullYear(),t.getMonth(),Math.min(day,dim(t.getFullYear(),t.getMonth())));if(d<t){const m=t.getMonth()+1,y=t.getFullYear()+(m>11?1:0),mm=m%12;d=new Date(y,mm,Math.min(day,dim(y,mm)))}return fmt(d)}
+function nextAnnual(m,day){const t=midnight();let d=new Date(t.getFullYear(),m-1,day);if(d<t)d=new Date(t.getFullYear()+1,m-1,day);return fmt(d)}
+const uuid=()=>"d"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const safeUrl=u=>/^https:\/\//i.test(u||"")?u:"";
+function status(it){const d=daysLeft(it);if(d<0)return["bad","Overdue "+(-d)+"d"];if(d===0)return["bad","Due today"];if(d<=7)return["warn","In "+d+" day"+(d>1?"s":"")];return["ok","In "+d+" days"]}
+
+/* ---------- storage ---------- */
+function loadLocal(){try{items=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){items=[]}}
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){}}
+function persist(it){const i=items.findIndex(x=>x.id===it.id);if(i>=0)items[i]=it;else items.push(it);saveLocal();if(store)store.doc(it.id).set(it).catch(()=>{})}
+function remove(id){items=items.filter(x=>x.id!==id);saveLocal();if(store)store.doc(id).delete().catch(()=>{})}
+async function initDb(){
+ try{const db=await claude.use("db"),user=await claude.use("user");if(!db||!user)return;uid=await user.id();
+  const col=db.collection("data/users/"+uid+"/dues");let first=true;
+  col.onSnapshot(snap=>{if(snap.metadata&&snap.metadata.fromCache)return;
+   const remote=snap.docs.map(d=>d.data());
+   if(first&&!remote.length&&items.length){store=col;items.forEach(i=>col.doc(i.id).set(i).catch(()=>{}))}
+   else{store=col;items=remote;saveLocal()}
+   first=false;render()});
+ }catch(e){}}
+
+/* ---------- actions ---------- */
+function markPaid(it){
+ const amt=it.amount||"";const log=(it.paid||[]).concat([{on:fmt(new Date()),for:it.due,amount:amt}]).slice(-12);
+ const n={...it,paid:log,tentative:false};
+ if(it.repeat==="none"){n.done=true}else{n.due=nextRoll(it)}
+ persist(n);render()}
+function ask(title,body,okText,onOk){
+ const m=$("#modal");m.hidden=false;m.replaceChildren(h("div",{class:"modal"},h("div",{class:"sheet"},h("h3",null,title),h("p",{class:"sub"},body),
+  h("div",{class:"btns"},h("button",{class:"pri",onclick:()=>{m.hidden=true;onOk()}},okText),h("button",{onclick:()=>m.hidden=true},"Cancel")))))}
+function closeModal(){$("#modal").hidden=true}
+
+/* ---------- views ---------- */
+function card(it){
+ const[cls,txt]=status(it);const link=safeUrl(it.link)||LINKS[it.cat]||"";
+ return h("div",{class:"item "+cls},
+  h("div",{class:"row"},h("div",null,h("div",{class:"t"},CATS[it.cat][0]+" "+it.title+(it.sample?" · Sample":"")),
+   h("div",{class:"sub"},nice(it.due)+(it.repeat!=="none"?" · "+REPEATS[it.repeat]:"")+(it.tentative?" · ⚠ set the real date":""))),
+   h("div",{style:"text-align:right"},h("span",{class:"pill "+cls},txt),it.amount?h("div",{class:"t",style:"margin-top:4px"},inr(it.amount)):null)),
+  it.notes?h("div",{class:"sub",style:"margin-top:6px"},it.notes):null,
+  h("div",{class:"btns"},h("button",{class:"pri",onclick:()=>markPaid(it)},"✓ Paid"),
+   link?h("a",{class:"btn",href:link,target:"_blank",rel:"noopener"},"Pay / open ↗"):null,
+   h("button",{onclick:()=>editor(it)},"Edit")))}
+function active(){return items.filter(i=>!i.done).sort((a,b)=>a.due.localeCompare(b.due))}
+function renderHome(m){
+ const a=active();const od=a.filter(i=>daysLeft(i)<0),w=a.filter(i=>{const d=daysLeft(i);return d>=0&&d<=7});
+ const t=new Date(),mEnd=fmt(new Date(t.getFullYear(),t.getMonth()+1,0));
+ const monthAmt=a.filter(i=>i.due<=mEnd).reduce((s,i)=>s+(+i.amount||0),0);
+ m.append(h("div",{class:"cards"},
+  h("div",{class:"stat bad"},h("b",null,od.length),h("span",null,"Overdue")),
+  h("div",{class:"stat warn"},h("b",null,w.length),h("span",null,"Next 7 days")),
+  h("div",{class:"stat"},h("b",null,monthAmt?inr(monthAmt):"—"),h("span",null,"Payable by month end"))));
+ if(!items.length){m.append(h("div",{class:"empty"},h("p",null,"No dues yet. Answer a few questions and the app will add your standard GST, TDS, insurance, tax and household dues."),h("div",{class:"btns",style:"justify-content:center"},h("button",{class:"pri",onclick:()=>{tab="tools";render();wizard()}},"Set up my dues"),h("button",{onclick:loadSample},"Try with sample data"),h("button",{onclick:()=>{tab="tools";render()}},"Import Excel / photo"))));return}
+ const soon=a.filter(i=>daysLeft(i)<=14),later=a.filter(i=>daysLeft(i)>14);
+ m.append(h("h2",null,"Needs attention (14 days)"));
+ if(soon.length)soon.forEach(i=>m.append(card(i)));else m.append(h("div",{class:"empty"},"Nothing due in the next 14 days 🎉"));
+ if(later.length){m.append(h("h2",null,"Coming up"));later.slice(0,6).forEach(i=>m.append(card(i)));if(later.length>6)m.append(h("p",{class:"note"},"+ "+(later.length-6)+" more in All dues"))}}
+function renderAll(m){
+ const chips=h("div",{class:"chips"},h("button",{class:filter==="all"?"on":"",onclick:()=>{filter="all";render()}},"All"));
+ for(const k in CATS)chips.append(h("button",{class:filter===k?"on":"",onclick:()=>{filter=k;render()}},CATS[k][0]+" "+CATS[k][1]));
+ const s=h("input",{type:"search",placeholder:"Search dues",value:q,oninput:e=>{q=e.target.value;renderList()}});
+ const box=h("div",{id:"list"});m.append(s,chips,box);
+ function renderList(){box.replaceChildren();const l=active().filter(i=>(filter==="all"||i.cat===filter)&&i.title.toLowerCase().includes(q.toLowerCase()));
+  if(!l.length)box.append(h("div",{class:"empty"},"No dues here."));l.forEach(i=>box.append(card(i)))}
+ renderList()}
+function renderTools(m){
+ m.append(importCard());
+ m.append(h("div",{class:"tool"},h("b",null,"Sample data"),h("p",null,"Fill the app with 12 example dues (marked “Sample”) to see how it works. Remove them any time; your own entries are not touched."),h("div",{class:"btns"},h("button",{onclick:loadSample},"Load sample data"),items.some(i=>i.sample)?h("button",{class:"danger",onclick:clearSample},"Remove sample data"):null)));
+ m.append(h("div",{class:"tool"},h("b",null,"Set up standard dues"),h("p",null,"Pick what applies to you; the app adds the usual GST, TDS, tax, insurance and household dues. You then edit the real dates and amounts."),h("button",{class:"pri",onclick:wizard},"Run setup")));
+ m.append(h("div",{class:"tool"},h("b",null,"Phone calendar reminders"),h("p",null,"Download a calendar file with all your dues, repeats included, and alerts 3 days and 1 day before plus on the day. Open it with Google Calendar on your phone and your phone will remind you."),h("button",{onclick:exportIcs},"Download calendar (.ics)")));
+ m.append(h("div",{class:"tool"},h("b",null,"Send a summary"),h("p",null,"Copy this month's dues as text to paste into WhatsApp, for yourself, your accountant or a family member."),h("button",{onclick:copySummary},"Copy summary")));
+ const hist=items.flatMap(i=>(i.paid||[]).map(p=>({...p,title:i.title,cat:i.cat}))).sort((a,b)=>b.on.localeCompare(a.on)).slice(0,15);
+ m.append(h("h2",null,"Payment history"));
+ if(!hist.length)m.append(h("p",{class:"note"},"Nothing marked paid yet."));
+ hist.forEach(p=>m.append(h("div",{class:"item ok"},h("div",{class:"row"},h("div",null,h("div",{class:"t"},CATS[p.cat][0]+" "+p.title),h("div",{class:"sub"},"Paid "+nice(p.on)+" · for "+nice(p.for))),p.amount?h("b",null,inr(p.amount)):null))));
+ const done=items.filter(i=>i.done);
+ if(done.length)m.append(h("p",{class:"note"},done.length+" one-time dues completed and hidden."));
+ m.append(h("p",{class:"note"},"Standard due dates (GST 11th/20th, TDS deposit 7th, PF/ESIC 15th, advance tax 15 Jun/Sep/Dec/Mar, TDS returns 31 Jul/Oct/Jan and 31 May) are the usual statutory dates. Due dates change by notification, extensions and your filing scheme, so confirm with your CA. This app keeps reminders only; it does not file or pay anything."));
+}
+function render(){
+ const m=$("#main");m.replaceChildren();
+ if(tab==="home")renderHome(m);else if(tab==="all")renderAll(m);else renderTools(m);
+ $("#nav").replaceChildren(...[["home","🏠 Today"],["all","📋 All dues"],["tools","🧰 Tools"]].map(([k,l])=>h("button",{class:tab===k?"on":"",onclick:()=>{tab=k;render();scrollTo(0,0)}},l)));
+ const od=active().filter(i=>daysLeft(i)<0).length;$("#sub").textContent=od?od+" overdue — pay or mark paid":"Business + household dues in one place";}
+
+/* ---------- editor ---------- */
+function editor(it){
+ const isNew=!it;const d=it||{id:uuid(),title:"",cat:"utility",amount:"",due:fmt(midnight()),repeat:"monthly",notes:"",link:""};
+ const f={};const mk=(id,el)=>{f[id]=el;return el};
+ const catSel=mk("cat",h("select",null,...Object.keys(CATS).map(k=>h("option",{value:k,selected:k===d.cat},CATS[k][0]+" "+CATS[k][1]))));
+ const repSel=mk("repeat",h("select",null,...Object.keys(REPEATS).map(k=>h("option",{value:k,selected:k===d.repeat},REPEATS[k]))));
+ const m=$("#modal");m.hidden=false;
+ m.replaceChildren(h("div",{class:"modal"},h("div",{class:"sheet"},h("h3",null,isNew?"Add a due":"Edit due"),
+  h("label",null,"What is it? (e.g. Car insurance, GSTR-3B, School fee)"),mk("title",h("input",{value:d.title,placeholder:"Name"})),
+  h("label",null,"Type"),catSel,
+  h("div",{class:"two"},h("div",null,h("label",null,"Due date"),mk("due",h("input",{type:"date",value:d.due}))),h("div",null,h("label",null,"Amount ₹ (optional)"),mk("amount",h("input",{type:"number",inputmode:"numeric",value:d.amount||""})))),
+  h("label",null,"Repeats"),repSel,
+  h("label",null,"Payment website link (optional, https://)"),mk("link",h("input",{type:"url",value:d.link||"",placeholder:"https://"})),
+  h("label",null,"Notes: policy no., consumer no., property ID"),mk("notes",h("textarea",{rows:2},d.notes||"")),
+  h("div",{class:"btns"},h("button",{class:"pri",onclick:()=>{
+    const title=f.title.value.trim();if(!title||!f.due.value){f.title.focus();return}
+    persist({...d,title,cat:f.cat.value,due:f.due.value,anchor:parse(f.due.value).getDate(),amount:f.amount.value,repeat:f.repeat.value,link:safeUrl(f.link.value.trim()),notes:f.notes.value.trim(),tentative:false,done:false});closeModal();render()}},"Save"),
+   h("button",{onclick:closeModal},"Cancel"),
+   isNew?null:h("button",{class:"danger",onclick:()=>ask("Delete this due?","“"+d.title+"” and its history will be removed.","Delete",()=>{remove(d.id);render()})},"Delete")))));
+}
+
+/* ---------- setup wizard ---------- */
+const PACKS=[
+ ["gst","I am GST registered","GSTR-1 (11th) and GSTR-3B (20th) every month. Quarterly (QRMP) filers: edit the dates."],
+ ["tds","I deduct TDS","TDS deposit (7th monthly), quarterly TDS returns, advance tax"],
+ ["itr","I file income tax return","ITR due 31 July (non-audit cases), edit if audit applies"],
+ ["pf","I have staff (PF / ESIC)","PF and ESIC payment by the 15th every month"],
+ ["life","Life / health insurance","One placeholder each, you set the real date"],
+ ["car","Car","Insurance renewal placeholder"],
+ ["bike","Bike","Insurance renewal placeholder"],
+ ["property","House property in Raipur","Yearly property tax, pay at mcraipur.in with your property ID"],
+ ["school","Child education fees","Quarterly fee placeholder"],
+ ["home","Electricity, WiFi, mobile","Monthly household bills"]];
+function build(k){
+ const t=nextDayOfMonth,mk=(title,cat,due,repeat,notes,tent)=>({id:uuid(),title,cat,due,anchor:parse(due).getDate(),amount:"",repeat,notes:notes||"",link:"",tentative:!!tent,paid:[]});
+ const soon=fmt(new Date(midnight().getTime()+30*864e5));
+ const P={
+  gst:()=>[mk("GSTR-1 return","gst",t(11),"monthly"),mk("GSTR-3B return and tax payment","gst",t(20),"monthly")],
+  tds:()=>[mk("TDS deposit (challan)","tds",t(7),"monthly","Previous month deduction. March deduction is due 30 April."),
+   mk("TDS return Q1 (Apr-Jun)","tds",nextAnnual(7,31),"yearly"),mk("TDS return Q2 (Jul-Sep)","tds",nextAnnual(10,31),"yearly"),mk("TDS return Q3 (Oct-Dec)","tds",nextAnnual(1,31),"yearly"),mk("TDS return Q4 (Jan-Mar)","tds",nextAnnual(5,31),"yearly"),
+   mk("Advance tax instalment (Jun)","tds",nextAnnual(6,15),"yearly"),mk("Advance tax instalment (Sep)","tds",nextAnnual(9,15),"yearly"),mk("Advance tax instalment (Dec)","tds",nextAnnual(12,15),"yearly"),mk("Advance tax instalment (Mar)","tds",nextAnnual(3,15),"yearly")],
+  itr:()=>[mk("Income tax return filing","tds",nextAnnual(7,31),"yearly","Date differs for audit and company cases.")],
+  pf:()=>[mk("PF payment","pf",t(15),"monthly"),mk("ESIC payment","pf",t(15),"monthly"),mk("Staff salary","pf",t(1),"monthly")],
+  life:()=>[mk("Life insurance premium","insurance",soon,"yearly","Policy number:",true),mk("Health insurance premium","insurance",soon,"yearly","Policy number:",true)],
+  car:()=>[mk("Car insurance renewal","vehicle",soon,"yearly","Vehicle no. / policy no.:",true),mk("Car PUC and service","vehicle",soon,"yearly","",true)],
+  bike:()=>[mk("Bike insurance renewal","vehicle",soon,"yearly","Vehicle no. / policy no.:",true)],
+  property:()=>[Object.assign(mk("Raipur house property tax","property",nextAnnual(3,31),"yearly","Property ID and ward no.:",true),{link:"https://mcraipur.in"})],
+  school:()=>[mk("Child school / tuition fee","school",soon,"quarterly","",true)],
+  home:()=>[mk("Electricity bill","utility",t(15),"monthly","Consumer no.:",true),mk("WiFi / broadband bill","utility",t(5),"monthly","",true),mk("Mobile recharge / postpaid","utility",t(10),"monthly","",true)]};
+ return P[k]()}
+function wizard(){
+ const boxes=PACKS.map(([k,l,s])=>({k,el:h("input",{type:"checkbox",checked:true}),l,s}));
+ const m=$("#modal");m.hidden=false;
+ m.replaceChildren(h("div",{class:"modal"},h("div",{class:"sheet"},h("h3",null,"What applies to you?"),h("p",{class:"sub"},"Tick what you need. Items marked ⚠ have a placeholder date to correct."),
+  ...boxes.map(b=>h("label",{class:"chk",style:"color:inherit;font-size:16px;margin:0"},b.el,h("span",null,h("b",null,b.l),h("div",{class:"sub"},b.s)))),
+  h("div",{class:"btns"},h("button",{class:"pri",onclick:()=>{const have=new Set(items.map(i=>i.title));let n=0;
+    boxes.filter(b=>b.el.checked).forEach(b=>build(b.k).forEach(it=>{if(!have.has(it.title)){persist(it);n++}}));closeModal();tab="all";render()}},"Add these dues"),h("button",{onclick:closeModal},"Cancel")))));
+}
+
+/* ---------- sample data ---------- */
+function loadSample(){
+ const day=n=>fmt(new Date(midnight().getTime()+n*864e5));
+ const S=[
+  ["Electricity bill (CSPDCL)","utility",-3,1840,"monthly","Consumer no. 1234567890"],
+  ["GSTR-3B return and tax payment","gst",2,18450,"monthly","Monthly filer"],
+  ["TDS deposit (challan 281)","tds",4,6200,"monthly","Contractor and rent deductions"],
+  ["Child school fee - Term 2","school",5,12000,"quarterly","Due before the 10th"],
+  ["WiFi / broadband bill","utility",8,799,"monthly","Account no. 98765"],
+  ["Car insurance renewal","vehicle",12,18500,"yearly","CG04 AB 1234 - policy no. P/12345"],
+  ["PF and ESIC payment","pf",14,9300,"monthly","3 staff"],
+  ["Life insurance premium (LIC)","insurance",20,24000,"yearly","Policy no. 987654321"],
+  ["Advance tax instalment (Mar)","tds",87,45000,"yearly","Estimate, confirm with CA"],
+  ["Bike insurance renewal","vehicle",40,4200,"yearly","CG04 XY 5678"],
+  ["Raipur house property tax","property",100,6500,"yearly","Property ID 00000 / Ward 12 (sample)"],
+  ["Health insurance premium","insurance",55,31000,"yearly","Family floater"]];
+ S.forEach(([title,cat,n,amount,repeat,notes])=>{if(items.some(i=>i.title===title&&i.sample))return;const due=day(n);persist({id:uuid(),title,cat,due,anchor:parse(due).getDate(),amount:String(amount),repeat,notes,link:"",tentative:false,paid:[],sample:true})});
+ tab="home";closeModal();render();scrollTo(0,0)}
+function clearSample(){ask("Remove sample data?","Only the example dues are deleted. Your own entries stay.","Remove",()=>{items.filter(i=>i.sample).forEach(i=>remove(i.id));render()})}
+
+/* ---------- export ---------- */
+const esc=s=>String(s).replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n");
+function icsText(){
+ const L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Dues Desk//EN","CALSCALE:GREGORIAN"];
+ const stamp=new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d+/,"");
+ active().forEach(it=>{const s=it.due.replace(/-/g,"");const e=fmt(new Date(parse(it.due).getTime()+864e5)).replace(/-/g,"");
+  const r={monthly:"FREQ=MONTHLY",quarterly:"FREQ=MONTHLY;INTERVAL=3",halfyearly:"FREQ=MONTHLY;INTERVAL=6",yearly:"FREQ=YEARLY"}[it.repeat];
+  L.push("BEGIN:VEVENT","UID:"+it.id+"@duesdesk","DTSTAMP:"+stamp,"DTSTART;VALUE=DATE:"+s,"DTEND;VALUE=DATE:"+e,"SUMMARY:"+esc("Due: "+it.title+(it.amount?" ("+inr(it.amount)+")":"")));
+  if(r)L.push("RRULE:"+r);if(it.notes)L.push("DESCRIPTION:"+esc(it.notes));
+  for(const t of["-P3D","-P1D","PT9H"])L.push("BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+esc(it.title),"TRIGGER:"+t+(t==="PT9H"?"":""),"END:VALARM");
+  L.push("END:VEVENT")});
+ L.push("END:VCALENDAR");return L.join("\r\n")}
+function showText(title,text){
+ const ta=h("textarea",{rows:10,readonly:true},text);const m=$("#modal");m.hidden=false;
+ m.replaceChildren(h("div",{class:"modal"},h("div",{class:"sheet"},h("h3",null,title),ta,h("div",{class:"btns"},
+  h("button",{class:"pri",onclick:async()=>{try{await navigator.clipboard.writeText(text)}catch(e){ta.select()}}},"Copy"),h("button",{onclick:closeModal},"Close")))))}
+async function exportIcs(){
+ if(!active().length){showText("Nothing to export","Add some dues first.");return}
+ const text=icsText();
+ try{const dl=await claude.use("downloads");if(!dl)throw 0;await dl.save({filename:"dues-calendar.ics",data:new Blob([text],{type:"text/calendar"})})}
+ catch(e){showText("Calendar file text","Download is not available here. Copy this text, save it as dues-calendar.ics, then open it with Google Calendar.\n\n"+text)}}
+function copySummary(){
+ const a=active().filter(i=>daysLeft(i)<=31);
+ const lines=["Dues in the next 30 days ("+nice(fmt(midnight()))+")",""].concat(a.map(i=>{const d=daysLeft(i);return"• "+i.title+" - "+nice(i.due)+(d<0?" (OVERDUE)":"")+(i.amount?" - "+inr(i.amount):"")}));
+ if(!a.length)lines.push("Nothing due.");showText("Summary",lines.join("\n"))}
+
+/* ---------- boot ---------- */
+$("#fab").addEventListener("click",()=>editor());
+loadLocal();render();initDb();
+</script>
+<script src="import.js"></script>
+</body>
+</html>
