@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIS Mitra – Tally to Client MIS</title>
+<meta name="claude:search" content="A browser tool for chartered accountants that turns Tally exports (sales and purchase registers, bills receivable, trial balance) into a client MIS report. Drop files or load a fictional demo company to see KPI cards, monthly sales and GST charts, receivables ageing, ratios, exception checks and English or Hindi observations. Works like an automatic MIS dashboard or financial report generator.">
+<!--__LIBS__-->
+<style>
+:root{
+  --ink:#0f2238; --ink2:#41566e; --mute:#7a8a9c; --line:#e3e8ee; --bg:#f4f6f9; --card:#fff;
+  --navy:#173a63; --teal:#138a8a; --amber:#d98a16; --red:#c8423a; --green:#2c8a4b; --soft:#eef3f9;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Noto Sans","Noto Sans Devanagari",Mangal,sans-serif;color:var(--ink);background:var(--bg);font-size:14px;line-height:1.45}
+button{font:inherit;cursor:pointer}
+.topbar{background:var(--navy);color:#fff;padding:14px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{width:34px;height:34px;border-radius:8px;background:#fff;color:var(--navy);display:grid;place-items:center;font-weight:800;font-size:15px}
+.brand h1{font-size:18px;margin:0;letter-spacing:.2px}
+.brand small{display:block;font-size:12px;opacity:.75;font-weight:400}
+.topbar .sp{flex:1}
+.btn{border:1px solid transparent;border-radius:8px;padding:8px 14px;font-weight:600;font-size:13px}
+.btn-light{background:#fff;color:var(--navy)}
+.btn-ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
+.btn-ghost:disabled,.btn-light:disabled{opacity:.45;cursor:not-allowed}
+.btn-dark{background:var(--navy);color:#fff}
+.wrap{max-width:1180px;margin:0 auto;padding:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:18px}
+.card h2{font-size:15px;margin:0 0 4px}
+.card .sub{color:var(--mute);font-size:12.5px;margin:0 0 14px}
+.privacy{display:flex;gap:10px;align-items:flex-start;background:#eaf6f1;border:1px solid #cbe9dc;color:#1d5b40;border-radius:10px;padding:10px 14px;font-size:12.5px;margin-bottom:18px}
+.uploads{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.drop{border:1.5px dashed #c5d0dc;border-radius:10px;padding:12px;background:#fafbfd;position:relative;min-height:118px;display:flex;flex-direction:column;gap:6px;transition:.15s}
+.drop.over{border-color:var(--teal);background:#eef8f8}
+.drop.ok{border-style:solid;border-color:#9fd3bd;background:#f3fbf7}
+.drop.err{border-style:solid;border-color:#e7b2ad;background:#fdf5f4}
+.drop b{font-size:13px}
+.drop .hint{font-size:11.5px;color:var(--mute)}
+.drop .status{font-size:12px;margin-top:auto}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.tag{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:20px;background:var(--soft);color:var(--ink2);font-weight:600}
+.settings{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+.settings label{font-size:12px;color:var(--ink2);display:flex;flex-direction:column;gap:4px}
+.settings input,.settings select{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:#fff}
+details.help{margin-top:12px;font-size:12.5px;color:var(--ink2)}
+details.help summary{cursor:pointer;color:var(--navy);font-weight:600}
+details.help ol{margin:8px 0 0 18px;padding:0}
+#report{display:none}
+.rhead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;border-bottom:3px solid var(--navy);padding-bottom:12px;margin-bottom:16px}
+.rhead h2{font-size:22px;margin:0}
+.rhead .meta{color:var(--ink2);font-size:13px}
+.rhead .by{text-align:right;font-size:12.5px;color:var(--ink2)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi .l{font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+.kpi .v{font-size:22px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:12px;color:var(--ink2);margin-top:2px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid2 .card{margin-bottom:0}
+.row{margin-bottom:18px}
+.chartbox{position:relative;height:260px}
+table{width:100%;border-collapse:collapse;font-size:12.8px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+th{font-size:11.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.3px;font-weight:700;background:#fafbfd}
+th:first-child,td:first-child{text-align:left}
+td.l,th.l{text-align:left}
+.nw{white-space:nowrap}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink2)}
+.chip{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11.5px;font-weight:700}
+.good{background:#e5f4ea;color:var(--green)} .watch{background:#fcf1dd;color:#9a5f05} .alert{background:#fbe6e4;color:var(--red)} .info{background:var(--soft);color:var(--ink2)}
+.comment{list-style:none;margin:0;padding:0}
+.comment li{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.comment li:last-child{border-bottom:0}
+.dot{flex:0 0 10px;height:10px;border-radius:50%;margin-top:5px}
+.dot.good{background:var(--green)} .dot.watch{background:var(--amber)} .dot.alert{background:var(--red)} .dot.info{background:#8aa0b8}
+.ai textarea{width:100%;min-height:90px;font:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:10px}
+.ai .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.ai input{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:7px;min-width:260px;flex:1}
+.ai .out{white-space:pre-wrap;background:#fafbfd;border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px;display:none}
+.muted{color:var(--mute)}
+.empty{color:var(--mute);font-size:13px;padding:14px 0}
+.footer{color:var(--mute);font-size:11.5px;text-align:center;padding:10px 0 30px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+.toast.show{opacity:1}
+.printonly{display:none}
+@media (max-width:900px){.uploads,.settings,.kpis{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr}}
+@media (max-width:520px){.rhead .by{text-align:left}.uploads,.settings{grid-template-columns:1fr}.kpi .v{font-size:19px}.wrap{padding:12px}}
+@media print{
+  @page{size:A4;margin:12mm}
+  body{background:#fff;font-size:11.5px}
+  .topbar,#inputs,.privacy,.noprint,.ai,.toast{display:none!important}
+  .wrap{max-width:none;padding:0}
+  #report{display:block!important}
+  .card,.kpi{border-color:#cfd6de;break-inside:avoid}
+  .grid2{grid-template-columns:1fr 1fr}
+  .kpis{grid-template-columns:repeat(4,1fr)}
+  .chartbox{height:210px}
+  .printonly{display:block}
+  .row,.grid2{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="brand"><div class="logo">MM</div><div><h1>MIS Mitra</h1><small>Tally exports → client MIS report in 2 minutes</small></div></div>
+  <div class="sp"></div>
+  <button class="btn btn-light" id="btnDemo">Load demo company</button>
+  <button class="btn btn-ghost" id="btnPdf" disabled>Print / Save PDF</button>
+  <button class="btn btn-ghost" id="btnXlsx" disabled>Download Excel MIS</button>
+</div>
+
+<div class="wrap">
+  <div class="privacy"><span>🔒</span><span><b>Client data stays on this computer.</b> Files are read inside your browser – nothing is uploaded to any server. The optional AI commentary sends only summary numbers with customer names masked.</span></div>
+
+  <div class="privacy" id="frameNote" style="display:none;background:#fdf6e7;border-color:#f0dcb0;color:#7a5408"><span>ℹ️</span><span><b>Preview mode.</b> PDF, Excel download and "Ask Claude" are blocked inside this preview. Open <b>MIS-Mitra-offline.html</b> on a laptop for the full tool.</span></div>
+  <div class="card" id="inputs">
+    <h2>Step 1 · Drop the client's Tally exports</h2>
+    <p class="sub">Excel (.xlsx/.xls) or CSV exported from TallyPrime / Tally ERP 9. Only the Sales Register is required – each extra file unlocks more of the report.</p>
+    <div class="uploads">
+      <div class="drop" data-kind="sales"><span class="tag">Required</span><b>Sales Register</b><span class="hint">Voucher-wise, columnar (with GST ledgers)</span><span class="status muted">Drop file or tap to choose</span><input type="file" accept=".xlsx,.xls,.csv"></div>
+      <div class="drop" data-kind="purchase"><span class="tag">GST &amp; ITC</span><b>Purchase Register</b><span class="hint">Voucher-wise, columnar</span><span class="status muted">Drop file or tap to choose</span><input type="file" accept=".xlsx,.xls,.csv"></div>
+      <div class="drop" data-kind="receivable"><span class="tag">Ageing</span><b>Bills Receivable</b><span class="hint">Outstandings → Receivables</span><span class="status muted">Drop file or tap to choose</span><input type="file" accept=".xlsx,.xls,.csv"></div>
+      <div class="drop" data-kind="tb"><span class="tag">Profit &amp; ratios</span><b>Trial Balance</b><span class="hint">Condensed, primary groups</span><span class="status muted">Drop file or tap to choose</span><input type="file" accept=".xlsx,.xls,.csv"></div>
+    </div>
+    <div class="settings">
+      <label>Prepared by (firm name)<input id="setBy" placeholder="e.g. Your CA Firm & Associates"></label>
+      <label>Commentary language<select id="setLang"><option value="en">English</option><option value="hi">हिंदी (Hindi)</option></select></label>
+      <label>Receivables as on<input id="setAsOn" type="date"></label>
+      <label>Closing stock (₹) <input id="setStock" type="number" min="0" step="1" placeholder="from stock summary"></label>
+    </div>
+    <details class="help"><summary>How do I export these from Tally?</summary>
+      <ol>
+        <li><b>Sales / Purchase Register:</b> Display More Reports → Account Books → Sales (or Purchase) Register → select the full period → switch to the voucher-wise <i>Columnar</i> view so GST ledgers show as columns → Export (Ctrl+E in TallyPrime, Alt+E in ERP 9) → Excel.</li>
+        <li><b>Bills Receivable:</b> Display More Reports → Statements of Accounts → Outstandings → Receivables → Export → Excel.</li>
+        <li><b>Trial Balance:</b> Display More Reports → Trial Balance (condensed, primary groups) → Export → Excel. Type the closing stock in the box above if it isn't in the file.</li>
+      </ol>
+      <p class="muted">Menu names and shortcut keys differ slightly between Tally versions. MIS Mitra finds the header row and columns by name, so title rows and "Grand Total" lines are fine.</p>
+    </details>
+  </div>
+
+  <div id="report">
+    <div class="rhead">
+      <div><div class="meta">Monthly MIS Report</div><h2 id="rCompany">—</h2><div class="meta" id="rPeriod"></div></div>
+      <div class="by"><div id="rBy"></div><div id="rDate"></div></div>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="grid2 row">
+      <div class="card"><h2>Sales vs purchases by month</h2><p class="sub">Taxable value, ₹ lakh</p><div class="chartbox"><canvas id="chMonthly"></canvas></div></div>
+      <div class="card"><h2>GST position by month</h2><p class="sub">Output tax vs input tax credit, ₹ lakh</p><div class="chartbox"><canvas id="chGst"></canvas></div></div>
+    </div>
+
+    <div class="card row"><h2>Key observations</h2><p class="sub" id="commentSub">Auto-generated from the numbers – review before sharing with the client</p><ul class="comment" id="comments"></ul></div>
+
+    <div class="grid2 row">
+      <div class="card"><h2>Receivables ageing</h2><p class="sub" id="ageSub">By days overdue</p><div id="ageWrap"><div class="chartbox" style="height:220px"><canvas id="chAge"></canvas></div><div id="ageTable"></div></div></div>
+      <div class="card"><h2>Top customers</h2><p class="sub">Share of taxable sales</p><div id="custTable"></div></div>
+    </div>
+
+    <div class="card row"><h2>Party-wise overdue</h2><p class="sub">Top 10 parties by outstanding amount</p><div id="partyAge"></div></div>
+
+    <div class="grid2 row">
+      <div class="card"><h2>Financial ratios</h2><p class="sub">From the trial balance</p><div id="ratios"></div></div>
+      <div class="card"><h2>GST summary</h2><p class="sub">From sales &amp; purchase registers</p><div id="gstTable"></div></div>
+    </div>
+
+    <div class="card row"><h2>Exceptions to review</h2><p class="sub">Automated checks on the registers – verify before filing GSTR-1 / GSTR-3B</p><div id="exceptions"></div></div>
+
+    <div class="card ai noprint">
+      <h2>Deeper AI commentary (optional)</h2>
+      <p class="sub">Builds a prompt from the summary numbers only. Customer names are replaced with "Customer 1, 2…". Paste it into Claude, or use your own Anthropic API key below.</p>
+      <textarea id="aiPrompt" readonly></textarea>
+      <div class="bar">
+        <button class="btn btn-dark" id="btnCopy">Copy prompt</button>
+        <input id="aiKey" type="password" placeholder="Anthropic API key (optional – used only in this tab)" autocomplete="off">
+        <button class="btn btn-dark" id="btnAi">Ask Claude</button>
+      </div>
+      <div class="out" id="aiOut"></div>
+    </div>
+    <div class="card printonly" id="aiPrint" style="display:none"><h2>AI commentary</h2><div id="aiPrintText" style="white-space:pre-wrap"></div></div>
+  </div>
+  <div class="footer">MIS Mitra · built for the ICAI AICA Level 2 capstone · figures are computed from the uploaded exports and should be reviewed by the CA before sharing</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/*__DEMO__*/
+(function(){
+"use strict";
+const $=s=>document.querySelector(s);
+const state={files:{},data:{},charts:{}};
+try{if(window.self!==window.top)$("#frameNote").style.display="flex"}catch(e){$("#frameNote").style.display="flex"}
+const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const MON_HI=["जनवरी","फ़रवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"];
+
+// ---------- helpers ----------
+const norm=v=>String(v==null?"":v).toLowerCase().replace(/\s+/g," ").trim();
+function num(v){
+  if(v==null||v==="")return 0;
+  if(typeof v==="number")return isFinite(v)?v:0;
+  let s=String(v).trim(),neg=false;
+  if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1)}
+  if(/\bcr\.?$/i.test(s)){neg=!neg}
+  s=s.replace(/(dr|cr)\.?$/i,"").replace(/[₹,\s]/g,"");
+  const n=parseFloat(s);return isFinite(n)?(neg?-n:n):0;
+}
+function toDate(v){
+  if(v==null||v==="")return null;
+  if(v instanceof Date&&!isNaN(v))return new Date(Date.UTC(v.getFullYear(),v.getMonth(),v.getDate()));
+  if(typeof v==="number"){ if(v<20000||v>80000)return null; const d=XLSX.SSF.parse_date_code(v); return d?new Date(Date.UTC(d.y,d.m-1,d.d)):null; }
+  const s=String(v).trim(); let m;
+  if((m=s.match(/^(\d{1,2})[-\/ .]([A-Za-z]{3})[A-Za-z]*[-\/ .](\d{2,4})$/))){const mi=MON.findIndex(x=>x.toLowerCase()===m[2].toLowerCase()); if(mi<0)return null; let y=+m[3]; if(y<100)y+=2000; return new Date(Date.UTC(y,mi,+m[1]));}
+  if((m=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})$/))){let y=+m[3]; if(y<100)y+=2000; return new Date(Date.UTC(y,+m[2]-1,+m[1]));}
+  if((m=s.match(/^(\d{4})-(\d{2})-(\d{2})/)))return new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));
+  return null;
+}
+const dayMs=864e5;
+const ymKey=d=>d.getUTCFullYear()*100+d.getUTCMonth();
+const fmtD=d=>d?`${d.getUTCDate()}-${MON[d.getUTCMonth()]}-${d.getUTCFullYear()}`:"";
+const iso=d=>d.toISOString().slice(0,10);
+function lang(){return $("#setLang").value}
+function inr(n,dec=0){return (n<0?"-":"")+"₹"+Math.abs(n).toLocaleString("en-IN",{maximumFractionDigits:dec,minimumFractionDigits:dec})}
+function short(n,l){ // ₹2.37 Cr / ₹43.9 L
+  l=l||lang(); const a=Math.abs(n),sg=n<0?"-":"";
+  if(a>=1e7)return sg+"₹"+(a/1e7).toFixed(2)+(l==="hi"?" करोड़":" Cr");
+  if(a>=1e5)return sg+"₹"+(a/1e5).toFixed(1)+(l==="hi"?" लाख":" L");
+  return sg+"₹"+Math.round(a).toLocaleString("en-IN");
+}
+const lakh=n=>+(n/1e5).toFixed(2);
+const pct=(a,b)=>b?a/b*100:0;
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");setTimeout(()=>e.classList.remove("show"),2600)}
+function monLabel(k,l){const y=Math.floor(k/100),m=k%100;return (l==="hi"?MON_HI:MON)[m]+"-"+String(y).slice(2)}
+
+// ---------- reading ----------
+function sheetRows(wb){
+  const ws=wb.Sheets[wb.SheetNames[0]];
+  return XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null,blankrows:false});
+}
+function metaFrom(rows,hdr){
+  const lines=[];
+  for(let i=0;i<hdr;i++){const c=(rows[i]||[]).find(x=>x!=null&&String(x).trim()!=="");if(c!=null)lines.push(String(c).trim())}
+  const period=lines.find(s=>/\bto\b|as on|as at/i.test(s))||"";
+  return {company:lines[0]||"",period};
+}
+function findHeader(rows,test){
+  for(let i=0;i<Math.min(rows.length,40);i++){const h=(rows[i]||[]).map(norm);if(test(h))return i}
+  return -1;
+}
+const idx=(h,re,not)=>h.findIndex(x=>re.test(x)&&!(not&&not.test(x)));
+const idxAll=(h,re,not)=>h.reduce((a,x,i)=>(re.test(x)&&!(not&&not.test(x))?a.concat(i):a),[]);
+
+function parseRegister(rows,kind){
+  const hdr=findHeader(rows,h=>h.some(x=>/^(date|voucher date|invoice date|bill date)$/.test(x)||x.startsWith("date"))&&h.some(x=>/particulars|party|customer|supplier|buyer|name/.test(x)));
+  if(hdr<0)throw new Error("Couldn't find a header row with Date and Particulars columns.");
+  const h=rows[hdr].map(norm);
+  const c={date:idx(h,/date/),party:idx(h,/particulars|party|customer|supplier|buyer|name/),vtype:idx(h,/voucher type|vch type/),
+    vno:idx(h,/voucher no|vch\.? no|invoice no|bill no|inv\.? no|supplier invoice|ref/),gstin:idx(h,/gstin|gst no|uin/),
+    gross:idx(h,/gross total|invoice value|invoice amount|^total$|^amount$/),
+    cgst:idxAll(h,/cgst|central tax/),sgst:idxAll(h,/sgst|utgst|state tax/),igst:idxAll(h,/igst|integrated tax/),cess:idxAll(h,/cess/),
+    taxable:idxAll(h,/taxable|assessable/)};
+  if(!c.taxable.length)c.taxable=idxAll(h,/sales|purchase/,/type|gst|tax|gross|total|no\.?$/);
+  const out=[];
+  for(let i=hdr+1;i<rows.length;i++){
+    const r=rows[i];const d=toDate(r[c.date]);const party=r[c.party]!=null?String(r[c.party]).trim():"";
+    if(!d||!party||/total/i.test(party))continue;
+    const sum=a=>a.reduce((s,j)=>s+num(r[j]),0);
+    let cg=sum(c.cgst),sg=sum(c.sgst),ig=sum(c.igst),cs=sum(c.cess);
+    let gross=c.gross>=0?num(r[c.gross]):0, tx=sum(c.taxable);
+    if(!tx&&gross)tx=gross-cg-sg-ig-cs; if(!gross)gross=tx+cg+sg+ig+cs;
+    const vt=c.vtype>=0?String(r[c.vtype]||""):"";
+    const sign=(kind==="sales"&&/credit note/i.test(vt))||(kind==="purchase"&&/debit note/i.test(vt))?-1:1;
+    out.push({date:d,party,vtype:vt,vno:c.vno>=0&&r[c.vno]!=null?String(r[c.vno]).trim():"",gstin:c.gstin>=0&&r[c.gstin]?String(r[c.gstin]).trim().toUpperCase():"",
+      taxable:sign*tx,cgst:sign*cg,sgst:sign*sg,igst:sign*ig,cess:sign*cs,gross:sign*Math.abs(gross)});
+  }
+  if(!out.length)throw new Error("No voucher rows found under the header.");
+  const found=["date","party"].concat(c.taxable.length?["taxable"]:[],c.cgst.length||c.igst.length?["GST"]:[],c.gstin>=0?["GSTIN"]:[]);
+  return {rows:out,meta:metaFrom(rows,hdr),found};
+}
+function parseReceivable(rows){
+  const hdr=findHeader(rows,h=>h.some(x=>/party|name|particulars|customer/.test(x))&&h.some(x=>/pending|outstanding|balance|amount/.test(x)));
+  if(hdr<0)throw new Error("Couldn't find Party and Pending Amount columns.");
+  const h=rows[hdr].map(norm);
+  const c={date:idx(h,/date/,/due/),ref:idx(h,/ref|bill no|invoice no|voucher no/),party:idx(h,/party|name|particulars|customer/),
+    amt:idx(h,/pending|outstanding|balance|amount/),od:idx(h,/overdue/),due:idx(h,/due/,/overdue/)};
+  const out=[];
+  for(let i=hdr+1;i<rows.length;i++){
+    const r=rows[i];const party=r[c.party]!=null?String(r[c.party]).trim():"";
+    if(!party||/total/i.test(party))continue;
+    const amt=num(r[c.amt]); if(!amt)continue;
+    out.push({party,ref:c.ref>=0?String(r[c.ref]||""):"",date:c.date>=0?toDate(r[c.date]):null,due:c.due>=0?toDate(r[c.due]):null,
+      od:c.od>=0&&r[c.od]!=null&&r[c.od]!==""?num(r[c.od]):null,amt:Math.abs(amt)});
+  }
+  if(!out.length)throw new Error("No outstanding bills found.");
+  return {rows:out,meta:metaFrom(rows,hdr),found:["party","amount"].concat(c.od>=0?["overdue days"]:c.due>=0?["due date"]:["bill date"])};
+}
+const TBMAP=[["cs",/closing stock/],["os",/opening stock/],["skip",/grand total|^total$|difference in opening/],
+  ["ca",/loans ?(&|and) ?advances ?\(asset\)|deposits ?\(asset\)/],["capital",/capital/],["reserves",/reserves|profit ?(&|and) ?loss/],
+  ["loans",/loans|borrowing|bank o\.?d|cash credit|secured|unsecured/],["cl",/current liabilities|sundry creditors|duties|provisions/],
+  ["fa",/fixed assets/],["inv",/investments/],["ca",/current assets|sundry debtors|cash|bank|stock-in-hand/],
+  ["ie",/indirect expenses|administrative|selling/],["ii",/indirect incomes|other income/],
+  ["de",/direct expenses|manufacturing expenses/],["di",/direct incomes/],["sales",/sales/],["purchase",/purchase/],["other",/./]];
+const CRN=new Set(["capital","reserves","loans","cl","sales","di","ii"]);
+function parseTB(rows){
+  const hdr=findHeader(rows,h=>h.some(x=>/debit|dr\.?$/.test(x))&&h.some(x=>/credit|cr\.?$/.test(x)));
+  if(hdr<0)throw new Error("Couldn't find Debit and Credit columns.");
+  const h=rows[hdr].map(norm);
+  let pi=idx(h,/particulars|ledger|group|account|name/); if(pi<0)pi=0;
+  const di=idx(h,/debit|dr\.?$/),ci=idx(h,/credit|cr\.?$/);
+  const g={},lines=[];
+  for(let i=hdr+1;i<rows.length;i++){
+    const r=rows[i]; const name=r[pi]!=null?String(r[pi]).trim():""; if(!name)continue;
+    const dr=num(r[di]),cr=num(r[ci]); if(!dr&&!cr)continue;
+    const n=norm(name); const key=(TBMAP.find(([,re])=>re.test(n))||["other"])[0]; if(key==="skip")continue;
+    const v=key==="cs"||key==="os"?Math.abs(dr||cr):(CRN.has(key)?cr-dr:dr-cr);
+    g[key]=(g[key]||0)+v; lines.push({name,key,v});
+  }
+  if(!lines.length)throw new Error("No trial balance lines found.");
+  return {groups:g,lines,meta:metaFrom(rows,hdr),found:Object.keys(g).length+" groups"};
+}
+const PARSERS={sales:r=>parseRegister(r,"sales"),purchase:r=>parseRegister(r,"purchase"),receivable:parseReceivable,tb:parseTB};
+
+function loadBuffer(kind,buf,name){
+  const el=document.querySelector(`.drop[data-kind="${kind}"]`),st=el.querySelector(".status");
+  try{
+    const wb=XLSX.read(buf,{type:"array"});
+    const res=PARSERS[kind](sheetRows(wb)); res.file=name; state.data[kind]=res;
+    el.className="drop ok";
+    st.innerHTML=`✓ <b>${esc(name)}</b><br>${kind==="tb"?res.lines.length+" lines":res.rows.length+" rows"} · found ${esc([].concat(res.found).join(", "))}`;
+    if(kind==="tb"&&res.groups.cs&&!$("#setStock").value)$("#setStock").value=Math.round(res.groups.cs);
+  }catch(e){
+    delete state.data[kind]; el.className="drop err"; st.innerHTML=`✗ ${esc(name)}: ${esc(e.message)}`;
+  }
+  render();
+}
+document.querySelectorAll(".drop").forEach(el=>{
+  const kind=el.dataset.kind,inp=el.querySelector("input");
+  inp.addEventListener("change",()=>{const f=inp.files[0];if(f)f.arrayBuffer().then(b=>loadBuffer(kind,b,f.name));inp.value=""});
+  ["dragenter","dragover"].forEach(ev=>el.addEventListener(ev,e=>{e.preventDefault();el.classList.add("over")}));
+  ["dragleave","drop"].forEach(ev=>el.addEventListener(ev,()=>el.classList.remove("over")));
+  el.addEventListener("drop",e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)f.arrayBuffer().then(b=>loadBuffer(kind,b,f.name))});
+});
+["#setBy","#setLang","#setAsOn","#setStock"].forEach(s=>$(s).addEventListener("input",render));
+$("#btnDemo").addEventListener("click",()=>{
+  if(typeof DEMO==="undefined"){toast("Demo data not bundled in this build");return}
+  const b64=s=>{const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer};
+  $("#setStock").value=""; $("#setAsOn").value="";
+  if(!$("#setBy").value)$("#setBy").value="Your CA Firm & Associates";
+  [["sales","1_Sales_Register.xlsx"],["purchase","2_Purchase_Register.xlsx"],["receivable","3_Bills_Receivable.xlsx"],["tb","4_Trial_Balance.xlsx"]]
+    .forEach(([k,f])=>loadBuffer(k,b64(DEMO[f]),f));
+  toast("Demo company loaded – ABC Steel Traders (fictional data)");
+  setTimeout(()=>$("#report").scrollIntoView({behavior:"smooth"}),200);
+});
+
+// ---------- analysis ----------
+function analyse(){
+  const S=state.data.sales; if(!S)return null;
+  const P=state.data.purchase,R=state.data.receivable,T=state.data.tb;
+  const sales=S.rows,purch=P?P.rows:[];
+  const all=sales.concat(purch).map(r=>r.date);
+  const minD=new Date(Math.min(...all)),maxD=new Date(Math.max(...all));
+  const start=new Date(Date.UTC(minD.getUTCFullYear(),minD.getUTCMonth(),1));
+  const end=new Date(Date.UTC(maxD.getUTCFullYear(),maxD.getUTCMonth()+1,0));
+  const periodDays=Math.round((end-start)/dayMs)+1;
+  const months=[];for(let d=new Date(start);d<=end;d=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1)))months.push(ymKey(d));
+  const M={};months.forEach(k=>M[k]={s:0,sg:0,p:0,out:0,itc:0,n:0});
+  const tax=r=>r.cgst+r.sgst+r.igst+r.cess;
+  sales.forEach(r=>{const m=M[ymKey(r.date)];m.s+=r.taxable;m.sg+=r.gross;m.out+=tax(r);m.n++});
+  purch.forEach(r=>{const m=M[ymKey(r.date)];m.p+=r.taxable;m.itc+=tax(r)});
+  const tot=k=>months.reduce((a,m)=>a+M[m][k],0);
+  const sumS=tot("s"),sumSG=tot("sg"),sumP=tot("p"),out=tot("out"),itc=tot("itc");
+  // GST with carry-forward
+  let cf=0;const gst=months.map(k=>{const m=M[k];const avail=m.itc+cf;const cash=Math.max(0,m.out-avail);cf=Math.max(0,avail-m.out);return {k,out:m.out,itc:m.itc,cash,cf}});
+  // customers
+  const cust={};sales.forEach(r=>cust[r.party]=(cust[r.party]||0)+r.taxable);
+  const custList=Object.entries(cust).sort((a,b)=>b[1]-a[1]);
+  const top5=custList.slice(0,5).reduce((a,c)=>a+c[1],0);
+  // receivables
+  let rec=null;
+  if(R){
+    let asOn=$("#setAsOn").value?toDate($("#setAsOn").value):null;
+    if(!asOn){const ds=R.rows.map(r=>r.date).filter(Boolean);asOn=toDate((R.meta.period.match(/(\d{1,2}[- ][A-Za-z]{3}[A-Za-z]*[- ]\d{2,4})\s*$/)||[])[1])||(ds.length?new Date(Math.max(...ds)):maxD)}
+    const B=["Not due","1–30","31–60","61–90","Over 90"],bk=[0,0,0,0,0],party={};
+    R.rows.forEach(r=>{
+      let od=r.od; if(od==null)od=r.due?Math.round((asOn-r.due)/dayMs):r.date?Math.round((asOn-r.date)/dayMs):0;
+      const b=od<=0?0:od<=30?1:od<=60?2:od<=90?3:4; bk[b]+=r.amt;
+      const p=party[r.party]||(party[r.party]={t:0,b:[0,0,0,0,0]});p.t+=r.amt;p.b[b]+=r.amt;
+    });
+    const total=bk.reduce((a,b)=>a+b,0);
+    const parties=Object.entries(party).sort((a,b)=>b[1].t-a[1].t);
+    const over90=parties.filter(p=>p[1].b[4]>0).sort((a,b)=>b[1].b[4]-a[1].b[4]);
+    rec={asOn,B,bk,total,parties,over90,dso:sumSG?total/sumSG*periodDays:0,count:R.rows.length};
+  }
+  // trial balance
+  let fin=null;
+  if(T){
+    const g=T.groups,v=k=>g[k]||0;
+    const cs=num($("#setStock").value)||v("cs");
+    const tbSales=v("sales")||sumS,os=v("os"),pur=v("purchase");
+    const gp=tbSales+v("di")+cs-os-pur-v("de"),np=gp+v("ii")-v("ie");
+    const equity=v("capital")+v("reserves")+np,ca=v("ca")+cs,cl=v("cl");
+    const cogs=os+pur+v("de")-cs;
+    fin={g,cs,os,tbSales,gp,np,equity,ca,cl,loans:v("loans"),gpm:pct(gp,tbSales),npm:pct(np,tbSales),
+      cr:cl?ca/cl:null,de:equity>0?v("loans")/equity:null,invDays:cogs>0?cs/cogs*periodDays:null,hasStock:cs>0};
+  }
+  // exceptions
+  const ex=[];
+  const home=(()=>{const c={};sales.forEach(r=>{if(r.cgst&&/^\d{2}/.test(r.gstin)){const s=r.gstin.slice(0,2);c[s]=(c[s]||0)+1}});return (Object.entries(c).sort((a,b)=>b[1]-a[1])[0]||[])[0]})();
+  [["Sales",sales],["Purchase",purch]].forEach(([nm,rows])=>{
+    if(!rows.length)return;
+    const seen={};rows.forEach(r=>{if(!r.vno)return;const k=(nm==="Purchase"?r.party+"|":"")+r.vno;if(seen[k])ex.push({type:"Duplicate voucher no.",reg:nm,r,note:`Same number as entry dated ${fmtD(seen[k].date)}`});else seen[k]=r});
+    const rate=r=>r.taxable?Math.round((r.cgst+r.sgst+r.igst)/r.taxable*1000)/10:0;
+    const cnt={};rows.forEach(r=>{const x=rate(r);if(x>0)cnt[x]=(cnt[x]||0)+1});
+    const mode=+(Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0]||[0])[0];
+    const SLABS=[0.1,0.25,1.5,3,5,12,18,28,40];
+    rows.forEach(r=>{const x=rate(r);if(!r.taxable||x===0)return;
+      if(!SLABS.some(s=>Math.abs(s-x)<=0.15))ex.push({type:"Unusual GST rate",reg:nm,r,note:`Effective rate ${x}% matches no GST slab`});
+      else if(mode&&Math.abs(x-mode)>0.15&&cnt[mode]/rows.length>0.8)ex.push({type:"GST rate differs",reg:nm,r,note:`Charged ${x}% vs usual ${mode}% – check HSN / rate`});
+    });
+    if(home)rows.forEach(r=>{if(!/^\d{2}/.test(r.gstin))return;const st=r.gstin.slice(0,2);
+      if(st!==home&&r.cgst&&!r.igst)ex.push({type:"Wrong tax type",reg:nm,r,note:`Party is in state ${st} – IGST expected, CGST+SGST charged`});
+      if(st===home&&r.igst&&!r.cgst)ex.push({type:"Wrong tax type",reg:nm,r,note:`Party is in home state ${st} – CGST+SGST expected, IGST charged`});});
+    if(nm==="Sales"&&S.found.includes("GSTIN"))rows.forEach(r=>{if(!r.gstin&&r.taxable>=50000)ex.push({type:"No GSTIN – large invoice",reg:nm,r,note:"Unregistered buyer above ₹50,000 – confirm B2C status / e-invoice"})});
+  });
+  // half-year trend
+  const half=Math.floor(months.length/2);
+  const h1=months.slice(0,half).reduce((a,k)=>a+M[k].s,0),h2=months.slice(half).reduce((a,k)=>a+M[k].s,0);
+  const ranked=months.filter(k=>M[k].n).sort((a,b)=>M[b].s-M[a].s);
+  return {company:(S.meta.company||"Client").replace(/\s+/g," "),period:S.meta.period||`${fmtD(start)} to ${fmtD(end)}`,
+    months,M,sumS,sumSG,sumP,out,itc,net:out-itc,gst,custList,top5,rec,fin,ex,h1,h2,half,peak:ranked[0],low:ranked[ranked.length-1],
+    invoices:sales.length,periodDays,hasP:!!P,cashTot:gst.reduce((s,x)=>s+x.cash,0),cfEnd:gst.length?gst[gst.length-1].cf:0};
+}
+
+// ---------- commentary ----------
+function commentary(a,l){
+  const H=l==="hi",c=[],S=n=>short(n,l),P=n=>n.toFixed(1)+"%",ML=k=>monLabel(k,l);
+  const g=a.h1?(a.h2/a.h1-1)*100:0;
+  c.push({lv:"info",t:H?`अवधि में कुल बिक्री (taxable) ${S(a.sumS)} रही – ${a.invoices} बिल। सबसे अच्छा महीना ${ML(a.peak)} (${S(a.M[a.peak].s)}) और सबसे कमज़ोर ${ML(a.low)} (${S(a.M[a.low].s)})।`
+    :`Taxable sales for the period were ${S(a.sumS)} across ${a.invoices} invoices. Best month: ${ML(a.peak)} (${S(a.M[a.peak].s)}); weakest: ${ML(a.low)} (${S(a.M[a.low].s)}).`});
+  if(a.h1&&a.months.length>=6)c.push({lv:g>=0?"good":"watch",t:H?`दूसरी छमाही की बिक्री पहली छमाही से ${P(Math.abs(g))} ${g>=0?"ज़्यादा":"कम"} रही।`:`Second-half sales were ${P(Math.abs(g))} ${g>=0?"higher":"lower"} than the first half.`});
+  if(a.fin){const f=a.fin;
+    c.push({lv:f.npm<0?"alert":f.gpm<3?"watch":"good",t:H?`सकल लाभ (Gross Profit) ${S(f.gp)} यानी ${P(f.gpm)}; शुद्ध लाभ (Net Profit) ${S(f.np)} यानी ${P(f.npm)}।${f.hasStock?"":" (क्लोज़िंग स्टॉक नहीं दिया गया – लाभ कम दिख सकता है)"}`
+      :`Gross profit ${S(f.gp)} (${P(f.gpm)} margin); net profit ${S(f.np)} (${P(f.npm)}).${f.hasStock?"":" Closing stock not provided – profit may be understated."}`});
+    if(f.cr!=null)c.push({lv:f.cr<1?"alert":f.cr<1.33?"watch":"good",t:H?`करंट रेशियो ${f.cr.toFixed(2)} है${f.cr<1.33?" – बैंक आम तौर पर 1.33 से ऊपर चाहते हैं, वर्किंग कैपिटल पर ध्यान दें":" – लिक्विडिटी ठीक है"}।`
+      :`Current ratio is ${f.cr.toFixed(2)}${f.cr<1.33?" – below the 1.33 banks usually look for; watch working capital":" – liquidity is comfortable"}.`});
+    if(f.de!=null)c.push({lv:f.de>2?"alert":f.de>1.5?"watch":"good",t:H?`डेट-इक्विटी ${f.de.toFixed(2)} (उधार ${S(f.loans)}, अपनी पूँजी ${S(f.equity)})।`:`Debt-equity is ${f.de.toFixed(2)} (borrowings ${S(f.loans)} against own funds ${S(f.equity)}).`});
+    if(f.invDays!=null)c.push({lv:f.invDays>75?"watch":"info",t:H?`स्टॉक लगभग ${Math.round(f.invDays)} दिन की खपत के बराबर है (ओपनिंग ${S(f.os)} → क्लोज़िंग ${S(f.cs)})।`:`Stock on hand covers about ${Math.round(f.invDays)} days of cost of sales (opening ${S(f.os)} → closing ${S(f.cs)}).`});
+  }
+  if(a.hasP){const neg=a.gst.filter(x=>x.itc>x.out).map(x=>ML(x.k));
+    c.push({lv:a.cfEnd>a.out/12?"watch":"info",t:H?`आउटपुट GST ${S(a.out)}, ITC ${S(a.itc)}; नकद में GST लगभग ${S(a.cashTot)} भरा गया।${neg.length?` ${neg.join(", ")} में ITC आउटपुट से ज़्यादा था।`:""}${a.cfEnd?` अवधि के अंत में ${S(a.cfEnd)} का ITC बैलेंस बचा है – खरीद की टाइमिंग देखें।`:""}`
+      :`Output GST ${S(a.out)} against ITC ${S(a.itc)}; about ${S(a.cashTot)} was paid in cash.${neg.length?` ITC exceeded output in ${neg.join(", ")}.`:""}${a.cfEnd?` An ITC balance of ${S(a.cfEnd)} is carried forward at period end – review purchase timing.`:""}`});}
+  if(a.rec){const r=a.rec,o90=r.bk[4],sh=pct(o90,r.total),names=r.over90.slice(0,2).map(p=>p[0]).join(H?" और ":" and ");
+    c.push({lv:r.dso>75?"alert":r.dso>60?"watch":"good",t:H?`कुल बकाया ${S(r.total)} – लगभग ${Math.round(r.dso)} दिन की बिक्री (DSO)।`:`Receivables stand at ${S(r.total)} – about ${Math.round(r.dso)} days of sales (DSO).`});
+    if(o90>0)c.push({lv:sh>15?"alert":"watch",t:H?`${S(o90)} (${P(sh)}) 90 दिन से ज़्यादा पुराना है – मुख्यतः ${names}। तुरंत फ़ॉलो-अप करें।`:`${S(o90)} (${P(sh)} of receivables) is overdue beyond 90 days – mainly ${names}. Prioritise follow-up.`});}
+  const t1=a.custList[0],t5=pct(a.top5,a.sumS),t1s=pct(t1[1],a.sumS);
+  c.push({lv:t5>50||t1s>20?"watch":"good",t:H?`टॉप 5 ग्राहक बिक्री का ${P(t5)} हैं; सबसे बड़ा ग्राहक ${t1[0]} (${P(t1s)})।${t5>50?" एक-दो ग्राहकों पर निर्भरता ज़्यादा है।":""}`
+    :`Top 5 customers make up ${P(t5)} of sales; the largest is ${t1[0]} (${P(t1s)}).${t5>50?" Dependence on a few customers is high.":""}`});
+  if(a.ex.length){const types=[...new Set(a.ex.map(e=>e.type))].join(", ");
+    c.push({lv:"alert",t:H?`${a.ex.length} एंट्री की जाँच ज़रूरी है (${types}) – GST रिटर्न फ़ाइल करने से पहले सुधारें।`:`${a.ex.length} entries need review (${types}) – correct them before the GST returns are filed.`});}
+  else c.push({lv:"good",t:H?"रजिस्टर की ऑटो-जाँच में कोई गड़बड़ी नहीं मिली।":"Automated register checks found no exceptions."});
+  return c;
+}
+
+// ---------- AI prompt ----------
+function buildPrompt(a){
+  const mask={};a.custList.forEach((c,i)=>mask[c[0]]="Customer "+(i+1));
+  const L=n=>Math.round(n/1e3)/100; // ₹ lakh, 2dp
+  const d={period:a.period,currency:"INR lakh",monthly:a.months.map(k=>({month:monLabel(k,"en"),sales:L(a.M[k].s),purchases:L(a.M[k].p),outputGST:L(a.M[k].out),ITC:L(a.M[k].itc)})),
+    totals:{sales:L(a.sumS),purchases:L(a.sumP),outputGST:L(a.out),ITC:L(a.itc)},
+    topCustomersSharePct:a.custList.slice(0,5).map(c=>({customer:mask[c[0]],sharePct:+pct(c[1],a.sumS).toFixed(1)}))};
+  if(a.fin)Object.assign(d,{profit:{grossProfit:L(a.fin.gp),grossMarginPct:+a.fin.gpm.toFixed(2),netProfit:L(a.fin.np),netMarginPct:+a.fin.npm.toFixed(2)},
+    ratios:{currentRatio:a.fin.cr&&+a.fin.cr.toFixed(2),debtEquity:a.fin.de&&+a.fin.de.toFixed(2),inventoryDays:a.fin.invDays&&Math.round(a.fin.invDays)}});
+  if(a.rec)Object.assign(d,{receivables:{total:L(a.rec.total),dsoDays:Math.round(a.rec.dso),ageing:Object.fromEntries(a.rec.B.map((b,i)=>[b,L(a.rec.bk[i])])),
+    largestOver90:a.rec.over90.slice(0,3).map(p=>({customer:mask[p[0]]||"Other party",over90:L(p[1].b[4])}))}});
+  d.exceptionsFound=a.ex.length;
+  const H=lang()==="hi";
+  return `You are an experienced Chartered Accountant in India preparing the monthly MIS review for a business client (industry: please infer from the data; if unclear, treat it as a trading business).
+Using ONLY the figures below, write ${H?"in simple Hindi (Devanagari), keeping common English finance terms":"in plain English"}:
+1. A 4-line executive summary of performance.
+2. Three things going well and three risks, each backed by a number.
+3. Five specific action points for the owner for the next quarter (cash flow, collections, GST, margins, banking).
+4. Two questions the CA should ask the client in the review meeting.
+Keep it under 350 words. Do not invent figures that are not in the data.
+
+DATA (JSON):
+${JSON.stringify(d,null,1)}`;
+}
+
+// ---------- render ----------
+function chart(id,cfg){if(state.charts[id])state.charts[id].destroy();state.charts[id]=new Chart(document.getElementById(id),cfg)}
+Chart.defaults.font.family=getComputedStyle(document.body).fontFamily;Chart.defaults.font.size=11;Chart.defaults.color="#41566e";
+function tableHTML(head,rows,opts={}){
+  return `<table><thead><tr>${head.map((h,i)=>`<th class="${opts.left&&opts.left.includes(i)?"l":""}">${h}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr class="${r.cls||""}">${(r.cells||r).map((c,i)=>`<td class="${opts.left&&opts.left.includes(i)?"l":""}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+function render(){
+  const a=analyse(); state.a=a;
+  $("#report").style.display=a?"block":"none"; $("#btnPdf").disabled=$("#btnXlsx").disabled=!a;
+  if(!a)return;
+  const l=lang(),S=n=>short(n,"en");
+  $("#rCompany").textContent=a.company; $("#rPeriod").textContent=a.period;
+  $("#rBy").textContent=$("#setBy").value?"Prepared by: "+$("#setBy").value:"";
+  $("#rDate").textContent="Generated "+fmtD(new Date(Date.now()+330*6e4));
+  // KPIs
+  const k=[["Sales (taxable)",S(a.sumS),`${a.invoices} invoices`]];
+  k.push(a.hasP?["Purchases (taxable)",S(a.sumP),`${pct(a.sumP,a.sumS).toFixed(1)}% of sales`]:["Purchases","—","upload purchase register"]);
+  k.push(a.fin?["Gross profit",S(a.fin.gp),`${a.fin.gpm.toFixed(1)}% margin`]:["Gross profit","—","upload trial balance"]);
+  k.push(a.fin?["Net profit",S(a.fin.np),`${a.fin.npm.toFixed(1)}% margin`]:["Net profit","—","upload trial balance"]);
+  k.push(["Output GST",S(a.out),"on sales"]);
+  k.push(a.hasP?["GST paid in cash",S(a.cashTot),a.cfEnd?`ITC balance c/f ${S(a.cfEnd)}`:`after ITC of ${S(a.itc)}`]:["GST paid in cash","—","needs purchases"]);
+  k.push(a.rec?["Receivables",S(a.rec.total),`${a.rec.count} bills · as on ${fmtD(a.rec.asOn)}`]:["Receivables","—","upload bills receivable"]);
+  k.push(a.rec?["Collection period",Math.round(a.rec.dso)+" days","DSO on gross sales"]:["Collection period","—",""]);
+  $("#kpis").innerHTML=k.map(([lab,v,s])=>`<div class="kpi"><div class="l">${lab}</div><div class="v">${v}</div><div class="s">${esc(s)}</div></div>`).join("");
+  // charts
+  const labs=a.months.map(x=>monLabel(x,"en"));
+  chart("chMonthly",{type:"bar",data:{labels:labs,datasets:[{label:"Sales",data:a.months.map(x=>lakh(a.M[x].s)),backgroundColor:"#173a63",borderRadius:3},
+    ...(a.hasP?[{label:"Purchases",data:a.months.map(x=>lakh(a.M[x].p)),backgroundColor:"#7fb3c9",borderRadius:3}]:[])]},
+    options:{maintainAspectRatio:false,animation:false,plugins:{legend:{position:"bottom",labels:{boxWidth:12}}},scales:{y:{grid:{color:"#eef1f5"},ticks:{callback:v=>v}},x:{grid:{display:false}}}}});
+  chart("chGst",{type:"bar",data:{labels:labs,datasets:[{label:"Output GST",order:1,data:a.gst.map(x=>lakh(x.out)),backgroundColor:"#d98a16",borderRadius:3},
+    ...(a.hasP?[{label:"ITC",order:1,data:a.gst.map(x=>lakh(x.itc)),backgroundColor:"#138a8a",borderRadius:3},{type:"line",order:0,label:"Cash payable",data:a.gst.map(x=>lakh(x.cash)),borderColor:"#c8423a",backgroundColor:"#c8423a",pointRadius:2,tension:.25}]:[])]},
+    options:{maintainAspectRatio:false,animation:false,plugins:{legend:{position:"bottom",labels:{boxWidth:12}}},scales:{y:{grid:{color:"#eef1f5"}},x:{grid:{display:false}}}}});
+  // commentary
+  const cm=commentary(a,l);
+  $("#comments").innerHTML=cm.map(c=>`<li><span class="dot ${c.lv}"></span><span>${esc(c.t)}</span></li>`).join("");
+  $("#commentSub").textContent=l==="hi"?"आँकड़ों से अपने-आप तैयार – क्लाइंट को भेजने से पहले जाँच लें":"Auto-generated from the numbers – review before sharing with the client";
+  // receivables
+  if(a.rec){const r=a.rec,cols=["#2c8a4b","#8bbf5a","#e0b23c","#e07b39","#c8423a"];
+    $("#ageWrap").querySelector(".chartbox").style.display="";
+    $("#ageSub").textContent=`By days overdue · as on ${fmtD(r.asOn)}`;
+    chart("chAge",{type:"doughnut",data:{labels:r.B,datasets:[{data:r.bk.map(lakh),backgroundColor:cols,borderWidth:1}]},options:{maintainAspectRatio:false,animation:false,cutout:"58%",plugins:{legend:{position:"right",labels:{boxWidth:12}},tooltip:{callbacks:{label:c=>`${c.label}: ₹${c.raw} L`}}}}});
+    $("#ageTable").innerHTML=tableHTML(["Bucket","Amount","Share"],r.B.map((b,i)=>[b,inr(r.bk[i]),pct(r.bk[i],r.total).toFixed(1)+"%"]).concat([{cls:"tot",cells:["Total",inr(r.total),"100%"]}]));
+    $("#partyAge").innerHTML=tableHTML(["Party","Total","Not due","1–30","31–60","61–90","Over 90"],
+      r.parties.slice(0,10).map(([n,p])=>[esc(n),inr(p.t)].concat(p.b.map(x=>x?inr(x):"–"))));
+  }else{ if(state.charts.chAge){state.charts.chAge.destroy();delete state.charts.chAge}
+    $("#ageWrap").querySelector(".chartbox").style.display="none";$("#ageTable").innerHTML=`<div class="empty">Upload the Bills Receivable export to see ageing.</div>`;$("#partyAge").innerHTML=`<div class="empty">Upload the Bills Receivable export to see party-wise dues.</div>`;}
+  // customers
+  $("#custTable").innerHTML=tableHTML(["Customer","Sales","Share"],a.custList.slice(0,10).map(([n,v])=>[esc(n),inr(v),pct(v,a.sumS).toFixed(1)+"%"]).concat([{cls:"tot",cells:["Top 5 combined",inr(a.top5),pct(a.top5,a.sumS).toFixed(1)+"%"]}]));
+  // ratios
+  if(a.fin){const f=a.fin,st=(lv,t)=>`<span class="chip ${lv}">${t}</span>`;
+    const rows=[["Gross profit margin",f.gpm.toFixed(2)+"%","—",st("info","Info")],["Net profit margin",f.npm.toFixed(2)+"%","—",st(f.npm<0?"alert":"info",f.npm<0?"Loss":"Info")]];
+    if(f.cr!=null)rows.push(["Current ratio",f.cr.toFixed(2),"≥ 1.33",st(f.cr<1?"alert":f.cr<1.33?"watch":"good",f.cr<1?"Weak":f.cr<1.33?"Watch":"Healthy")]);
+    if(f.de!=null)rows.push(["Debt-equity",f.de.toFixed(2),"≤ 2.00",st(f.de>2?"alert":f.de>1.5?"watch":"good",f.de>2?"High":f.de>1.5?"Watch":"Healthy")]);
+    if(a.rec)rows.push(["Debtor days (DSO)",Math.round(a.rec.dso),"≤ 60",st(a.rec.dso>75?"alert":a.rec.dso>60?"watch":"good",a.rec.dso>75?"Slow":a.rec.dso>60?"Watch":"Healthy")]);
+    if(f.invDays!=null)rows.push(["Inventory days",Math.round(f.invDays),"≤ 60",st(f.invDays>75?"watch":"good",f.invDays>75?"Watch":"Healthy")]);
+    if(a.rec&&f.invDays!=null)rows.push(["Cash conversion (DSO + stock days)",Math.round(a.rec.dso+f.invDays),"—",st("info","Info")]);
+    $("#ratios").innerHTML=tableHTML(["Ratio","Value","Benchmark","Status"],rows)+`<p class="muted" style="font-size:11.5px;margin:8px 0 0">Benchmarks are common lending rules of thumb; adjust to the client's industry.</p>`;
+  }else $("#ratios").innerHTML=`<div class="empty">Upload the Trial Balance export to see profit and ratios.</div>`;
+  // GST table
+  $("#gstTable").innerHTML=a.hasP?tableHTML(["Month","Output","ITC","Cash payable","ITC c/f"],a.gst.map(x=>[monLabel(x.k,"en"),inr(x.out),inr(x.itc),x.cash?inr(x.cash):"–",x.cf?inr(x.cf):"–"])
+    .concat([{cls:"tot",cells:["Total",inr(a.out),inr(a.itc),inr(a.gst.reduce((s,x)=>s+x.cash,0)),""]}])):
+    tableHTML(["Month","Output GST"],a.gst.map(x=>[monLabel(x.k,"en"),inr(x.out)]))+`<div class="empty">Upload the Purchase Register to net off ITC.</div>`;
+  // exceptions
+  $("#exceptions").innerHTML=a.ex.length?tableHTML(["Check","Register","Date","Voucher","Party","Taxable","Detail"],
+    a.ex.slice(0,60).map(e=>[`<span class="chip alert nw">${esc(e.type)}</span>`,e.reg,`<span class="nw">${fmtD(e.r.date)}</span>`,`<span class="nw">${esc(e.r.vno)}</span>`,esc(e.r.party),inr(e.r.taxable),esc(e.note)]),{left:[0,1,3,4,6]})+(a.ex.length>60?`<p class="muted">Showing 60 of ${a.ex.length}. Full list in the Excel download.</p>`:"")
+    :`<div class="empty">✓ No duplicate voucher numbers, GST rate mismatches, wrong tax types or missing GSTINs found.</div>`;
+  $("#aiPrompt").value=buildPrompt(a);
+}
+
+// ---------- exports ----------
+$("#btnPdf").addEventListener("click",()=>window.print());
+$("#btnXlsx").addEventListener("click",()=>{
+  const a=state.a;if(!a)return; const wb=XLSX.utils.book_new(),r2=n=>Math.round(n*100)/100;
+  const add=(name,aoa,w)=>{const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=(w||[]).map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,ws,name)};
+  const sum=[["MIS Report – "+a.company],[a.period],[$("#setBy").value?"Prepared by: "+$("#setBy").value:""],[],["Metric","Value (₹)"],
+    ["Sales (taxable)",r2(a.sumS)],["Sales (gross incl. GST)",r2(a.sumSG)],["Purchases (taxable)",r2(a.sumP)],["Output GST",r2(a.out)],["ITC",r2(a.itc)],["Net GST",r2(a.net)]];
+  if(a.fin)sum.push(["Gross profit",r2(a.fin.gp)],["Net profit",r2(a.fin.np)],["GP margin %",r2(a.fin.gpm)],["NP margin %",r2(a.fin.npm)],["Current ratio",a.fin.cr&&r2(a.fin.cr)],["Debt-equity",a.fin.de&&r2(a.fin.de)],["Inventory days",a.fin.invDays&&Math.round(a.fin.invDays)]);
+  if(a.rec)sum.push(["Receivables",r2(a.rec.total)],["DSO (days)",Math.round(a.rec.dso)]);
+  add("Summary",sum,[34,18]);
+  add("Monthly",[["Month","Sales","Purchases","Output GST","ITC","Invoices"]].concat(a.months.map(k=>[monLabel(k,"en"),r2(a.M[k].s),r2(a.M[k].p),r2(a.M[k].out),r2(a.M[k].itc),a.M[k].n])),[10,16,16,14,14,10]);
+  add("GST",[["Month","Output","ITC","Cash payable","ITC carried forward"]].concat(a.gst.map(x=>[monLabel(x.k,"en"),r2(x.out),r2(x.itc),r2(x.cash),r2(x.cf)])),[10,14,14,14,18]);
+  if(a.rec)add("Receivables",[["Party","Total"].concat(a.rec.B)].concat(a.rec.parties.map(([n,p])=>[n,r2(p.t)].concat(p.b.map(r2)))),[32,14,12,12,12,12,12]);
+  add("Customers",[["Customer","Taxable sales","Share %"]].concat(a.custList.map(([n,v])=>[n,r2(v),r2(pct(v,a.sumS))])),[32,16,10]);
+  add("Exceptions",[["Check","Register","Date","Voucher","Party","Taxable","Detail"]].concat(a.ex.map(e=>[e.type,e.reg,fmtD(e.r.date),e.r.vno,e.r.party,r2(e.r.taxable),e.note])),[22,10,12,16,30,14,50]);
+  add("Commentary",[["Observation"]].concat(commentary(a,lang()).map(c=>[c.t])),[140]);
+  XLSX.writeFile(wb,`MIS_${a.company.replace(/[^\w]+/g,"_").replace(/_+$/,"")}.xlsx`);
+});
+$("#btnCopy").addEventListener("click",()=>{const t=$("#aiPrompt");t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>toast("Prompt copied – paste it into Claude"),()=>{document.execCommand("copy");toast("Prompt copied")})});
+$("#btnAi").addEventListener("click",async()=>{
+  const key=$("#aiKey").value.trim(),out=$("#aiOut");
+  if(!key){toast("Add an API key, or use Copy prompt");return}
+  out.style.display="block";out.textContent="Asking Claude…";
+  try{
+    const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:1400,messages:[{role:"user",content:$("#aiPrompt").value}]})});
+    const j=await res.json(); if(!res.ok)throw new Error(j.error&&j.error.message||res.status);
+    const txt=j.content.filter(b=>b.type==="text").map(b=>b.text).join("\n");
+    out.textContent=txt; $("#aiPrintText").textContent=txt; $("#aiPrint").style.display="";
+  }catch(e){out.textContent="Could not reach Claude: "+e.message}
+});
+})();
+</script>
+</body>
+</html>
