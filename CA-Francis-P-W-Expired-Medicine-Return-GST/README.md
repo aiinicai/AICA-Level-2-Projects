@@ -6,7 +6,7 @@ The app helps chemists, dispensing doctors and dealers return expired medicines 
 
 ## Run it
 
-Download the folder and open `02_App/index.html` in Chrome or Edge. No installation, login or internet is needed. Click a **Sample** button to try it with made-up data.
+Download the folder and open `02_App/index.html` in Chrome or Edge. No installation or internet is needed. On first use, enter any user name and click **Create login**; the PIN is optional. Then open **1. My details** and click a **Sample** button to try it with made-up data.
 
 ## Contents
 
@@ -16,7 +16,7 @@ Download the folder and open `02_App/index.html` in Chrome or Edge. No installat
 | `02_App` | The app. All GST rules are in `js/rules.js` |
 | `03_Sample_Data` | Made-up expiry lists |
 | `04_User_Manual` | Manual with screenshots |
-| `05_Test_Evidence` | Test report (85 of 85 tests passed) and test script |
+| `05_Test_Evidence` | Test report (98 of 98 tests passed) and test script |
 | `06_Submission` | Project summary, prompt log and video script |
 
 ## Limits

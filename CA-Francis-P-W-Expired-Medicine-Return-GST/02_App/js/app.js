@@ -1,17 +1,51 @@
-/* Screens, saving, documents and the optional AI help. All tax comes from rules.js. */
+/* Login, main menu, screens, saving, documents and the optional AI help. All tax comes from rules.js. */
 (function () {
   "use strict";
   const R = window.Rules, F = window.Files, X = F.X, $ = s => document.querySelector(s);
   const KEY = "expiry-return-assistant-v1", STEPS = ["1. My details", "2. Expiry list", "3. Check", "4. Compare routes", "5. Documents", "6. Claims", "Settings and backup"];
   const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const blank = () => ({ profile: { name: "", address: "", phone: "", gst: "", doctor: false, gstin: "", state: "29", licence: "", returnDate: today() }, suppliers: {}, rows: [], claims: [], settings: { ...R.DEFAULTS }, next: {} });
-  let S = blank(), step = 0, aiKey = "", openClaim = null, openDoc = null, seq = 1;
+  let S = blank(), step = -1, aiKey = "", openClaim = null, openDoc = null, seq = 1;
   try { const t = JSON.parse(localStorage.getItem(KEY)); if (t && t.profile) S = Object.assign(blank(), t); } catch (e) { /* first use */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Could not save in this browser. Download a backup now."); } };
   const uid = () => Date.now().toString(36) + (seq++).toString(36);
   const inr = n => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dmy = d => d ? d.split("-").reverse().join("-") : "";
   let tt; function toast(m) { const t = $("#toast"); t.textContent = m; t.className = "on"; clearTimeout(tt); tt = setTimeout(() => t.className = "", 4500); }
+
+  /* ---------- login: a screen lock for this browser. It does not encrypt the data. ---------- */
+  const LKEY = KEY + "-login", INKEY = KEY + "-in";
+  let login = null, inside = false;
+  try { const t = JSON.parse(localStorage.getItem(LKEY)); if (t && t.user) login = t; } catch (e) { /* first use */ }
+  try { inside = !!login && sessionStorage.getItem(INKEY) === "1"; } catch (e) { /* login is asked again */ }
+  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+  async function pinHash(pin, salt) {
+    const e = new TextEncoder(), k = await crypto.subtle.importKey("raw", e.encode(pin), "PBKDF2", false, ["deriveBits"]);
+    return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: e.encode(salt), iterations: 200000 }, k, 256));
+  }
+  async function setLogin(user, pin, again) {
+    if (!user) throw new Error("Enter a user name");
+    if (pin && !/^\d{4,8}$/.test(pin)) throw new Error("The PIN must be 4 to 8 digits");
+    if (pin !== again) throw new Error("The two PINs do not match");
+    const n = { user }; if (pin) { n.salt = hex(crypto.getRandomValues(new Uint8Array(16))); n.hash = await pinHash(pin, n.salt); }
+    localStorage.setItem(LKEY, JSON.stringify(n)); login = n;
+  }
+  const pinOk = async pin => !login.hash || await pinHash(pin, login.salt) === login.hash;
+  function enter() { inside = true; try { sessionStorage.setItem(INKEY, "1"); } catch (e) { /* asked again after refresh */ } step = -1; render(); scrollTo(0, 0); }
+  function logout() {
+    inside = false; aiKey = ""; openClaim = openDoc = null; step = -1; $("#print").innerHTML = "";
+    try { sessionStorage.removeItem(INKEY); } catch (e) { /* nothing stored */ }
+    render(); scrollTo(0, 0); const f = $("#main input") || $("#main button"); if (f) f.focus(); toast("You have logged out. Your data is saved in this browser.");
+  }
+  const FORM = {
+    async create(v) { await setLogin(v("l_user"), v("l_pin"), v("l_again")); enter(); },
+    async login(v) { if (!await pinOk(v("l_pin"))) { $("#l_pin").value = ""; $("#l_pin").focus(); throw new Error("The PIN is not correct"); } enter(); },
+    async change(v) { if (!await pinOk(v("l_old"))) throw new Error("The present PIN is not correct"); await setLogin(v("l_user"), v("l_pin"), v("l_again")); render(); toast(login.hash ? "Login saved" : "Login saved without a PIN"); }
+  };
+  document.addEventListener("submit", async e => {
+    e.preventDefault(); const b = e.target.querySelector("button[type=submit]"); if (b.disabled) return; b.disabled = true;
+    try { await FORM[e.target.dataset.f](id => { const i = document.getElementById(id); return i ? i.value.trim() : ""; }); } catch (x) { toast(x.message); } finally { b.disabled = false; }
+  });
 
   /* ---------- reading the list ---------- */
   const COLS = [["medicine", "Medicine", 30], ["batch", "Batch No", 12], ["expiry", "Expiry Date", 13], ["hsn", "HSN", 9], ["qty", "Quantity", 10], ["rate", "Rate excluding GST", 12], ["gstPurchase", "GST % at purchase", 12], ["gstNow", "GST % today", 10], ["invNo", "Purchase Invoice No", 18], ["invDate", "Purchase Invoice Date", 14], ["supplier", "Supplier", 28], ["supplierGstin", "Supplier GSTIN", 20], ["itc", "Credit taken (Yes/No)", 12]];
@@ -61,6 +95,22 @@
   const need = e => `<h2>Complete your details first</h2><div class="card p"><ul>${e.map(x => `<li>${x}</li>`).join("")}</ul></div><button data-a="go" data-v="0">Go to My details</button>`;
 
   /* ---------- screens ---------- */
+  const pinBox = (id, l) => `<div><label for="${id}">${l}</label><input id="${id}" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></div>`;
+  const userBox = v => `<div><label for="l_user">User name</label><input id="l_user" maxlength="40" autocomplete="off" value="${X(v)}"></div>`;
+  function loginView() {
+    return login ? `<div class="card g login"><h2>Login</h2><p>User: <b>${X(login.user)}</b></p><form data-f="login">${login.hash ? pinBox("l_pin", "PIN") : ""}<button type="submit" class="main">Login</button></form>
+      ${login.hash ? `<p class="hint">Forgot the PIN? It cannot be recovered. You can erase the app's data, start again and restore your backup.</p><button class="small warn" data-a="forgot">Erase and start again</button>` : ""}</div>`
+      : `<div class="card g login"><h2>Welcome</h2><p>Create your login for this computer.</p><form data-f="create">${userBox("")}${pinBox("l_pin", "PIN, 4 to 8 digits (optional)")}${pinBox("l_again", "PIN again")}<button type="submit" class="main">Create login</button></form>
+      <p class="hint">Leave both PIN boxes blank to use the app without a PIN. The PIN only locks the screen; it does not encrypt the data.</p></div>`;
+  }
+  function menu() {
+    const a = checked(), e = a.filter(x => x.c.errors.length).length, pe = profileErrors(), open = S.claims.filter(c => !/^(Settled|Rejected)$/.test(c.status));
+    const T = [["Your registration, GST category and date of return", pe.length ? "To be completed" : R.CATS[R.category(S.profile)].name], ["Upload or type the expired medicines", a.length + " row(s) in the list"], ["Find and correct mistakes", a.length ? e ? e + " row(s) with errors" : "No errors" : "No rows yet"],
+      ["Time limit, credit note or fresh supply", a.length - e + " row(s) ready"], ["Invoice, challan, letter and GST working", S.claims.length + " claim(s) created"], ["Follow up until the supplier settles", open.length + " open, Rs " + inr(sum(open, c => c.amount - c.settled)) + " to receive"], ["Rates, backup, login and optional AI", ""]];
+    return `<h2>Main Menu</h2><p class="hint">Welcome, ${X(login.user)}. Follow steps 1 to 6 in order, or open any step.</p>
+      <div class="tiles">${STEPS.map((s, i) => `<button class="tile" data-a="go" data-v="${i}"><b>${s}</b><span>${T[i][0]}</span>${T[i][1] ? `<em>${X(T[i][1])}</em>` : ""}</button>`).join("")}</div>
+      <p class="hint">New to the app? Open <b>1. My details</b> and click a Sample button.</p>`;
+  }
   const V = [
     function details() {
       const p = S.profile, c = p.gst ? R.category(p) : 0, f = (k, l, h, t) => `<div><label for="p_${k}">${l}</label><input id="p_${k}" data-p="${k}" type="${t || "text"}" value="${X(p[k])}">${h ? `<div class="hint">${h}</div>` : ""}</div>`;
@@ -142,12 +192,14 @@
       return `<h2>Settings and backup</h2><div class="card"><h3>Rates and limits</h3><p class="hint">Change these only if the law changes. Existing claims keep their old figures.</p><div class="grid top">
       ${f("compRate", "Composition tax rate (%)", "1% of turnover for traders")}${f("gstToday", "GST today when the column is blank (%)", "Most medicines are 5%")}${f("cutDay", "Cut-off day", "Section 34(2): 30")}${f("cutMonth", "Cut-off month", "Section 34(2): 11 (November)")}${f("nearDays", "Mark as urgent when days left are", "Reminder only")}${f("ewayLimit", "E-way bill reminder above (Rs)", "Check your State's limit")}</div></div>
       <div class="card b"><h3>Backup</h3><p>Your data is kept only in this browser. Clearing browser data removes it, so keep a backup.</p><div class="row"><button data-a="backup">Download backup</button><label class="file">Restore backup<input type="file" id="restore" accept=".json"></label><button class="warn" data-a="reset">Erase everything</button></div></div>
+      <div class="card g"><h3>Login</h3><form data-f="change"><div class="grid top">${userBox(login.user)}${login.hash ? pinBox("l_old", "Present PIN") : ""}${pinBox("l_pin", "New PIN, 4 to 8 digits")}${pinBox("l_again", "New PIN again")}</div><p class="hint">Leave the new PIN blank to use the app without a PIN.</p><button type="submit">Save login</button></form></div>
       <div class="card"><h3>Optional AI help</h3><label for="key">Anthropic API key</label><br><input id="key" type="password" autocomplete="off" value="${X(aiKey)}" style="max-width:520px"><p class="hint">Held only until this page is closed or refreshed. Never saved or put in a backup. Usage is charged to your own API account. The app works fully without it.</p></div>`;
     }
   ];
   function render() {
-    $("#nav").innerHTML = STEPS.map((s, i) => `<button data-a="go" data-v="${i}"${i === step ? ' aria-current="step"' : ""}>${s}</button>`).join("");
-    $("#main").innerHTML = V[step]();
+    $("#nav").hidden = !inside; if (!inside) { $("#nav").innerHTML = ""; $("#main").innerHTML = loginView(); return; }
+    $("#nav").innerHTML = ["Main Menu", ...STEPS].map((s, i) => `<button data-a="go" data-v="${i - 1}"${i - 1 === step ? ' aria-current="step"' : ""}>${s}</button>`).join("") + `<button class="out" data-a="logout">Logout</button>`;
+    $("#main").innerHTML = step < 0 ? menu() : V[step]();
   }
   /* Redraw after typing, keeping the cursor and table position. A redraw waits while the
      mouse button is down; otherwise the click that ended the typing would be lost. */
@@ -309,7 +361,8 @@
     working: () => working(cur()), stdLetter: () => { const c = cur(); c.letter = letterText(c); save(); render(); },
     register: () => F.save(F.writeXlsx([{ name: "Claims", widths: [18, 12, 30, 14, 14, 14, 14, 16, 40], rows: [["Claim No", "Date", "Supplier", "Amount", "Status", "Settled", "Balance", "Credit note by", "Remarks"].map(h => ({ h })), ...S.claims.map(c => [c.no, dmy(c.date), c.supplier, c.amount, c.status, c.settled, R.r2(c.amount - c.settled), dmy(c.cut), c.remarks])] }]), "Claim register.xlsx"),
     backup: () => F.save(new Blob([JSON.stringify(S, null, 1)], { type: "application/json" }), "Expiry return backup " + today() + ".json"),
-    reset: () => { if (confirm("Erase all details, rows and claims from this browser? This cannot be undone.")) { S = blank(); openClaim = null; save(); step = 0; render(); } },
+    reset: () => { if (confirm("Erase all details, rows and claims from this browser? This cannot be undone.")) { S = blank(); openClaim = null; save(); step = -1; render(); } },
+    logout, forgot: () => { if (confirm("Erase the login and ALL details, rows and claims from this browser? Only a backup can bring them back.")) { S = blank(); save(); localStorage.removeItem(LKEY); login = null; render(); } },
     aiRows, aiLetter: () => aiLetter(cur())
   };
   document.addEventListener("click", async e => {
@@ -349,7 +402,7 @@
     if (t.id === "key") { aiKey = v; return; } if (t.id === "paste") return;
     try {
       if (t.id === "up") { const a = fromTable(await F.readTable(t.files[0])); if (!a.length) throw new Error("The file has no rows."); S.rows.push(...a); step = 2; toast(a.length + " row(s) added"); }
-      else if (t.id === "restore") { const j = JSON.parse(await t.files[0].text()); if (!j.profile || !Array.isArray(j.rows) || !Array.isArray(j.claims)) throw new Error("This is not a backup file of this app."); if (confirm("Replace the present data with this backup?")) { S = Object.assign(blank(), j); step = 0; toast("Backup restored"); } }
+      else if (t.id === "restore") { const j = JSON.parse(await t.files[0].text()); if (!j.profile || !Array.isArray(j.rows) || !Array.isArray(j.claims)) throw new Error("This is not a backup file of this app."); if (confirm("Replace the present data with this backup?")) { S = Object.assign(blank(), j); openClaim = null; step = -1; toast("Backup restored"); } }
       else if (t.id === "pick") openClaim = v;
       else if (t.id === "letter") cur().letter = v;
       else if (t.id === "docno") EDIT.docno(v);
