@@ -1,61 +1,61 @@
-# Month-End MIS & Audit Analytics Tool for a Textile Processing Unit
+# GST Calculator
 
-**AICA Level 2 Capstone Project** | CA Abhishek Jain | Batch [__], [City]
+Add GST to a price, or find the GST already included in it. Built with Next.js.
 
-**Video walkthrough:** [ADD YOUTUBE UNLISTED / DRIVE LINK]
+## Features
 
-## In one line
-A Windows desktop tool that turns a month's trial balance into a GST-inclusive and GST-exclusive P&L, process-wise profitability, receivable/payable exceptions, ageing with MSME s.43B(h) checks, TB ratio analysis and tax-audit ledger scrutiny, as Excel and PDF reports, in minutes.
+- Add or remove GST at every current rate, or a custom rate
+- Bill with many items, firm name and GSTIN typed straight onto the receipt
+- CGST + SGST or IGST, and the total in words
+- Download the bill as a PDF, print it, or copy it as text
+- The bill is saved in your browser
 
-## The problem
-A dyeing & printing job-work unit with four process lines keeps its books in accounting software. Every month the CA team rebuilt the P&L in Excel by hand, prepared GST-inclusive and GST-exclusive views separately, allocated common costs to each process line manually, and found receivable/payable problems (credit balances in debtors, MSME dues past 45 days, round sums, duplicates) only at year-end. Ledger scrutiny for the tax audit was also manual.
+## Install as an app (PWA)
 
-## The solution
-Attach the Excel exports, type the few figures that are not in the books (consumption of colour, coal, power, gas, diesel; labour and master salary; production metres) and press Run.
+Installing and offline use work in the built app, not in `npm run dev`:
 
-| Module | Output | Value for the CA |
-| --- | --- | --- |
-| Monthly P&L | Without / with GST, month-wise, YTD, per metre | Management MIS in minutes |
-| Master-wise P&L | Profit per process line with the allocation driver of each line | Pricing and capacity decisions |
-| Debtors & Creditors Exceptions | Severity-rated exceptions with suggested action | Clean-up before audit |
-| Ageing | Buckets, provision matrix, MSME 45-day check, TB reconciliation | s.43B(h) and bad-debt review |
-| TB Analysis | Integrity checks, abnormal balances, ratios, expense trend | Bank / credit review |
-| Ledger Scrutiny | s.40A(3), 269ST, 269SS, TDS thresholds, round sums, holidays, duplicates | Tax audit (Form 3CD) support |
-| Mapping Master | Ledger to P&L head, treatment, GST rate; new ledgers flagged | No code change when the chart of accounts changes |
+    npm run build
+    npm start
 
-Built-in controls: TB tie-out (TB profit to P&L profit, difference must be nil), unmapped / new ledger flags, purchase vs consumption test, colour / chemical swap test, totals check.
+Open http://localhost:3000 in Chrome or Edge and press **Install app**. To install on a phone,
+put the app online first (see below), because phones need an `https` address.
 
-## How AI was used (AICA Level 2 learning applied)
-- **AI agent as developer (Modules 1, 2, 10):** I wrote the requirements and accounting rules in plain language; Claude, an AI coding agent, generated, tested and revised the code over several iterations. Prompts are in `02_Prompts`.
-- **Python for CAs (Module 6):** pandas, openpyxl, reportlab, Tkinter; packaged as one .exe with PyInstaller.
-- **Data confidentiality (Module 2):** the tool runs offline on the office PC with no internet or API calls. Everything in this submission is synthetic; no client is identifiable.
+## Run it on your computer
 
-My role: problem definition, accounting / GST rules, allocation bases, scrutiny limits, validation of outputs against the trial balance. AI's role: writing and debugging the code and drafting the user guide.
+    npm install
+    npm run dev
 
-## Folder guide
-| Folder | Contents |
-| --- | --- |
-| `01_Project_Summary` | Project summary document |
-| `02_Prompts` | Prompts and requirements given to the AI |
-| `03_Example_Files` | Synthetic input Excel files and the reports the tool produced from them |
-| `04_Source_Code` | Python source, build files, configuration |
-| `05_Executable` | How to get / build MISTool.exe |
-| `06_Supporting_Docs` | User guide |
-| `07_Video` | Script of the video walkthrough |
+Then open http://localhost:3000
 
-## Run it
-```
-cd 04_Source_Code
-pip install -r requirements.txt
-python mis_app.py
-```
-Or double-click `build.bat` on Windows to create `dist\MISTool.exe`. Command-line examples are in `04_Source_Code/README.md`.
+`npm test` checks the maths. `npm run build` checks that it is ready to deploy.
 
-## Future scope
-- Pull the trial balance straight from Tally through an MCP connector (Modules 5 and 10).
-- Email the monthly MIS to management automatically with n8n (Module 9).
-- Owner's web dashboard on Lovable + Supabase (Module 7).
-- The same approach for a saree manufacturer's production MIS: work-in-process by stage, yarn requirement vs stock, unsold stock and repeat demand.
+## Files
 
-## Declaration
-This tool was designed, specified, tested and validated by me for use in my practice. The code was generated with Claude, an AI coding agent, from my requirements, as taught in AICA Level 2. All data in this submission is synthetic.
+| File | What it does |
+|---|---|
+| `app/layout.js` | The outer HTML and page title |
+| `app/page.js` | The home page |
+| `app/Calculator.js` | The calculator (React component) |
+| `app/Receipt.js` | The paper receipt |
+| `app/globals.css` | How it looks |
+| `lib/calc.js` | The GST maths |
+| `lib/bill.js` | Bill totals and amount in words |
+| `app/manifest.js`, `public/` | Makes it installable and work offline |
+| `app/InstallApp.js` | The Install button |
+| `lib/pdf.js` | Makes the PDF file |
+| `test.js` | Checks the maths |
+
+## Formulas
+
+- Add GST: `GST = amount × rate / 100`
+- Remove GST: `base = total × 100 / (100 + rate)`, `GST = total − base`
+- Same state: GST is split equally into CGST and SGST. Other state: it is all IGST.
+
+## Put it online with Vercel
+
+1. Push the project to GitHub.
+2. On vercel.com, import the repository.
+3. Deploy.
+
+> If Windows shows "An Application Control policy has blocked this file", that warning is expected:
+> the app uses the WebAssembly compiler instead (set up by `scripts/setup-wasm.js`).
