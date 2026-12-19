@@ -1,0 +1,365 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 16 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'kingtigertushar@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function workspaceDoc(workspaceId) {
+      return get(/databases/$(database)/documents/workspaces/$(workspaceId)).data;
+    }
+
+    function isWorkspaceMember(workspaceId) {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
+             request.auth.uid in workspaceDoc(workspaceId).memberUids;
+    }
+
+    function isWorkspaceAdmin(workspaceId) {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
+             request.auth.uid in workspaceDoc(workspaceId).adminUids;
+    }
+
+    function isWorkspaceSupervisor(workspaceId) {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
+             request.auth.uid in workspaceDoc(workspaceId).supervisorUids;
+    }
+
+    function isWorkspaceManager(workspaceId) {
+      return isWorkspaceAdmin(workspaceId) || isWorkspaceSupervisor(workspaceId);
+    }
+
+    // 3. Validation Helpers
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() <= 120 &&
+             (!('activeWorkspaceId' in data) || (data.activeWorkspaceId is string && data.activeWorkspaceId.size() <= 128)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidInviteCode(data) {
+      return isValidCode(data.code) &&
+             isValidId(data.workspaceId) &&
+             data.workspaceName is string && data.workspaceName.size() >= 2 && data.workspaceName.size() <= 60 &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidWorkspace(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 60 &&
+             isValidCode(data.inviteCode) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 && data.memberUids[0] is string &&
+             data.adminUids is list && data.adminUids.size() >= 1 && data.adminUids.size() <= 20 && data.adminUids[0] is string &&
+             data.supervisorUids is list && data.supervisorUids.size() <= 30 &&
+             (data.supervisorUids.size() == 0 || data.supervisorUids[0] is string) &&
+             data.memberDirectory is map && data.memberDirectory.size() >= 1 && data.memberDirectory.size() <= 50 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTask(data) {
+      return isValidId(data.workspaceId) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+             data.description is string && data.description.size() <= 600 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.priority in ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] &&
+             data.status in ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'COMPLETED'] &&
+             data.progressPercent is int && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+             data.assigneeUid is string && data.assigneeUid.size() <= 128 &&
+             data.assigneeName is string && data.assigneeName.size() <= 80 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80 &&
+             data.workerNote is string && data.workerNote.size() <= 400 &&
+             data.reviewNote is string && data.reviewNote.size() <= 400 &&
+             (!('dueDateEpochMs' in data) || (data.dueDateEpochMs is int && data.dueDateEpochMs >= 0)) &&
+             (!('cycleStartEpochMs' in data) || (data.cycleStartEpochMs is int && data.cycleStartEpochMs >= 0)) &&
+             (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128)) &&
+             (!('clientName' in data) || (data.clientName is string && data.clientName.size() <= 80)) &&
+             (!('frequency' in data) || data.frequency in ['ONE_TIME', 'REPEATING']) &&
+             (!('repeatInterval' in data) || data.repeatInterval in ['WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY']) &&
+             (!('repeatActive' in data) || data.repeatActive is bool) &&
+             (!('seriesId' in data) || (data.seriesId is string && data.seriesId.size() <= 128)) &&
+             (!('assignedAtEpochMs' in data) || (data.assignedAtEpochMs is int && data.assignedAtEpochMs >= 0)) &&
+             (!('startedAtEpochMs' in data) || (data.startedAtEpochMs is int && data.startedAtEpochMs >= 0)) &&
+             (!('submittedAtEpochMs' in data) || (data.submittedAtEpochMs is int && data.submittedAtEpochMs >= 0)) &&
+             (!('completedAtEpochMs' in data) || (data.completedAtEpochMs is int && data.completedAtEpochMs >= 0)) &&
+             (!('pointsAwarded' in data) || (data.pointsAwarded is int && data.pointsAwarded >= 0 && data.pointsAwarded <= 500)) &&
+             (!('completionTimeliness' in data) || data.completionTimeliness in ['NONE', 'EARLY', 'ON_TIME', 'LATE', 'COMPLETED']) &&
+             (!('activityLog' in data) || (data.activityLog is list && data.activityLog.size() <= 25)) &&
+             data.visibleToUids is list && data.visibleToUids.size() >= 1 && data.visibleToUids.size() <= 50 && data.visibleToUids[0] is string &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidClient(data) {
+      return isValidId(data.workspaceId) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.referenceCode is string && data.referenceCode.size() <= 32 &&
+             data.contactNote is string && data.contactNote.size() <= 200 &&
+             (!('approved' in data) || data.approved is bool) &&
+             (!('assignedMemberUids' in data) || (data.assignedMemberUids is list && data.assignedMemberUids.size() <= 50)) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.visibleToUids is list && data.visibleToUids.size() >= 1 && data.visibleToUids.size() <= 50 && data.visibleToUids[0] is string &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 4. Collection Rules
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isBootstrappedAdmin());
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'activeWorkspaceId', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'activeWorkspaceId', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /invite_codes/{code} {
+      allow get: if isSignedIn() && isValidCode(code);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidCode(code) &&
+                       incoming().code == code &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll(['code', 'workspaceId', 'workspaceName', 'ownerId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['code', 'workspaceId', 'workspaceName', 'ownerId', 'createdAt']) &&
+                       isValidInviteCode(incoming()) &&
+                       existsAfter(/databases/$(database)/documents/workspaces/$(incoming().workspaceId));
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidCode(code) && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+    }
+
+    match /workspaces/{workspaceId} {
+      allow get: if isSignedIn() && isValidId(workspaceId) && (request.auth.uid in existing().memberUids || isBootstrappedAdmin());
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(workspaceId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       request.auth.uid in incoming().adminUids &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().adminUids.size() == 1 &&
+                       incoming().supervisorUids.size() == 0 &&
+                       incoming().memberDirectory.keys().hasOnly([request.auth.uid]) &&
+                       incoming().memberDirectory[request.auth.uid].role in ['ADMIN', 'MANAGER'] &&
+                       incoming().keys().hasAll(['name', 'inviteCode', 'ownerId', 'memberUids', 'adminUids', 'supervisorUids', 'memberDirectory', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'inviteCode', 'ownerId', 'memberUids', 'adminUids', 'supervisorUids', 'memberDirectory', 'createdAt', 'updatedAt']) &&
+                       isValidWorkspace(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(workspaceId) &&
+                       isValidWorkspace(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().inviteCode == existing().inviteCode &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Workspace Manager (Admin or legacy Supervisor) or Bootstrapped Admin manages name, roles, and members
+                         (
+                           (request.auth.uid in existing().adminUids || request.auth.uid in existing().supervisorUids || isBootstrappedAdmin()) &&
+                           incoming().ownerId in incoming().adminUids &&
+                           incoming().ownerId in incoming().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'memberUids', 'adminUids', 'supervisorUids', 'memberDirectory', 'updatedAt'])
+                         ) ||
+                         // Action 2: Self-join as ASSOCIATE (or legacy WORKER) without altering manager lists
+                         (
+                           !(request.auth.uid in existing().memberUids) &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           incoming().memberDirectory.diff(existing().memberDirectory).affectedKeys().hasOnly([request.auth.uid]) &&
+                           incoming().memberDirectory[request.auth.uid].role in ['WORKER', 'ASSOCIATE'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberDirectory', 'updatedAt'])
+                         ) ||
+                         // Action 3: Existing member updates only their own name/department without changing role
+                         (
+                           request.auth.uid in existing().memberUids &&
+                           incoming().memberDirectory.diff(existing().memberDirectory).affectedKeys().hasOnly([request.auth.uid]) &&
+                           incoming().memberDirectory[request.auth.uid].role == existing().memberDirectory[request.auth.uid].role &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberDirectory', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(workspaceId) && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+      match /clients/{clientId} {
+        allow get: if isSignedIn() &&
+                      isValidId(workspaceId) &&
+                      isValidId(clientId) &&
+                      (
+                        isWorkspaceManager(workspaceId) ||
+                        isBootstrappedAdmin() ||
+                        (
+                          request.auth.uid in existing().visibleToUids &&
+                          existing().get('approved', true) == true &&
+                          request.auth.uid in existing().get('assignedMemberUids', [])
+                        )
+                      );
+
+        allow list: if isSignedIn() && request.auth.uid in existing().visibleToUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(workspaceId) &&
+                         isValidId(clientId) &&
+                         incoming().workspaceId == workspaceId &&
+                         incoming().createdByUid == request.auth.uid &&
+                         request.auth.uid in incoming().visibleToUids &&
+                         incoming().keys().hasAll([
+                           'workspaceId', 'name', 'referenceCode', 'contactNote',
+                           'createdByUid', 'visibleToUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'workspaceId', 'name', 'referenceCode', 'contactNote',
+                           'approved', 'assignedMemberUids',
+                           'createdByUid', 'visibleToUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidClient(incoming()) &&
+                         (isWorkspaceManager(workspaceId) || isBootstrappedAdmin());
+
+        allow update: if isSignedIn() &&
+                         isValidId(workspaceId) &&
+                         isValidId(clientId) &&
+                         isValidClient(incoming()) &&
+                         incoming().workspaceId == existing().workspaceId &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         (isWorkspaceManager(workspaceId) || isBootstrappedAdmin()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'referenceCode', 'contactNote', 'approved',
+                           'assignedMemberUids', 'visibleToUids', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(workspaceId) &&
+                         isValidId(clientId) &&
+                         (isWorkspaceManager(workspaceId) || isBootstrappedAdmin());
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isSignedIn() &&
+                      isValidId(workspaceId) &&
+                      isValidId(taskId) &&
+                      (
+                        existing().assigneeUid == request.auth.uid ||
+                        isWorkspaceManager(workspaceId) ||
+                        isBootstrappedAdmin()
+                      );
+
+        allow list: if isSignedIn() && request.auth.uid in existing().visibleToUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(workspaceId) &&
+                         isValidId(taskId) &&
+                         incoming().workspaceId == workspaceId &&
+                         incoming().createdByUid == request.auth.uid &&
+                         request.auth.uid in incoming().visibleToUids &&
+                         incoming().keys().hasAll([
+                           'workspaceId', 'title', 'description', 'category', 'priority',
+                           'status', 'progressPercent', 'assigneeUid', 'assigneeName',
+                           'createdByUid', 'createdByName', 'workerNote', 'reviewNote',
+                           'visibleToUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'workspaceId', 'title', 'description', 'category', 'priority',
+                           'status', 'progressPercent', 'assigneeUid', 'assigneeName',
+                           'createdByUid', 'createdByName', 'workerNote', 'reviewNote',
+                           'dueDateEpochMs', 'cycleStartEpochMs', 'clientId', 'clientName',
+                           'frequency', 'repeatInterval', 'repeatActive', 'seriesId',
+                           'assignedAtEpochMs', 'startedAtEpochMs', 'submittedAtEpochMs', 'completedAtEpochMs',
+                           'pointsAwarded', 'completionTimeliness', 'activityLog',
+                           'visibleToUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTask(incoming()) &&
+                         (isWorkspaceManager(workspaceId) || isBootstrappedAdmin());
+
+        allow update: if isSignedIn() &&
+                         isValidId(workspaceId) &&
+                         isValidId(taskId) &&
+                         isValidTask(incoming()) &&
+                         incoming().workspaceId == existing().workspaceId &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().createdByName == existing().createdByName &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Action 1: Manager (Team Lead) or Bootstrapped Admin has full edit, reopen, points & series control
+                           (
+                             (isWorkspaceManager(workspaceId) || isBootstrappedAdmin()) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'title', 'description', 'category', 'priority', 'status',
+                               'progressPercent', 'assigneeUid', 'assigneeName', 'workerNote',
+                               'reviewNote', 'dueDateEpochMs', 'cycleStartEpochMs', 'clientId', 'clientName',
+                               'frequency', 'repeatInterval', 'repeatActive', 'seriesId',
+                               'assignedAtEpochMs', 'startedAtEpochMs', 'submittedAtEpochMs', 'completedAtEpochMs',
+                               'pointsAwarded', 'completionTimeliness', 'activityLog',
+                               'visibleToUids', 'updatedAt'
+                             ])
+                           ) ||
+                           // Action 2: Assigned Associate can execute non-completed tasks (TODO -> IN_PROGRESS -> IN_REVIEW)
+                           (
+                             existing().status != 'COMPLETED' &&
+                             existing().assigneeUid == request.auth.uid &&
+                             isWorkspaceMember(workspaceId) &&
+                             incoming().status in ['TODO', 'IN_PROGRESS', 'IN_REVIEW'] &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'status', 'progressPercent', 'workerNote',
+                               'startedAtEpochMs', 'submittedAtEpochMs', 'activityLog', 'updatedAt'
+                             ])
+                           )
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(workspaceId) &&
+                         isValidId(taskId) &&
+                         (isWorkspaceManager(workspaceId) || isBootstrappedAdmin());
+      }
+    }
+  }
+}
