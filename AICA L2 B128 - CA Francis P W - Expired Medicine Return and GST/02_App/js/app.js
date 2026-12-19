@@ -2,16 +2,41 @@
 (function () {
   "use strict";
   const R = window.Rules, F = window.Files, X = F.X, $ = s => document.querySelector(s);
-  const KEY = "expiry-return-assistant-v1", STEPS = ["1. My details", "2. Expiry list", "3. Check", "4. Compare routes", "5. Documents", "6. Claims", "Settings and backup"];
+  const KEY = "expiry-return-assistant-v1", STEPS = ["1. My details", "2. Expiry list", "3. Check", "4. Compare routes", "5. Documents", "6. Claims", "Settings and backup", "Old records"];
   const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
-  const blank = () => ({ profile: { name: "", address: "", phone: "", gst: "", doctor: false, gstin: "", state: "29", licence: "", returnDate: today() }, suppliers: {}, rows: [], claims: [], settings: { ...R.DEFAULTS }, next: {} });
-  let S = blank(), step = -1, aiKey = "", openClaim = null, openDoc = null, seq = 1;
+  let seq = 1; const uid = () => Date.now().toString(36) + (seq++).toString(36);
+  const blank = () => ({ id: uid(), last: today(), profile: { name: "", address: "", phone: "", gst: "", doctor: false, gstin: "", state: "29", licence: "", returnDate: today() }, suppliers: {}, rows: [], claims: [], settings: { ...R.DEFAULTS }, next: {} });
+  let S = blank(), step = -1, aiKey = "", openClaim = null, openDoc = null;
   try { const t = JSON.parse(localStorage.getItem(KEY)); if (t && t.profile) S = Object.assign(blank(), t); } catch (e) { /* first use */ }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Could not save in this browser. Download a backup now."); } };
-  const uid = () => Date.now().toString(36) + (seq++).toString(36);
+  const save = () => { S.last = today(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Could not save in this browser. Download a backup now."); } };
   const inr = n => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const dmy = d => d ? d.split("-").reverse().join("-") : "";
   let tt; function toast(m) { const t = $("#toast"); t.textContent = m; t.className = "on"; clearTimeout(tt); tt = setTimeout(() => t.className = "", 4500); }
+
+  /* ---------- one record for each vendor (the shop, dealer or doctor returning medicines).
+     S is the open record. "records" keeps the others; a kept copy of the open one is ignored. ---------- */
+  const RKEY = KEY + "-records"; let records = [];
+  const isRec = r => !!(r && r.id && r.profile && Array.isArray(r.rows) && Array.isArray(r.claims));
+  try { const t = JSON.parse(localStorage.getItem(RKEY)); if (Array.isArray(t)) records = t.filter(isRec); } catch (e) { /* none yet */ }
+  const others = () => records.filter(r => r.id !== S.id), used = s => !!(s.profile.name || s.rows.length || s.claims.length);
+  const openClaims = s => s.claims.filter(c => !/^(Settled|Rejected)$/.test(c.status)), who = s => s.profile.name || "Name not entered";
+  const status = s => s.claims.length && !openClaims(s).length && s.rows.every(r => r.claim) ? "Completed" : "In progress";
+  function store(list, n) { // the kept list is written first, so a failure never loses the open record
+    try { localStorage.setItem(RKEY, JSON.stringify(list)); localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { throw new Error("The browser storage is full. Nothing was changed. Download a backup, then delete old records."); }
+    records = list; S = n; openClaim = openDoc = null; step = -1; render(); scrollTo(0, 0);
+  }
+  const kept = () => used(S) ? [...others(), S] : others();
+  function newVendor() {
+    if (!used(S)) { step = 0; render(); return toast("This is already a new record. Enter the vendor's details."); }
+    const n = S.rows.filter(r => !r.claim).length, o = openClaims(S).length;
+    if (!confirm(`Start a new vendor with empty records?\n\n${who(S)} will be kept in Old records.` + (n || o ? `\nStill pending there: ${n} row(s) not claimed, ${o} open claim(s).` : ""))) return;
+    store(kept(), { ...blank(), settings: { ...S.settings } }); step = 0; render(); toast("New vendor started. Enter the details.");
+  }
+  function openRecord(id) { const r = others().find(x => x.id === id); if (!r) return; store(kept(), Object.assign(blank(), JSON.parse(JSON.stringify(r)))); toast("Records of " + who(S) + " opened"); }
+  function deleteRecord(id) {
+    const r = others().find(x => x.id === id); if (!r || !confirm("Delete all records of " + who(r) + "? This cannot be undone.")) return;
+    const l = others().filter(x => x !== r); localStorage.setItem(RKEY, JSON.stringify(l)); records = l; render(); toast("Record deleted");
+  }
 
   /* ---------- login: a screen lock for this browser. It does not encrypt the data. ---------- */
   const LKEY = KEY + "-login", INKEY = KEY + "-in";
@@ -106,8 +131,9 @@
   function menu() {
     const a = checked(), e = a.filter(x => x.c.errors.length).length, pe = profileErrors(), open = S.claims.filter(c => !/^(Settled|Rejected)$/.test(c.status));
     const T = [["Your registration, GST category and date of return", pe.length ? "To be completed" : R.CATS[R.category(S.profile)].name], ["Upload or type the expired medicines", a.length + " row(s) in the list"], ["Find and correct mistakes", a.length ? e ? e + " row(s) with errors" : "No errors" : "No rows yet"],
-      ["Time limit, credit note or fresh supply", a.length - e + " row(s) ready"], ["Invoice, challan, letter and GST working", S.claims.length + " claim(s) created"], ["Follow up until the supplier settles", open.length + " open, Rs " + inr(sum(open, c => c.amount - c.settled)) + " to receive"], ["Rates, backup, login and optional AI", ""]];
+      ["Time limit, credit note or fresh supply", a.length - e + " row(s) ready"], ["Invoice, challan, letter and GST working", S.claims.length + " claim(s) created"], ["Follow up until the supplier settles", open.length + " open, Rs " + inr(sum(open, c => c.amount - c.settled)) + " to receive"], ["Rates, backup, login and optional AI", ""], ["View or reopen earlier vendors", others().length + " record(s) kept"]];
     return `<h2>Main Menu</h2><p class="hint">Welcome, ${X(login.user)}. Follow steps 1 to 6 in order, or open any step.</p>
+      <div class="card b vendor"><div>Vendor now open<br><b>${used(S) ? X(who(S)) : "New vendor: details not entered"}</b>${used(S) ? ` <span class="tag in">${status(S)}</span>` : ""}</div><div class="row"><button class="main" data-a="newVendor">New vendor</button><button data-a="go" data-v="7">Old records (${others().length})</button></div></div>
       <div class="tiles">${STEPS.map((s, i) => `<button class="tile" data-a="go" data-v="${i}"><b>${s}</b><span>${T[i][0]}</span>${T[i][1] ? `<em>${X(T[i][1])}</em>` : ""}</button>`).join("")}</div>
       <p class="hint">New to the app? Open <b>1. My details</b> and click a Sample button.</p>`;
   }
@@ -194,12 +220,25 @@
       <div class="card b"><h3>Backup</h3><p>Your data is kept only in this browser. Clearing browser data removes it, so keep a backup.</p><div class="row"><button data-a="backup">Download backup</button><label class="file">Restore backup<input type="file" id="restore" accept=".json"></label><button class="warn" data-a="reset">Erase everything</button></div></div>
       <div class="card g"><h3>Login</h3><form data-f="change"><div class="grid top">${userBox(login.user)}${login.hash ? pinBox("l_old", "Present PIN") : ""}${pinBox("l_pin", "New PIN, 4 to 8 digits")}${pinBox("l_again", "New PIN again")}</div><p class="hint">Leave the new PIN blank to use the app without a PIN.</p><button type="submit">Save login</button></form></div>
       <div class="card"><h3>Optional AI help</h3><label for="key">Anthropic API key</label><br><input id="key" type="password" autocomplete="off" value="${X(aiKey)}" style="max-width:520px"><p class="hint">Held only until this page is closed or refreshed. Never saved or put in a backup. Usage is charged to your own API account. The app works fully without it.</p></div>`;
+    },
+    function oldRecords() {
+      const firms = s => {
+        const names = [...new Set([...s.claims.map(c => c.supplier), ...s.rows.filter(r => !r.claim && r.supplier).map(r => r.supplier)])];
+        return names.length ? `<ul class="f">${names.map(n => { const c = s.claims.filter(x => x.supplier === n), w = s.rows.filter(r => !r.claim && r.supplier === n).length; return `<li><b>${X(n)}</b>${c.map(x => `<br>${X(x.no)}: Rs ${inr(x.amount)}, ${X(x.status)}`).join("")}${w ? `<br>${w} row(s) not claimed` : ""}</li>`; }).join("")}</ul>` : "-";
+      };
+      const row = (s, now) => `<tr><td><b>${X(who(s))}</b><br>${s.profile.gst ? R.CATS[R.category(s.profile)].name : "Category not chosen"}</td><td>${firms(s)}</td><td>${dmy(s.last) || "-"}</td><td class="n">${s.rows.length}</td><td class="n">${s.claims.length}</td><td class="n">${inr(sum(s.claims, c => c.amount))}</td><td class="n">${inr(sum(openClaims(s), c => c.amount - c.settled))}</td><td><span class="tag ${status(s) === "Completed" ? "in" : "out"}">${status(s)}</span></td>
+        <td>${now ? "Open now" : `<button class="small" data-a="openRecord" data-v="${s.id}">View / open</button> <button class="small warn" data-a="deleteRecord" data-v="${s.id}">Delete</button>`}</td></tr>`;
+      const o = others().sort((a, b) => (b.last || "") < (a.last || "") ? -1 : 1);
+      return `<h2>Old records</h2><p class="hint">Every vendor's list, claims and documents are kept separately. Opening one closes and saves the present vendor.</p>
+      <div class="row"><button class="main" data-a="newVendor">New vendor</button></div>
+      ${o.length || used(S) ? `<div class="wrap"><table class="t"><thead><tr><th>Vendor</th><th style="min-width:270px">Companies and claims</th><th>Last worked on</th><th class="n">Medicines</th><th class="n">Claims</th><th class="n">Claimed</th><th class="n">Still to receive</th><th>Position</th><th></th></tr></thead><tbody>${used(S) ? row(S, true) : ""}${o.map(s => row(s)).join("")}</tbody></table></div>` : ""}
+      ${o.length ? "" : "<p>No earlier vendors yet. When you start a new vendor, the present one is kept here.</p>"}`;
     }
   ];
   function render() {
     $("#nav").hidden = !inside; if (!inside) { $("#nav").innerHTML = ""; $("#main").innerHTML = loginView(); return; }
     $("#nav").innerHTML = ["Main Menu", ...STEPS].map((s, i) => `<button data-a="go" data-v="${i - 1}"${i - 1 === step ? ' aria-current="step"' : ""}>${s}</button>`).join("") + `<button class="out" data-a="logout">Logout</button>`;
-    $("#main").innerHTML = step < 0 ? menu() : V[step]();
+    $("#main").innerHTML = step < 0 ? menu() : (step < 6 && S.profile.name ? `<p class="who">Vendor: <b>${X(S.profile.name)}</b></p>` : "") + V[step]();
   }
   /* Redraw after typing, keeping the cursor and table position. A redraw waits while the
      mouse button is down; otherwise the click that ended the typing would be lost. */
@@ -345,8 +384,8 @@
   const ACT = {
     go: v => { step = +v; render(); scrollTo(0, 0); },
     sample: v => {
-      if ((S.rows.length || S.claims.length || S.profile.name) && !confirm("Replace your present details, list and claims with sample data?")) return;
-      S = blank(); openClaim = null; S.profile = { ...S.profile, ...SAMPLE.profiles[v] };
+      if ((S.rows.length || S.claims.length || S.profile.name) && !confirm("Replace the present vendor's details, list and claims with sample data? To keep them, use New vendor first.")) return;
+      S = { ...blank(), id: S.id }; openClaim = null; S.profile = { ...S.profile, ...SAMPLE.profiles[v] };
       for (const n in SAMPLE.suppliers) S.suppliers[n] = { ...SAMPLE.suppliers[n], annual: {} };
       S.rows = SAMPLE.rows.map(norm); save(); render(); toast("Sample data loaded. Go to step 2 or 3.");
     },
@@ -360,9 +399,10 @@
     print: () => { $("#print").innerHTML = F.blocksHtml(docBlocks(cur(), openDoc)); window.print(); },
     working: () => working(cur()), stdLetter: () => { const c = cur(); c.letter = letterText(c); save(); render(); },
     register: () => F.save(F.writeXlsx([{ name: "Claims", widths: [18, 12, 30, 14, 14, 14, 14, 16, 40], rows: [["Claim No", "Date", "Supplier", "Amount", "Status", "Settled", "Balance", "Credit note by", "Remarks"].map(h => ({ h })), ...S.claims.map(c => [c.no, dmy(c.date), c.supplier, c.amount, c.status, c.settled, R.r2(c.amount - c.settled), dmy(c.cut), c.remarks])] }]), "Claim register.xlsx"),
-    backup: () => F.save(new Blob([JSON.stringify(S, null, 1)], { type: "application/json" }), "Expiry return backup " + today() + ".json"),
-    reset: () => { if (confirm("Erase all details, rows and claims from this browser? This cannot be undone.")) { S = blank(); openClaim = null; save(); step = -1; render(); } },
-    logout, forgot: () => { if (confirm("Erase the login and ALL details, rows and claims from this browser? Only a backup can bring them back.")) { S = blank(); save(); localStorage.removeItem(LKEY); login = null; render(); } },
+    backup: () => F.save(new Blob([JSON.stringify({ ...S, records: others() }, null, 1)], { type: "application/json" }), "Expiry return backup " + today() + ".json"),
+    reset: () => { if (confirm("Erase ALL vendors, including Old records, from this browser? This cannot be undone.")) { S = blank(); records = []; localStorage.removeItem(RKEY); openClaim = null; save(); step = -1; render(); } },
+    newVendor, openRecord, deleteRecord,
+    logout, forgot: () => { if (confirm("Erase the login and ALL vendors, including Old records, from this browser? Only a backup can bring them back.")) { S = blank(); records = []; localStorage.removeItem(RKEY); save(); localStorage.removeItem(LKEY); login = null; render(); } },
     aiRows, aiLetter: () => aiLetter(cur())
   };
   document.addEventListener("click", async e => {
@@ -402,7 +442,7 @@
     if (t.id === "key") { aiKey = v; return; } if (t.id === "paste") return;
     try {
       if (t.id === "up") { const a = fromTable(await F.readTable(t.files[0])); if (!a.length) throw new Error("The file has no rows."); S.rows.push(...a); step = 2; toast(a.length + " row(s) added"); }
-      else if (t.id === "restore") { const j = JSON.parse(await t.files[0].text()); if (!j.profile || !Array.isArray(j.rows) || !Array.isArray(j.claims)) throw new Error("This is not a backup file of this app."); if (confirm("Replace the present data with this backup?")) { S = Object.assign(blank(), j); openClaim = null; step = -1; toast("Backup restored"); } }
+      else if (t.id === "restore") { const j = JSON.parse(await t.files[0].text()); if (!j.profile || !Array.isArray(j.rows) || !Array.isArray(j.claims)) throw new Error("This is not a backup file of this app."); if (confirm("Replace ALL present data, including Old records, with this backup?")) { const { records: l, ...d } = j; store((Array.isArray(l) ? l : []).filter(isRec), Object.assign(blank(), d)); toast("Backup restored"); } }
       else if (t.id === "pick") openClaim = v;
       else if (t.id === "letter") cur().letter = v;
       else if (t.id === "docno") EDIT.docno(v);

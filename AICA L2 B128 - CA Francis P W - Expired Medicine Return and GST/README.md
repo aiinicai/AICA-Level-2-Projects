@@ -16,7 +16,7 @@ Download the folder and open `02_App/index.html` in Chrome or Edge. No installat
 | `02_App` | The app. All GST rules are in `js/rules.js` |
 | `03_Sample_Data` | Made-up expiry lists |
 | `04_User_Manual` | Manual with screenshots |
-| `05_Test_Evidence` | Test report (98 of 98 tests passed) and test script |
+| `05_Test_Evidence` | Test report (112 of 112 tests passed) and test script |
 | `06_Submission` | Project summary, prompt log and video script |
 
 ## Limits
