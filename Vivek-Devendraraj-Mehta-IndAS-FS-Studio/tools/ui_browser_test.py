@@ -1,0 +1,65 @@
+"""Browser test of the interface (developer use). Start the app first: python ui/main.py --headless --port 8600\nNeeds: pip install playwright && python -m playwright install chromium. Uses a fresh data folder for best results."""
+from playwright.sync_api import sync_playwright
+import pathlib
+KIT=str(pathlib.Path(__file__).resolve().parent.parent / "sample_data" / "Test kit - Bharat Steelworks Limited (comprehensive)") + "/"
+B="http://127.0.0.1:8600"
+def shot(pg,n): pg.screenshot(path=f"/tmp/e_{n}.png")
+with sync_playwright() as p:
+    b=p.chromium.launch(); ctx=b.new_context(viewport={"width":1500,"height":950}, accept_downloads=True); pg=ctx.new_page()
+    errs=[]; pg.on("console", lambda m: errs.append(m.text[:200]) if m.type=="error" else None)
+    pg.goto(B+"/"); pg.wait_for_timeout(3000)
+    pg.get_by_text("Create company").first.click(); pg.wait_for_timeout(1000)
+    pg.get_by_label("Company name *").fill("Bharat Steelworks Limited")
+    pg.get_by_label("Financial year end *").fill("2026-03-31")
+    pg.get_by_role("button", name="Create company").last.click(); pg.wait_for_timeout(4000)
+    print("1 created ->", pg.url)
+    # ERP wizard: current year SAP file
+    pg.goto(B+"/import"); pg.wait_for_timeout(3000)
+    pg.get_by_role("tab", name="Trial balance from ERP file").click(); pg.wait_for_timeout(1000)
+    pg.locator("input[type=file]").last.set_input_files(KIT+"3 TB FY2025-26 (current year).xlsx"); pg.wait_for_timeout(4000)
+    shot(pg,"tags")
+    pg.get_by_role("button", name="Check").click(); pg.wait_for_timeout(3000)
+    shot(pg,"check")
+    print("2 check:", pg.locator(".kpi").all_inner_texts()[:4])
+    pg.get_by_role("button", name="Import into the trial balance").click(); pg.wait_for_timeout(5000)
+    print("3 imported ->", pg.url)
+    # previous year file (year guessed from the file name)
+    pg.goto(B+"/import"); pg.wait_for_timeout(3000)
+    pg.get_by_role("tab", name="Trial balance from ERP file").click(); pg.wait_for_timeout(800)
+    pg.locator("input[type=file]").last.set_input_files(KIT+"2 TB FY2024-25 (previous year).xlsx"); pg.wait_for_timeout(4000)
+    pg.get_by_role("button", name="Check").click(); pg.wait_for_timeout(3000)
+    shot(pg,"pycheckimp")
+    print("4 PY check:", pg.locator(".kpi").all_inner_texts()[:4])
+    pg.get_by_role("button", name="Import into the trial balance").click(); pg.wait_for_timeout(5000)
+    # mapping
+    pg.goto(B+"/map"); pg.wait_for_timeout(3500)
+    pg.get_by_role("button", name="Run auto-mapping").click(); pg.wait_for_timeout(5000)
+    print("5 map kpis:", pg.locator(".kpi").all_inner_texts()[:3])
+    pg.goto(B+"/map"); pg.wait_for_timeout(3000)
+    print("5b map kpis:", pg.locator(".kpi").all_inner_texts()[:3])
+    shot(pg,"map")
+    # master template for the rest
+    pg.goto(B+"/import"); pg.wait_for_timeout(3000)
+    pg.locator("input[type=file]").first.set_input_files(KIT+"A Master import template (all inputs).xlsx"); pg.wait_for_timeout(9000)
+    shot(pg,"review")
+    pg.get_by_role("button", name="Accept ticked sections").click(); pg.wait_for_timeout(9000)
+    print("6 after template ->", pg.url, pg.locator(".pill").first.inner_text())
+    pg.goto(B+"/review"); pg.wait_for_timeout(4000)
+    print("7 review:", pg.locator(".kpi").all_inner_texts())
+    shot(pg,"reviewpage")
+    # studio click to edit a row caption
+    pg.goto(B+"/studio?sec=notes"); pg.wait_for_timeout(4000)
+    pg.locator("tr.fs-ed").nth(1).click(); pg.wait_for_timeout(1500)
+    shot(pg,"studioclick")
+    dlg=pg.get_by_role("dialog")
+    print("8 dialog:", dlg.inner_text()[:80].replace("\n"," | "))
+    inp=dlg.locator("input").first; old=inp.input_value(); inp.fill(old+" (edited)")
+    dlg.get_by_role("button", name="Save").click(); pg.wait_for_timeout(3000)
+    print("8b preview has edited:", pg.locator("text=(edited)").count())
+    # export Excel
+    pg.goto(B+"/export"); pg.wait_for_timeout(3000)
+    with pg.expect_download(timeout=60000) as dl:
+        pg.get_by_text("Live formulas: TB").click()
+    print("9 download:", dl.value.suggested_filename)
+    print("console errors:", errs[:6])
+    b.close()
