@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' blob: 'wasm-unsafe-eval' 'unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>SHAHSOL Invoice Management Workflow</title>
+<link rel="stylesheet" href="app/styles.css">
+</head>
+<body>
+<!-- ============================== LOGIN / PASSWORD (shown before anything else) ============================== -->
+<div id="gate" class="gate">
+  <div class="gate-box">
+    <div class="gate-brand"><span class="logo">₹</span> SHAHSOL INVOICE MANAGEMENT WORKFLOW</div>
+    <div class="offline-line">🔒 Offline mode – no data leaves this PC</div>
+    <div id="gMsg" class="msg warn" hidden></div>
+
+    <section data-g="loading"><p class="muted">Starting…</p></section>
+
+    <section data-g="helper" hidden>
+      <h2>Please open the tool with "Start Tool.bat"</h2>
+      <p>The tool could not reach its helper program (the black window). Close this tab, then double-click <b>Start Tool.bat</b> in the tool folder and keep the black window open while you work.</p>
+      <p class="muted small">For safety, the tool never keeps client data inside the browser, so it cannot work without the helper.</p>
+      <button class="btn primary" id="gRetry">Try again</button>
+    </section>
+    <section data-g="file" hidden>
+      <h2>Please open the tool with "Start Tool.bat"</h2>
+      <p>You opened <b>index.html</b> directly. For safety, the tool works only when it is started with <b>Start Tool.bat</b>.</p>
+    </section>
+    <section data-g="nocrypto" hidden>
+      <h2>Please use Google Chrome or Microsoft Edge</h2>
+      <p>This browser cannot protect (encrypt) your data. Open the tool in an up-to-date Chrome or Edge.</p>
+    </section>
+
+    <section data-g="setup" hidden>
+      <h2>Set a password to protect your data</h2>
+      <p>From now on, all clients, invoices and uploaded files are <b>locked (encrypted)</b> with this password. Without it, nobody can read them, even if the computer or a backup is lost.</p>
+      <label class="field"><span>New password</span><input type="password" id="gNew1" autocomplete="new-password"></label>
+      <label class="field"><span>Type the same password again</span><input type="password" id="gNew2" autocomplete="new-password"></label>
+      <p class="muted small">At least 12 characters, with letters and at least one number. A few words you can remember are best, for example "Ganesh-Office-Desk-2026".</p>
+      <button class="btn primary" id="gCreate">Create password</button>
+    </section>
+
+    <section data-g="rk" hidden>
+      <h2>Your recovery key</h2>
+      <p>If you ever forget your password, this key is the <b>only</b> way to open your data. Nobody else, not even the maker of this tool, can recover it.</p>
+      <div class="rk" id="gRk"></div>
+      <p><b>Print it, or write it down exactly, and keep it in a safe place away from this computer</b> (for example in your office safe). Do not save it on this computer, in e-mail or in the cloud.</p>
+      <button class="btn" id="gPrint">🖨 Print the recovery key</button>
+      <label class="check"><input type="checkbox" id="gRkOk"> I have printed or written down the recovery key and kept it in a safe place.</label>
+      <button class="btn primary" id="gRkDone" disabled>Continue</button>
+    </section>
+
+    <section data-g="work" hidden>
+      <h2 id="gWorkTitle">Opening…</h2>
+      <div class="gbar"><i id="gBar"></i></div>
+      <p class="muted" id="gWorkText">Please do not close this window.</p>
+    </section>
+
+    <section data-g="login" hidden>
+      <h2>Enter your password</h2>
+      <label class="field"><span>Password</span><input type="password" id="gPw" autocomplete="current-password"></label>
+      <button class="btn primary" id="gLogin">Unlock</button>
+      <p class="small"><a href="#" id="gForgotLink">Forgot your password? Use the recovery key</a></p>
+    </section>
+
+    <section data-g="forgot" hidden>
+      <h2>Open with your recovery key</h2>
+      <p class="small">Type the recovery key you printed when the password was set up, then choose a new password.</p>
+      <label class="field"><span>Recovery key</span><input type="text" id="gRkIn" class="mono" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false"></label>
+      <label class="field"><span>New password</span><input type="password" id="gF1" autocomplete="new-password"></label>
+      <label class="field"><span>Type the new password again</span><input type="password" id="gF2" autocomplete="new-password"></label>
+      <button class="btn primary" id="gRecover">Set new password and open</button>
+      <p class="small"><a href="#" id="gBackLogin">Back to password</a></p>
+    </section>
+  </div>
+</div>
+<div id="printArea"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">₹</div>
+    <div>
+      <div class="firm" id="firmName">SHAHSOL INVOICE MANAGEMENT WORKFLOW</div>
+      <div class="product">Sales &amp; Purchase Invoice Manager</div>
+    </div>
+  </div>
+  <div class="top-right">
+    <div class="offline-badge" title="The tool does not use the internet. Your data is saved, encrypted, only on this computer.">🔒 Offline mode – no data leaves this PC</div>
+    <div class="client-chip" id="clientChip" title="Active client">No client selected</div>
+    <button class="btn small lock-btn" id="btnLock" title="Lock the tool now (your password is needed to open it again)">🔒 Lock</button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-view="setup" class="active"><span class="num">1</span> Client Setup</button>
+  <button data-view="upload"><span class="num">2</span> Upload Invoices</button>
+  <button data-view="invoices"><span class="num">3</span> Invoices <span class="badge" id="invCount">0</span></button>
+  <button data-view="registers"><span class="num">4</span> Registers</button>
+  <button data-view="tally"><span class="num">5</span> Tally Export</button>
+  <button data-view="formats"><span class="num">6</span> Formats</button>
+  <button data-view="settings" class="tab-settings">⚙ Settings</button>
+  <button data-view="help"><span class="num">?</span> How to use</button>
+</nav>
+<div id="clientBand" class="client-band none"></div>
+
+<div id="fileModeBanner" class="banner warn" hidden>
+  <strong>You opened the tool by double-clicking index.html.</strong>
+  Digital PDFs and e-invoice QR codes will work, but <strong>scanned PDFs and photos cannot be read</strong> in this mode.
+  To read scanned invoices, close this tab and open the tool with <strong>Start Tool.bat</strong> instead. <strong>In this mode your work is kept inside this browser only, not in the data folder.</strong>
+</div>
+
+<main>
+<!-- ============================== 1. CLIENT SETUP ============================== -->
+<section id="view-setup" class="view active">
+  <div class="grid-2">
+    <div class="card">
+      <h2>Clients</h2>
+      <p class="muted">Choose the client to work on. Type part of the name or GSTIN to find it.</p>
+      <div class="picker-row">
+        <div class="cpick">
+          <span class="field-l">Select Client</span>
+          <input id="clientSearch" type="text" placeholder="– Select Client –" autocomplete="off" spellcheck="false">
+          <div class="cpick-list" id="clientDrop" hidden></div>
+        </div>
+        <label class="fy-pick"><span class="field-l">Financial Year</span><select id="clientFySel" disabled><option value="">–</option></select></label>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" id="btnNewClient">+ New client</button>
+        <button class="btn" id="btnEditClient" disabled>Edit client</button>
+        <button class="btn" id="btnImportClients">Import clients from Excel</button>
+        <button class="btn" id="btnClientTemplate" title="Save the ready-made Excel template (Client Import Template.xlsx)">Download sample template</button>
+        <input type="file" id="fileImportClients" accept=".xlsx,.csv" hidden>
+      </div>
+      <div id="impLog"></div>
+    </div>
+
+    <div class="card" id="clientFormCard">
+      <h2 id="clientFormTitle">Client details</h2>
+      <div id="clientFormEmpty" class="muted">Choose a client on the left, or click <b>+ New client</b>.</div>
+      <form id="clientForm" autocomplete="off" novalidate hidden>
+        <div id="profileWarn"></div>
+        <h3 class="fsec">Registration</h3>
+        <label class="field"><span>Client legal name * <small class="muted">(as per the GST registration certificate)</small></span><input id="cName" type="text" required maxlength="150" placeholder="e.g. Sharma Traders Pvt Ltd"></label>
+        <label class="field"><span>Trade name <small class="muted">(if different)</small></span><input id="cTrade" type="text" maxlength="150"></label>
+        <label class="field"><span>Client GSTIN *</span><input id="cGstin" type="text" maxlength="15" required placeholder="e.g. 27AAACS1234A1Z5" class="mono upper"></label>
+        <div id="gstinMsg" class="field-msg"></div>
+        <div class="grid-2 tight">
+          <label class="field"><span>PAN (from the GSTIN)</span><span class="pan-box"><input id="cPan" type="text" readonly tabindex="-1" class="mono"><button type="button" class="btn small" id="btnShowPan" hidden>Show</button></span></label>
+          <label class="field"><span>State (from the GSTIN)</span><input id="cState" type="text" readonly tabindex="-1"></label>
+        </div>
+        <div class="grid-2 tight">
+          <label class="field"><span>Registration type *</span><select id="cRegType"><option value="">– choose –</option><option>Regular</option><option>Composition</option><option>SEZ Unit</option><option>SEZ Developer</option><option>Casual</option><option>Non-Resident</option><option>ISD</option><option>Unregistered</option></select></label>
+          <label class="field"><span>Constitution *</span><select id="cConst"><option value="">– choose –</option><option>Proprietorship</option><option>Partnership</option><option>LLP</option><option>Pvt Ltd</option><option>Public Ltd</option><option>OPC</option><option>HUF</option><option>Trust</option><option>Society</option><option>AOP-BOI</option><option>Others</option></select></label>
+        </div>
+        <div class="grid-2 tight">
+          <label class="field"><span>Nature of business *</span><select id="cNature"><option value="">– choose –</option><option>Manufacturer</option><option>Trader – Wholesale</option><option>Trader – Retail</option><option>Service Provider</option><option>Manufacturer + Trader</option><option>Manufacturer + Service Provider</option><option>Trader + Service Provider</option><option>Works Contractor</option><option>Importer</option><option>Exporter</option><option>E-commerce Seller</option><option>Others</option></select></label>
+          <label class="field"><span>Financial year *</span><select id="cFy"></select></label>
+        </div>
+        <label class="field"><span>Business description</span><input id="cDesc" type="text" maxlength="200" placeholder="e.g. Wholesale of electrical goods"></label>
+        <fieldset class="field">
+          <legend>Turnover slab (AATO) in the previous year *</legend>
+          <label class="radio"><input type="radio" name="aato" value="upto5" checked> Up to ₹5 crore (4-digit HSN is enough)</label>
+          <label class="radio"><input type="radio" name="aato" value="above5"> Above ₹5 crore (6-digit HSN needed)</label>
+        </fieldset>
+        <h3 class="fsec">What the client sells</h3>
+        <label class="field"><span>HSN codes (goods) – 4, 6 or 8 digits, separated by commas</span><textarea id="cHsn" rows="2" class="mono" placeholder="e.g. 8544, 853690"></textarea></label>
+        <label class="field"><span>SAC codes (services) – 6 digits, normally starting with 99</span><textarea id="cSac" rows="2" class="mono" placeholder="e.g. 997313"></textarea></label>
+        <div id="codesMsg" class="field-msg"></div>
+        <h3 class="fsec">MSME (Udyam)</h3>
+        <div class="grid-3 tight">
+          <label class="field"><span>Udyam registration no.</span><input id="cUdyam" type="text" maxlength="19" class="mono upper" placeholder="UDYAM-MH-00-0000000"></label>
+          <label class="field"><span>MSME category</span><select id="cMsmeCat"><option>Not Registered</option><option>Micro</option><option>Small</option><option>Medium</option></select></label>
+          <label class="field"><span>Udyam activity</span><select id="cUdyamAct"><option value="">–</option><option>Manufacturing</option><option>Services</option><option>Trading</option></select></label>
+        </div>
+        <div id="udyamMsg" class="field-msg"></div>
+        <h3 class="fsec">Address, Tally and record keeping</h3>
+        <label class="field"><span>Business address (principal place of business)</span><textarea id="cAddr" rows="2" maxlength="300"></textarea></label>
+        <div class="grid-2 tight">
+          <label class="field"><span>Pincode</span><input id="cPin" type="text" maxlength="6" inputmode="numeric" class="mono"></label>
+          <label class="field"><span>Tally company name</span><input id="cTally" type="text" maxlength="150" placeholder="Exactly as in TallyPrime"></label>
+        </div>
+        <div class="grid-2 tight">
+          <label class="field"><span>Tally address (this PC only)</span><span class="tally-addr"><span class="mono">http://localhost:</span><input id="cTallyPort" type="text" maxlength="5" inputmode="numeric" class="mono" value="9000" style="width:70px"></span></label>
+          <div class="field"><span>&nbsp;</span><button type="button" class="btn" id="btnTallyTest">Test connection</button></div>
+        </div>
+        <div id="tallyTestMsg" class="field-msg"></div>
+        <div class="grid-2 tight">
+          <label class="field"><span>Retention period (months)</span><input id="cRetention" type="number" min="72" max="600" step="1" value="72"></label>
+          <label class="field"><span>Reason, if longer than 72 months</span><input id="cRetNote" type="text" maxlength="150" placeholder="e.g. appeal pending; Companies Act"></label>
+        </div>
+        <p class="muted small">72 months from the due date of the annual return for the year (Section 36 of the CGST Act). Keep longer if an appeal, proceeding or investigation is pending. Personal contact details (mobile, e-mail, Aadhaar, bank account) are deliberately not stored (data minimisation, DPDP Act).</p>
+        <div class="btn-row">
+          <button type="submit" class="btn primary big" id="btnClientSave" title="Save the client and use it (Ctrl+S)">Save</button>
+          <button type="button" class="btn" id="btnClientSaveNew" title="Save this client, then clear the form for the next one">Save &amp; New</button>
+          <button type="button" class="btn" id="btnClientCancel" title="Throw away the changes you have not saved">Cancel</button>
+          <button type="button" class="btn danger" id="btnDeleteClient" hidden>Delete client</button>
+          <span id="clientSaved" class="save-status"></span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card" id="importCard" hidden>
+    <h2>Import clients from Excel – preview</h2>
+    <p class="muted" id="impInfo"></p>
+    <div id="impCounts" class="imp-counts"></div>
+    <div class="table-wrap imp-wrap"><table class="tbl imp" id="impTable"><thead></thead><tbody></tbody></table></div>
+    <div id="impDl"></div>
+    <div class="btn-row">
+      <label class="check"><input type="checkbox" id="impWarn"> Also import rows with warnings</label>
+      <button class="btn primary" id="impGo">Import Ready rows</button>
+      <button class="btn" id="impSaveFix" title="Save the rows with your corrections as a new Excel file">Save corrections as Excel…</button>
+      <button class="btn" id="impReload">Choose another file…</button>
+      <button class="btn" id="impCancel">Close preview</button>
+    </div>
+    <p class="muted small">✔ Ready = all checks passed. ⚠ Warning = can be imported, but something needs attention. ✖ Error = cannot be imported until corrected. ◆ Duplicate = same GSTIN and Financial Year already in the tool or earlier in the file: choose Skip, Update existing client, or Import as new year.</p>
+    <div id="impResult"></div>
+  </div>
+
+  <div class="card" id="tallyLedCard">
+    <h2>Tally ledgers of this client</h2>
+    <p class="muted">Bring in the client's ledger list from TallyPrime, so that the tool uses the ledgers that already exist and does not create duplicate ledgers. The list is kept encrypted, only on this PC.</p>
+    <div id="tlStatus"></div>
+    <div class="btn-row">
+      <button class="btn primary" id="btnTlImport">Import ledgers from Tally</button>
+      <button class="btn" id="btnTlFile">Upload Tally XML file</button>
+      <input type="file" id="fileTl" accept=".xml,.txt" multiple hidden>
+      <button class="btn" id="btnTlShow">Show ledger list</button>
+      <button class="btn" id="btnTlDup">Duplicate ledger report</button>
+      <button class="btn" id="btnTlAuto">Fill mapping from Tally ledgers</button>
+      <button class="btn danger" id="btnTlRemove">Remove imported list</button>
+    </div>
+    <details class="small"><summary>How to switch on Tally's connection (Method A, Tally on this PC)</summary>
+      <ol>
+        <li>Open TallyPrime and load the client's company.</li>
+        <li>Press <b>F1 (Help)</b> &gt; <b>Settings</b> &gt; <b>Connectivity</b>.</li>
+        <li>Set <b>TallyPrime acts as</b> to <b>Both</b> (or <b>Server</b>) and <b>Port</b> to <b>9000</b>. Save (Ctrl+A) and restart TallyPrime.</li>
+        <li>In this tool: Client Setup &gt; client details &gt; <b>Test connection</b>. Pick the company from the list and click Save.</li>
+        <li>Click <b>Import ledgers from Tally</b>.</li>
+      </ol>
+      <p><b>Security:</b> while this setting is on, programs on this PC can read the open Tally company through port 9000. Keep the Windows Firewall ON and do not allow port 9000 for other computers. This tool talks to Tally only on this PC (127.0.0.1). Switch the setting back to <b>None</b> (Client) when you do not need it.</p>
+      <p><b>Method B (Tally on another PC):</b> in TallyPrime open <b>Display More Reports &gt; List of Accounts</b>, press <b>Alt+E (Export)</b>, choose <b>Format: XML (Data Interchange)</b>, export, then copy the file to this PC and click <b>Upload Tally XML file</b>. You can upload more than one file (for example ledgers and voucher types). Delete the copied file afterwards.</p>
+    </details>
+    <div id="tlView"></div>
+  </div>
+
+  <div class="card" id="mappingCard">
+    <h2>Ledger mapping for Tally <span class="muted small" style="font-weight:normal">(advanced)</span></h2>
+    <p class="muted">Easiest way: <b>Tally Export &gt; "Match my Tally ledgers"</b> – it fills this table for you. Open the table below only to check or change rows by hand.</p>
+    <details id="mapDetails"><summary>Show the ledger mapping table <span class="muted small" id="mapCount"></span></summary>
+    <p class="muted small">Link each party GSTIN and each tax rate to the ledger name used in TallyPrime. Names must match Tally exactly.</p>
+    <div class="btn-row">
+      <button class="btn" id="btnAddMap">+ Add row</button>
+      <button class="btn" id="btnStdMap">Fill standard tax ledgers</button>
+      <button class="btn" id="btnPartiesMap">Add parties from uploaded invoices</button>
+      <button class="btn" id="btnMapTemplate">Download mapping as Excel</button>
+      <button class="btn" id="btnMapUpload">Upload mapping from Excel</button>
+      <input type="file" id="fileMapUpload" accept=".xlsx,.xls,.csv" hidden>
+    </div>
+    <div id="mapMsg"></div>
+    <datalist id="tallyLedgerList"></datalist><datalist id="tallyVtList"></datalist>
+    <div class="table-wrap"><table class="tbl" id="mapTable">
+      <thead><tr><th style="width:170px">Category</th><th style="width:220px">Key <span class="muted small" style="font-weight:normal">(Party row: GSTIN · other rows: GST rate %, e.g. 18 or 9)</span></th><th>Tally ledger name</th><th style="width:60px"></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div class="btn-row"><button class="btn primary" id="btnSaveMap">Save mapping</button> <span id="mapSaved" class="muted"></span></div>
+    </details>
+  </div>
+
+</section>
+
+<!-- ============================== SETTINGS (Phase 29) ============================== -->
+<section id="view-settings" class="view">
+  <div class="card">
+    <h2>Settings</h2>
+    <p class="muted">Settings for the whole tool (all clients). You rarely need to change them. Client details, Tally ledgers and ledger mapping stay on <b>Client Setup</b>.</p>
+    <div class="set-jump"><a href="#setCardFirm">Firm and your name</a> · <a href="#setCardBackup">Backup</a> · <a href="#setCardReading">Reading and review</a> · <a href="#setCardPortal">GST portal</a> · <a href="#setCardRules">GST check settings</a> · <a href="#secCard">Security and password</a></div>
+  </div>
+  <div class="grid-2">
+    <div class="card" id="setCardFirm">
+      <h2>Firm settings</h2>
+      <label class="field"><span>Firm name (printed as "Prepared by" on registers and reports)</span><input id="setFirm" type="text"></label>
+      <label class="field"><span>Your name (used for review records)</span><input id="setReviewer" type="text"></label>
+      <div class="btn-row"><button class="btn" id="btnSaveSettings">Save settings</button> <button class="btn" id="btnCancelSettings">Cancel</button> <span id="setSaved" class="save-status"></span></div>
+    </div>
+    <div class="card" id="setCardBackup">
+      <h2>Backup</h2>
+      <p class="muted" id="storageNote">Everything is saved, encrypted, in the data folder on this computer.</p>
+      <div class="btn-row">
+        <button class="btn" id="btnBackup">Save encrypted backup…</button>
+        <button class="btn" id="btnRestore">Restore from backup…</button>
+        <input type="file" id="fileRestore" accept=".zip" hidden>
+      </div>
+      <p class="muted small">The backup holds everything (clients, invoices, uploaded files, history) and is locked with your password. You choose where to save it. <button class="linkbtn" id="btnImportBackup">Import clients from an old (.json) backup</button><input type="file" id="fileImportBackup" accept=".json" hidden></p>
+    </div>
+  </div>
+  <div class="grid-2">
+    <div class="card" id="setCardReading">
+      <h2>Reading and review</h2>
+      <h3>Review screen</h3>
+      <label class="chk-line"><input type="checkbox" id="setDetails"> <span>Show detailed explanations</span></label>
+      <p class="muted small"><b>Off</b> (simple view, recommended): the review screen shows only what you need – the values, the problems in one line each (click <b>How to fix?</b> for the explanation), and the GSTIN parts only when something in a GSTIN is wrong. <b>On</b>: all explanations are shown, as before.</p>
+      <h3>Handwriting reader (on this PC)</h3>
+      <label class="chk-line"><input type="checkbox" id="setHw"> <span>Use the handwriting reader on handwritten bills</span></label>
+      <p class="muted small">Microsoft's handwriting model (TrOCR, smaller version) runs on this PC only – nothing is sent anywhere. When you draw a box around a handwritten value on the review screen (for example the bill number or an amount), it also reads that part and shows its reading as <b>Other reading</b> under the normal one – click it if it is better. Tip: draw the box around the handwritten value only, not the printed label. It needs about 0.5 GB of free memory; if the PC is short of memory only the normal reading is shown. You must still check every field of a handwritten bill.</p>
+      <h3>Check this PC can read scanned invoices</h3>
+      <div class="btn-row"><button class="btn small" id="btnCheckOcr" title="Confirm that the OCR reading engine works on this PC, without the internet">Check OCR Setup</button></div>
+      <p class="muted small">Digital PDFs are read directly. Scanned PDFs and photos are cleaned up (cropped, straightened, shadows removed, about 300 DPI) and read with OCR on this PC.</p>
+    </div>
+    <div class="card" id="setCardPortal">
+      <h2>GST portal name check (internet)</h2>
+      <label class="chk-line"><input type="checkbox" id="setGstPortal"> <span>Allow the tool to check names on the GST portal</span></label>
+      <p class="muted small"><b>Off</b> (normal): "Check on GST portal" only opens the portal page in your browser; the tool sends nothing.<br><b>On</b>: the tool shows the portal's captcha inside the tool. After you type it, the tool sends <b>only that one GSTIN</b> to <b>services.gst.gov.in</b> and brings back <b>only the legal name and trade name</b>. No other website, no invoice data, nothing automatic. Each check is written in the security log.</p>
+    </div>
+  </div>
+  <div class="card" id="setCardRules">
+    <h2>GST check settings</h2>
+    <p class="muted">These settings apply to all clients. Change them only if the law changes or you want more or fewer warnings.</p>
+    <label class="field"><span>Words that suggest a blocked credit under Section 17(5) (one per line, or separated by commas)</span>
+      <textarea id="setKeywords" rows="5"></textarea></label>
+    <div class="grid-2 tight-grid">
+      <label class="field"><span>Valid GST rates before 22-09-2025 (%)</span><input id="setRatesOld" type="text"></label>
+      <label class="field"><span>Valid GST rates from 22-09-2025 (%)</span><input id="setRatesNew" type="text"></label>
+    </div>
+    <div class="btn-row">
+      <button class="btn primary" id="btnSaveRules">Save check settings</button>
+      <button class="btn" id="btnCancelRules">Cancel</button>
+      <button class="btn" id="btnResetRules">Reset to defaults</button>
+      <span id="rulesSaved" class="save-status"></span>
+    </div>
+  </div>
+  <div class="card" id="secCard">
+    <h2>Security and data protection</h2>
+    <div class="grid-2">
+      <div>
+        <p><b>Data folder:</b> <span class="mono" id="secDir"></span><br>
+        <span class="muted small">Not inside OneDrive. Every client, invoice and uploaded file is locked (AES-256 encryption) with your password. Only your Windows user can open the folder.</span></p>
+        <p class="small" id="secInfo"></p>
+        <div class="msg warn small" id="secOld" hidden></div>
+        <label class="field"><span>Lock the tool automatically after this many minutes without use</span>
+          <select id="secLock"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option></select></label>
+        <details id="secLogShow"><summary>Show recent security events (logins, backups …)</summary><div id="secLog"></div></details>
+      </div>
+      <div>
+        <h3>Change password</h3>
+        <label class="field"><span>Current password</span><input type="password" id="secOldPw" autocomplete="current-password"></label>
+        <label class="field"><span>New password</span><input type="password" id="secNew1" autocomplete="new-password"></label>
+        <label class="field"><span>Type the new password again</span><input type="password" id="secNew2" autocomplete="new-password"></label>
+        <button class="btn" id="secChange">Change password</button>
+        <h3>New recovery key</h3>
+        <p class="muted small">Make a new recovery key if the printed one is lost or someone else may have seen it. The old key stops working.</p>
+        <label class="field"><span>Your password</span><input type="password" id="secRkPw" autocomplete="current-password"></label>
+        <button class="btn" id="secNewRk">Make a new recovery key</button>
+        <div id="secRkOut" style="margin-top:8px"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 2. UPLOAD ============================== -->
+<section id="view-upload" class="view">
+  <div class="card">
+    <h2>Upload invoices</h2>
+    <p class="muted">Upload this client's sales and purchase invoices together. The tool works out which is which from the client's GSTIN.</p>
+    <div id="dropzone" class="dropzone" tabindex="0">
+      <div class="dz-icon" aria-hidden="true">⇪</div>
+      <div class="dz-title">Drag and drop invoice files here</div>
+      <div class="muted">PDF, JPG or PNG. You can add many files at once.</div>
+      <button class="btn primary big" id="btnPick">Choose files</button>
+      <input type="file" id="filePick" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
+    </div>
+    <p class="muted small">Digital PDFs are read directly; scanned PDFs and photos are read on this PC. Problems reading scans? Settings &gt; "Check OCR Setup".</p>
+    <div id="overall" class="overall" hidden>
+      <div class="overall-text"><span id="overallText"></span></div>
+      <div class="bar"><div class="fill" id="overallFill"></div></div>
+    </div>
+    <div id="queue" class="queue"></div>
+    <div class="btn-row" id="afterUpload" hidden>
+      <button class="btn primary big" data-goto="invoices">See the invoices →</button>
+    </div>
+  </div>
+  <div class="card" id="xlCard">
+    <h2>Upload invoices from Excel</h2>
+    <p class="muted">For clients who keep their sales or purchases in Excel – no PDF needed. 1. Download the template and send it to the client. 2. The client fills one row per invoice (one row per GST rate). 3. Upload the filled file here: you see a preview first, then the invoices are added and checked like uploaded bills.</p>
+    <div class="btn-row">
+      <button class="btn" id="btnXlSalesTpl">Download Sales template</button>
+      <button class="btn" id="btnXlPurTpl">Download Purchase template</button>
+    </div>
+    <div class="btn-row">
+      <label class="small">This file holds <select id="xlKind"><option value="Sale">Sales invoices</option><option value="Purchase">Purchase invoices</option></select></label>
+      <button class="btn primary" id="btnXlUpload">Upload filled Excel…</button>
+      <input type="file" id="fileXl" accept=".xlsx,.xls,.csv" hidden>
+    </div>
+    <div id="xlPreview"></div>
+  </div>
+</section>
+
+<!-- ============================== 3. INVOICES ============================== -->
+<section id="view-invoices" class="view">
+  <div class="card">
+    <div class="row-between">
+      <h2>Invoices</h2>
+      <div class="btn-row tight">
+        <button class="btn small" id="btnCheckFiles" title="File Health Check: confirm that every invoice of this client still has its original file, and that each file opens.">Check all files</button>
+        <button class="btn small" id="btnRereadAll" title="Read every file of this client again with the latest reading rules. Your own entries, review marks and history are kept.">Read all files again</button>
+        <button class="btn danger small" id="btnClearAll">Clear all invoices for this client</button>
+      </div>
+    </div>
+    <div class="health-info" id="healthInfo"></div>
+    <details class="sup-fmt" id="supFmt"><summary><b>Suppliers and their bill formats</b> <span class="muted small" id="supFmtSum"></span></summary>
+      <p class="muted small">Check and <b>teach one bill</b> of each new supplier. The tool then remembers that layout and can <b>apply it to the supplier's other bills</b> (button on the review screen), so you check less. Credit and debit notes have their own layout and are taught once too.</p>
+      <div class="table-wrap"><table class="tbl" id="supFmtTable"><thead><tr><th>Supplier</th><th>Bills</th><th class="r">Not verified</th><th>Format</th><th></th></tr></thead><tbody></tbody></table></div>
+    </details>
+    <div class="stats" id="stats"></div>
+    <div id="statWarn"></div>
+    <div class="filters" id="filters">
+      <button class="chip active" data-f="all">All</button>
+      <button class="chip" data-f="Sale">Sales</button>
+      <button class="chip" data-f="Purchase">Purchases</button>
+      <button class="chip" data-f="Unclassified">Unclassified</button>
+      <button class="chip" data-f="creditNote">Credit Notes</button>
+      <button class="chip" data-f="debitNote">Debit Notes</button>
+      <button class="chip" data-f="OK">OK</button>
+      <button class="chip" data-f="Needs Review">Needs review</button>
+      <button class="chip" data-f="Error">Errors</button>
+      <button class="chip" data-f="reviewed">Reviewed</button>
+      <button class="chip" data-f="notReviewed">Not reviewed</button>
+      <button class="chip" data-f="notProcessed">Not Processed</button>
+      <button class="chip" data-f="imageMissing">Image missing</button>
+      <input type="search" id="invSearch" placeholder="Search party, invoice no, file…">
+    </div>
+    <div class="filter-info" id="filterInfo"></div>
+    <div class="table-wrap"><table class="tbl clickable" id="invTable">
+      <thead></thead>
+      <tbody></tbody>
+    </table></div>
+    <p class="muted small">Click a row to open the review screen, where you can see the invoice, correct values and mark it as reviewed.</p>
+  </div>
+</section>
+
+<!-- ============================== 4. REGISTERS ============================== -->
+<section id="view-registers" class="view">
+  <div class="card">
+    <div class="row-between">
+      <h2>Registers</h2>
+      <div class="btn-row tight">
+        <button class="btn primary" id="btnDlSales">Download Sales Register (Excel)</button>
+        <button class="btn primary" id="btnDlPurch">Download Purchase Register (Excel)</button>
+        <button class="btn primary" id="btnDlNotes">Download Debit / Credit Notes Register (Excel)</button>
+      </div>
+    </div>
+    <div class="export-scope"><b>Excel export:</b> <label><input type="radio" name="regScope" value="all" checked> Export all rows</label> <label><input type="radio" name="regScope" value="filtered"> Export filtered rows only</label> <span class="muted small scope-info"></span></div>
+    <div id="regWarn"></div>
+    <div class="subtabs" id="regTabs">
+      <button class="chip active" data-k="Sale">Sales Register</button>
+      <button class="chip" data-k="Purchase">Purchase Register</button>
+      <button class="chip" data-k="Notes">Debit / Credit Notes</button>
+      <button class="chip" data-k="summary">Rate-wise summary</button>
+    </div>
+    <div class="table-wrap"><table class="tbl" id="regTable"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+  </div>
+</section>
+
+<!-- ============================== 5. TALLY EXPORT ============================== -->
+<section id="view-tally" class="view">
+  <div class="card">
+    <h2>Export to TallyPrime</h2>
+    <p class="muted">Creates files that TallyPrime (Release 4.0 or later) can import with <b>Import Data from Excel</b>. Sales and purchases are in separate files, because Tally imports one sheet at a time. See <a href="#" data-goto="help">How to use</a> for the import steps.</p>
+    <div class="stats" id="tallyStats"></div>
+    <div id="tallyWarn"></div>
+  </div>
+
+  <div class="card" id="easyCard">
+    <h2>Send to Tally – 4 easy steps</h2>
+    <p class="muted small">Follow the steps from top to bottom. A ✔ means the step is done.</p>
+    <ol class="easy-steps" id="easySteps"></ol>
+  </div>
+
+  <div class="card" id="oneCard">
+    <h2>⚡ One-click Tally ledgers</h2>
+    <p class="muted">One click does it all: the tool reads the ledger list from TallyPrime, works out every ledger your invoices need (customers, suppliers, sales, purchase, GST, cess, round off), <b>uses the ledgers you already have</b>, <b>highlights possible duplicates</b> in yellow, and creates only the missing ones in the right Tally group (with GSTIN, state and GST details). It asks you once before creating anything.</p>
+    <div class="btn-row"><button class="btn primary" id="btnOneClick">⚡ Check &amp; create missing ledgers in Tally</button></div>
+    <div id="oneOut"></div>
+  </div>
+
+  <div class="card" id="matchCard" hidden>
+    <h2>Match my Tally ledgers</h2>
+    <p class="muted">For each kind of ledger your invoices need (for example "Sales @ 18%" or "Output CGST 9%"), choose <b>your own ledger</b> from Tally. Only ledgers of the right Tally group are shown (Sales Accounts, Purchase Accounts, Duties &amp; Taxes…), and ★ marks the best guess. If you do not have such a ledger, choose <b>➕ Create it in Tally</b>: the tool creates it in the right group when you send to Tally. Party ledgers (customers / suppliers) are matched by GSTIN and created automatically, as before.</p>
+    <div id="matchMsg"></div>
+    <div class="table-wrap"><table class="tbl" id="matchTable"><thead><tr><th>Needed for</th><th class="r">Lines</th><th>Your Tally ledger</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+    <div class="btn-row"><button class="btn" id="btnMatchSuggest">Use ★ suggestions for all</button><button class="btn primary" id="btnMatchSave">Save matches</button><span class="muted small" id="matchSaved"></span></div>
+  </div>
+
+  <div class="card" id="finalCard">
+    <h2>Export finalised entries to Tally</h2>
+    <p class="muted">Only <b>Finalised</b> invoices are exported. Status flow: <b>Draft → Needs Review / Errors → Reviewed → Finalised → Exported to Tally</b>. Always blocked: handwritten invoices without "I have verified this invoice", "Not Processed" files, and invoices whose image is missing. Changing a finalised invoice removes the Finalised status.</p>
+    <div class="stats" id="stageStats"></div>
+    <div class="btn-row"><button class="btn" id="btnFinaliseAll">Finalise all reviewed invoices without errors…</button></div>
+    <h3>Which entries</h3>
+    <div class="xfilters">
+      <label>From date <input id="xFrom" type="text" placeholder="DD-MM-YYYY" maxlength="10"></label>
+      <label>To date <input id="xTo" type="text" placeholder="DD-MM-YYYY" maxlength="10"></label>
+      <span class="muted small">Type:</span>
+      <label class="check inline"><input type="checkbox" id="xSales" checked> Sales</label>
+      <label class="check inline"><input type="checkbox" id="xPurchase" checked> Purchase</label>
+      <label class="check inline"><input type="checkbox" id="xCN" checked> Credit Note</label>
+      <label class="check inline"><input type="checkbox" id="xDN" checked> Debit Note</label>
+    </div>
+    <p class="muted small">Client: the active client. Leave the dates blank for all dates.</p>
+    <label class="check"><input type="checkbox" id="xReexport"> Re-export (I understand this may create a duplicate)</label>
+    <div class="btn-row">
+      <button class="btn" id="btnXCheck">Check &amp; preview</button>
+      <button class="btn primary" id="btnXXml">Export to Tally XML (Save XML as…)</button>
+      <button class="btn primary" id="btnXSend">Send to Tally (this PC)</button>
+      <button class="btn" id="btnXXls">Save preview to Excel</button>
+    </div>
+    <div id="xMsg"></div>
+    <div class="table-wrap" id="xWrap" hidden><table class="tbl" id="xTable">
+      <thead><tr><th>Result</th><th>Voucher type</th><th>No. / Supplier inv. no.</th><th>Date</th><th>Party ledger</th><th class="r">Amount</th><th>Problems</th></tr></thead><tbody></tbody>
+    </table></div>
+    <details class="small"><summary>How to import the XML file into TallyPrime</summary>
+      <ol>
+        <li>Open the client's company in TallyPrime.</li>
+        <li>If the tool saved a <b>Masters</b> file (new party ledgers): <b>Import &gt; Masters</b>, choose the Masters XML file, import.</li>
+        <li>Then <b>Import &gt; Transactions</b>, choose the Vouchers XML file, import. Check the counts Tally shows (Created / Errors).</li>
+        <li>The XML files contain confidential client data: <b>delete them</b> after the import.</li>
+        <li>If Tally reported errors for some vouchers, correct them, tick <b>Re-export</b> and export only those again.</li>
+      </ol>
+    </details>
+  </div>
+
+  <div class="card" id="tdsCard">
+    <h2>TDS on purchases (services)</h2>
+    <p class="muted">Purchase bills with a SAC code (starting with 99), or with words like installation, service, labour, maintenance, management, repair, rent, commission, are listed here. You choose <b>Yes</b> or <b>No</b> for each bill. Each "Yes" becomes a <b>separate Journal voucher</b> in Tally (Dr party, Cr TDS payable). If you do not want it in Tally, save the <b>separate TDS list</b> (Excel) instead. When you export purchases to Tally, the tool asks you every time. The date range above is used.</p>
+    <div class="stats" id="tdsSummary"></div>
+    <div class="btn-row">
+      <button class="btn primary" id="btnTdsReview">Review TDS entries…</button>
+      <button class="btn" id="btnTdsList">Save separate TDS list (Excel)</button>
+    </div>
+    <details class="small"><summary>TDS rates and limits used (section 393(1), Income-tax Act 2025) – change if needed</summary>
+      <p class="muted">Starting values checked on 11-12-2026 from published commentaries on section 393(1), not from the official Gazette text. Please confirm them. A higher rate applies if the party has no PAN; the tool does not apply it automatically.</p>
+      <div class="table-wrap" style="max-height:none"><table class="tbl" id="tdsRates"><thead><tr><th>Section</th><th>Old</th><th>Nature of payment</th><th>Rate</th><th>Limit (no TDS up to)</th></tr></thead><tbody></tbody></table></div>
+      <div class="btn-row"><button class="btn small" id="btnTdsRates">Save rates and limits</button><button class="btn small" id="btnTdsReset">Starting values</button></div>
+    </details>
+  </div>
+
+  <div class="card" id="missingCard" hidden>
+    <h2>Missing Tally ledger names</h2>
+    <p class="muted">These ledgers are needed for the vouchers but are not in the ledger mapping yet. Check or change the suggested names so they match TallyPrime <b>exactly</b>, then click Save. They are saved to this client's ledger mapping, so you only do this once.</p>
+    <div class="table-wrap" style="max-height:none"><table class="tbl" id="missingTable">
+      <thead><tr><th>Type</th><th>For</th><th>Tally ledger name</th><th>Used in invoices</th></tr></thead><tbody></tbody>
+    </table></div>
+    <div class="btn-row"><button class="btn primary big" id="btnSaveMissing">Save these ledger names</button></div>
+  </div>
+
+  <div class="card">
+    <h2>Other way: Excel files for "Import Data from Excel"</h2>
+    <div class="dl-grid">
+      <div class="dl"><div class="dl-t">1. Ledger masters (optional)</div><div class="muted small">Import this first if the party, sales, purchase and tax ledgers do not exist in Tally yet.</div><button class="btn" id="dlMasters">Save ledger masters as… (Excel)</button></div>
+      <div class="dl"><div class="dl-t">2. Sales vouchers</div><div class="muted small" id="dlSalesInfo"></div><button class="btn primary" id="dlSales">Save sales vouchers as… (Excel)</button></div>
+      <div class="dl"><div class="dl-t">3. Purchase vouchers</div><div class="muted small" id="dlPurchInfo"></div><button class="btn primary" id="dlPurch">Save purchase vouchers as… (Excel)</button></div>
+      <div class="dl" id="dlNotesBox"><div class="dl-t">4. Credit and debit notes</div><div class="muted small" id="dlNotesInfo"></div><button class="btn primary" id="dlSalesNotes">Sales notes (Excel)</button> <button class="btn primary" id="dlPurchNotes">Purchase notes (Excel)</button></div>
+      <div class="dl"><div class="dl-t">Exception report</div><div class="muted small" id="dlExcInfo"></div><button class="btn" id="dlExc">Save exception report as… (Excel)</button><div class="export-scope"><b>Excel export:</b> <label><input type="radio" name="excScope" value="all" checked> Export all rows</label> <label><input type="radio" name="excScope" value="filtered"> Export filtered rows only</label> <span class="muted small scope-info"></span></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Export options</h2>
+    <div class="grid-2 tight-grid">
+      <div>
+        <h3>Voucher type names in Tally</h3>
+        <p class="muted small">Change these only if the client's Tally company uses different names.</p>
+        <div class="rgrid">
+          <div class="rf"><label for="vtSales">Sales</label><input id="vtSales" type="text" list="tallyVtList"></div>
+          <div class="rf"><label for="vtPurchase">Purchase</label><input id="vtPurchase" type="text" list="tallyVtList"></div>
+          <div class="rf"><label for="vtSalesCN">Sales – Credit Note</label><input id="vtSalesCN" type="text" list="tallyVtList"></div>
+          <div class="rf"><label for="vtSalesDN">Sales – Debit Note</label><input id="vtSalesDN" type="text" list="tallyVtList"></div>
+          <div class="rf"><label for="vtPurchCN">Purchase – Credit Note received</label><input id="vtPurchCN" type="text" list="tallyVtList"></div>
+          <div class="rf"><label for="vtPurchDN">Purchase – Debit Note received</label><input id="vtPurchDN" type="text" list="tallyVtList"></div>
+        </div>
+        <div class="rf"><label for="tCompany">Tally company name (used only in the XML file; may be left blank)</label><input id="tCompany" type="text"></div>
+      </div>
+      <div>
+        <h3>Which invoices</h3>
+        <label class="check"><input type="checkbox" id="optErrors"> Also export invoices that still have errors</label>
+        <label class="check"><input type="checkbox" id="optReviewed"> Export only invoices marked as reviewed</label>
+        <h3>File layout</h3>
+        <label class="check"><input type="checkbox" id="optRepeat"> Repeat date, voucher type and party on every row of a voucher</label>
+        <p class="muted small">Leave this off for Tally's "voucher in multiple rows" layout, where only the first row of each voucher has these details. Turn it on if your Tally mapping needs them on every row.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row-between"><h2>Preview of voucher rows</h2>
+      <div class="subtabs" id="tallyTabs">
+        <button class="chip active" data-g="sales">Sales</button><button class="chip" data-g="purchase">Purchases</button><button class="chip" data-g="salesNotes">Sales notes</button><button class="chip" data-g="purchaseNotes">Purchase notes</button><button class="chip" data-g="excluded">Not exported</button>
+      </div>
+    </div>
+    <div class="table-wrap"><table class="tbl" id="tallyTable"><thead></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<!-- ============================== 6. FORMATS ============================== -->
+<section id="view-formats" class="view">
+  <div class="card">
+    <div class="row-between">
+      <h2>Format Library</h2>
+      <div class="btn-row tight">
+        <button class="btn small" id="btnTplExport">Export Templates</button>
+        <button class="btn small" id="btnTplImport">Import Templates</button>
+        <input type="file" id="fileTplImport" accept=".json" hidden>
+      </div>
+    </div>
+    <p class="muted">The tool learns each supplier's invoice layout from invoices you have corrected or checked. On the next invoice from the same supplier GSTIN it uses the learned format first. Formats belong to the active client. To teach a format, open an invoice, check its values and click <b>Teach this format</b> (or answer <b>Yes</b> when the tool asks after you save a correction).</p>
+    <div class="table-wrap" style="max-height:none"><table class="tbl" id="tplTable">
+      <thead><tr><th>Supplier (format name)</th><th>GSTIN</th><th class="r">Invoices processed</th><th class="r">Average Match %</th><th class="r">Learned from</th><th>Item table</th><th>Last used</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <div id="tplView"></div>
+  </div>
+
+  <div class="card">
+    <div class="row-between">
+      <h2>Label Dictionary</h2>
+      <div class="btn-row tight">
+        <button class="btn small" id="btnLblReset">Reset to built-in labels</button>
+        <button class="btn small primary" id="btnLblSave">Save labels</button>
+      </div>
+    </div>
+    <p class="muted">Different invoices use different words for the same detail, for example "Bill No", "Voucher No" or "Invoice #". Add any new label here, <b>one per line</b>, then click <b>Save labels</b>. No coding is needed. The tool's own reading rules are still used; these labels are searched as well. "State Code" is used only inside the buyer's "Billing To" / "Shipping To" block, because the State Code next to the supplier's details is the supplier's own state. The labels are shared by all clients.</p>
+    <div class="lbl-grid" id="lblGrid"></div>
+  </div>
+
+  <div class="card">
+    <h2>Test Formats</h2>
+    <p class="muted">Check how accurately the tool reads invoices whose correct values you already know. Nothing is saved to the invoice list.</p>
+    <div class="grid-2">
+      <div>
+        <h3>A. With an Excel sheet of correct values</h3>
+        <ol class="small">
+          <li><button class="btn small" id="btnTestTemplate">Download the test sheet template</button> and fill in one row per invoice (File Name must match the file name).</li>
+          <li>Choose the filled sheet: <input type="file" id="fileTestSheet" accept=".xlsx,.xls,.csv"></li>
+          <li>Choose the invoice files: <input type="file" id="fileTestInv" accept=".pdf,.jpg,.jpeg,.png" multiple></li>
+          <li><button class="btn small primary" id="btnTestRun">Run the test</button></li>
+        </ol>
+      </div>
+      <div>
+        <h3>B. With invoices you have already reviewed</h3>
+        <p class="small">The tool reads the saved files of this client's <b>reviewed</b> invoices again and compares the result with the values you confirmed.</p>
+        <button class="btn small primary" id="btnTestReviewed">Test with reviewed invoices</button>
+      </div>
+    </div>
+    <div id="testOut"></div>
+  </div>
+</section>
+
+<!-- ============================== HELP ============================== -->
+<section id="view-help" class="view">
+  <div class="card prose">
+    <h2>How to use SHAHSOL Invoice Management Workflow</h2>
+    <p><a class="btn small" href="User%20Guide%20-%20One%20Page.html" target="_blank" rel="noopener">Open the one-page guide (printable)</a></p>
+    <ol class="steps">
+      <li><strong>Start the tool.</strong> Double-click <em>Start Tool.bat</em>. A black window opens; keep it open. The tool opens in Chrome or Edge.</li>
+      <li><strong>Enter your password.</strong> The very first time, you choose a password and print a <b>recovery key</b>. After that, type your password each time the tool opens or after it has locked itself.</li>
+      <li><strong>Set up the client.</strong> On <em>1. Client Setup</em>, type the client's name and GSTIN, choose the financial year and turnover, and click <em>Save client and use it</em>. Type your own name under <em>Firm settings</em>; it is recorded when you review invoices.</li>
+      <li><strong>Upload invoices.</strong> On <em>2. Upload Invoices</em>, drag the client's invoice files into the box, or click <em>Choose files</em>. Wait for every file to finish.</li>
+      <li><strong>Review the invoices.</strong> On <em>3. Invoices</em>, click the <em>Not reviewed</em> filter, then click the first row. The invoice opens on the left and the values on the right. Problems are listed at the top in plain English, and the fields with problems are highlighted.</li>
+      <li><strong>Correct and confirm.</strong> Correct any wrong value by comparing it with the invoice image; the checks run again as you type. Then click <em>✓ Mark as Reviewed &amp; next</em>. Your name, the date and the time are recorded, together with every value you changed.</li>
+      <li><strong>Download registers.</strong> On <em>4. Registers</em>, click the download buttons. The Excel files are saved in your Downloads folder.</li>
+      <li><strong>Export to Tally.</strong> On <em>5. Tally Export</em>, fill in any missing Tally ledger names (once per client), then download the sales and purchase voucher files. Download the exception report to follow up on problems. The import steps in TallyPrime are below.</li>
+      <li><strong>Teach formats (optional).</strong> When a supplier's invoices are not read well, correct one and click <em>Yes</em> when asked "Remember this layout?". See "Teaching the tool a supplier's invoice format" below.</li>
+      <li><strong>Finish.</strong> Click <b>🔒 Lock</b> (top right) or close the browser tab, then close the black window. Your work is saved, encrypted, in <strong>C:\InvoiceManagerData</strong>, ready for next time.</li>
+    </ol>
+    <h3>Filtering the invoice list (like Excel)</h3>
+    <ol>
+      <li>On <em>3. Invoices</em>, click the small <b>▼</b> next to any column heading.</li>
+      <li>Choose how to sort (A to Z, Smallest to Largest, Oldest to Newest), tick or untick values in the list, or type in the search box to find a value. For <b>Date</b> you can give a From and To date; for <b>Taxable</b>, <b>Tax</b> and <b>Total</b> a Minimum and Maximum amount.</li>
+      <li>Click <b>OK</b>. A filtered column shows a <b style="color:#1a73e8">blue ▼</b>. The line above the table says, for example, "Showing 12 of 48 invoices".</li>
+      <li>Heading filters work together with the buttons (All, Sales, Purchases …) and the search box.</li>
+      <li>Click <b>Clear filter</b> in a drop-down to remove one filter, or <b>Clear all filters</b> above the table to remove them all. Filters are remembered (even after closing the tool) until you clear them.</li>
+      <li>On <em>Registers</em> and for the <em>Exception report</em>, choose <b>Export filtered rows only</b> or <b>Export all rows</b>. Tally voucher files always use all eligible invoices.</li>
+    </ol>
+    <h3>Match % (how sure the tool is)</h3>
+    <ul>
+      <li>Every invoice gets a <b>Match %</b>. <b>60%</b> comes from 12 fields (each scores 1 if High confidence or confirmed by you, ½ if Medium, 0 if Low or missing) and <b>40%</b> from 8 checks (GSTIN, tax type, rate × taxable = tax, totals, duplicate, financial year, HSN digits, client GSTIN).</li>
+      <li><span class="pill ok">Green 100%</span> status OK. <span class="pill warn">Yellow 80-99%</span> Needs Review. <span class="pill err">Red below 80%</span> Error. A wrong tax type, a duplicate invoice or a total that does not add up is always red.</li>
+      <li>Point at the bar to see, for example, "Fields 11/12, Checks 7/8". In the review screen, open <b>Match</b> at the top for the full list.</li>
+      <li>When you correct a value, the Match % changes at once. Clicking the H / M / L badge next to a value confirms that it is correct. Reviewed invoices keep their colour and show a ✓.</li>
+    </ul>
+    <h3>Better reading (version 4.7)</h3>
+    <ul>
+      <li>The invoice number and date are also found when they are printed <b>below</b> their label, as in the boxed header of a Tally invoice ("Invoice No. | Dated") or a band like "Invoice Number | Invoice Date | Due Date". "Document No.", "Bill No.", "Inv. No." and, as a last try, "Ref." are understood.</li>
+      <li>CGST, SGST and IGST are read separately, also when the bill shows them only in the tax summary table at the bottom (HSN | Taxable | CGST Amt | SGST Amt).</li>
+      <li>More ways of writing the total: Amount Due, Net Total, Bill Amount, Invoice Amount, "Total Rs." and the last "Total ₹" line.</li>
+      <li>Phone photos: faded prints on grey paper are no longer taken as blank pages, boxed headers are no longer cut off, box lines are removed when they confuse the reading, and a missed "Invoice No." value is read again from a larger copy of that spot. A wrongly read character in a GSTIN is corrected only when exactly one choice gives a valid check digit.</li>
+      <li>Fewer wrong "Handwritten" marks: a poor print photo whose amounts read well and add up is not marked handwritten. Bills written fully by hand are still marked. A printed bill book with only the amounts written by hand may not be marked: always check its amounts.</li>
+      <li><b>Purchase from an unregistered party</b>: a supplier with no GSTIN who charges no GST. This is shown as information (GST-38), not as a problem. ITC is N, no HSN is needed, the Purchase Register has a column <b>Purchase from Unregistered party</b>, the GSTIN column says "Unregistered", and in Tally the voucher is posted with the party name and no tax lines. If GST is charged but no supplier GSTIN is found, a warning (GST-22) asks you to type the GSTIN.</li>
+    </ul>
+    <h3>Version 6.5 (Phase 32) – one-click Tally ledgers</h3>
+    <ul>
+      <li>On <b>Tally Export</b>, click <b>⚡ Check &amp; create missing ledgers in Tally</b> (also in step 2 of the 4 easy steps). Keep the client's company open in TallyPrime.</li>
+      <li>The tool reads the ledgers from TallyPrime and checks every ledger your invoices need: <b>✔ already in Tally</b> (used, never created twice), <b>⚠ similar / possible duplicate</b> (highlighted in yellow, not created – choose "Use existing" or "Create a NEW ledger" in the row), <b>➕ to create</b>.</li>
+      <li>After one confirmation, the missing ledgers are created in the right group: customers under Sundry Debtors and suppliers under Sundry Creditors (with GSTIN and state), Sales / Purchase Accounts, GST ledgers under Duties &amp; Taxes (with duty head and rate), Round Off under Indirect Expenses.</li>
+      <li>A party whose GSTIN on the bill is invalid is held back (red) until the bill is corrected.</li>
+    </ul>
+    <h3>Version 6.4 – security clean-up</h3>
+    <ul>
+      <li>The helper hands out only the tool's own program files. Other files in the tool folder (for example a recovery key PDF or Word files) can no longer be opened through it.</li>
+      <li>The "no internet" rule now covers the background PDF and OCR readers too.</li>
+      <li>New passwords need at least <b>12 characters</b>. A shorter existing password still works; the tool reminds you to change it in ⚙ Settings &gt; Security.</li>
+      <li>After 5 wrong passwords the tool waits 30 seconds, then longer (up to 15 minutes). Reloading the page no longer resets this.</li>
+    </ul>
+    <h3>Version 6.3 (Phase 31) – invoices from Excel</h3>
+    <ul>
+      <li>On <b>Upload Invoices</b>, the new box <b>Upload invoices from Excel</b>: download the <b>Sales</b> or <b>Purchase template</b> (it has a "How to fill" sheet), send it to the client, and upload the filled file.</li>
+      <li>One row per invoice; an invoice with several GST rates has one row per rate with the same number, date and party. Credit / debit notes: Type = Credit Note or Debit Note, with the original invoice number and date.</li>
+      <li>Before anything is added you see a <b>preview</b>: the invoices, the rows with a mistake (and why), and invoices already in the tool (left out). Click <b>Add … invoice(s)</b>.</li>
+      <li>Blank GST amounts are worked out from the rate (IGST for another state, otherwise CGST + SGST); a blank total from taxable value + tax + round off. This is noted on the invoice.</li>
+      <li>The invoices are then checked, verified, finalised and sent to Tally like uploaded bills. They have no picture: the review screen shows the Excel row instead.</li>
+    </ul>
+    <h3>Version 6.2 (Phase 30) – remember formats, check less</h3>
+    <ul>
+      <li>At the top of the review screen: <b>✔ Known format</b> (green) or <b>★ New format</b> (yellow), and how many other bills this supplier has.</li>
+      <li>Check one bill of a new supplier and click <b>Teach this format</b>. Then <b>Apply this bill to the other bills of this supplier</b>: they are read again with the learned layout, and the supplier choices of this bill are copied (registered or not, ITC Y/N, fixed asset, TDS yes/no).</li>
+      <li>Optional tick: <b>also mark as verified</b> the bills that then have no problems, a Match of 90% or more and a known layout. Handwritten bills are never verified this way. Each bill's history shows who did it and from which bill.</li>
+      <li>The supplier choices are remembered and filled in on new bills from that supplier, with a note on the bill.</li>
+      <li>Credit and debit notes have their own layout: teach it once from a note ("Teach this note layout"). The supplier's invoice layout is kept.</li>
+      <li>Invoices page: <b>Suppliers and their bill formats</b> lists every supplier, its bills, how many are not verified and whether the format is known, with a button to open the next bill.</li>
+    </ul>
+    <h3>Version 6.1 (Phase 29) – simpler screens</h3>
+    <ul>
+      <li>New tab <b>⚙ Settings</b> (right side of the tab bar): firm name and your name, Backup / Restore, review screen view, handwriting reader, Check OCR Setup, GST portal name check, GST check settings, and Security (password, recovery key, auto-lock). It opens even when no client is chosen.</li>
+      <li><b>Client Setup</b> now has only the client: choose / add / import clients, client details, Tally ledgers, and the ledger mapping (folded as "advanced", because Tally Export &gt; "Match my Tally ledgers" fills it for you).</li>
+      <li><b>Upload Invoices</b> shows only the upload box.</li>
+      <li>Nothing was removed – only moved. If you leave the Settings page with unsaved changes, the tool asks Save / Don't save / Cancel, as on Client Setup.</li>
+    </ul>
+    <h3>Version 6.0 (Phase 28) – easy export to Tally</h3>
+    <ul>
+      <li><b>Send to Tally – 4 easy steps</b> at the top of the Tally Export page: connect to Tally, match your ledgers, finalise, send. A ✔ shows each step that is done.</li>
+      <li><b>Match my Tally ledgers</b>: for each ledger the invoices need (for example "Sales @ 18%", "Output CGST 9%"), choose <b>your own</b> Tally ledger (for example "sales 18%", "good sales"). Only ledgers of the right Tally group are listed and ★ marks the best guess. "Use ★ suggestions for all", then "Save matches".</li>
+      <li><b>➕ Create it in Tally</b>: if you do not have such a ledger, the tool creates it in the right group (Sales Accounts, Purchase Accounts or Duties &amp; Taxes with the GST tax head and rate) when you send to Tally or save the Tally XML file. Before, these invoices failed with "Ledger … is not in Tally".</li>
+      <li><b>Do not send to Tally</b> (review screen): keeps an invoice only in the registers. It is left out of every Tally export and shown as "NOT FOR TALLY". "Remove the mark" undoes it. Both are written in the invoice history.</li>
+      <li>Tally ledger list (Client Setup): buttons per group with the number of ledgers, for example "Duties &amp; Taxes (8)". Click one to see only that group.</li>
+      <li>In the ledger mapping, "Key" means: the GSTIN for a Party row, and the GST rate % for Sales, Purchase and tax rows.</li>
+    </ul>
+    <h3>Version 5.9 (Phase 27) – handwriting reader</h3>
+    <ul>
+      <li>Microsoft's handwriting model (TrOCR, smaller version) now runs <b>on this PC</b>, offline. Nothing is sent anywhere.</li>
+      <li>On the review screen, <b>draw a box around a handwritten value</b> (only the value, not the printed label). The normal reading comes first; the handwriting reader's reading appears below as <b>Other reading</b> – click it if it is better. If both agree, the chip says so.</li>
+      <li>It helps most on handwritten bills or when the normal reading is unsure. It does not change any reading on its own.</li>
+      <li>Switch it on or off in ⚙ Settings → "Handwriting reader". <b>Check OCR Setup</b> also tests it.</li>
+      <li>It needs about 0.5 GB of free memory. If the PC is short of memory, only the normal reading is shown.</li>
+    </ul>
+    <h3>Version 5.8 (Phase 26) – TDS on the review screen</h3>
+    <ul>
+      <li>Every purchase bill now has a <b>TDS</b> box (Income-tax Act 2025, section 393). If the bill is a service (SAC starting with 99, or words like installation, labour, repair, maintenance, professional, rent, commission), the box opens and the tool suggests the section, rate and amount, and whether the limits are crossed (this bill, or this party's bills in the year).</li>
+      <li>Choose <b>Yes – deduct TDS</b>, <b>No</b> or <b>Decide later</b>. You can change the section, the amount on which TDS is deducted (without GST; it includes any "Not taxable" amount) and the rate. The TDS amount and the net payable to the party are shown.</li>
+      <li>Your choice is saved with the bill (and in its history). At Tally export the TDS list shows it already filled in; the journal (Dr party, Cr TDS Payable) is made there as before.</li>
+      <li>Purchase Register: new columns <em>TDS Section</em>, <em>TDS Amount</em> and <em>Net Payable</em>.</li>
+      <li>Goods purchase TDS (old 194Q) is not covered. Rates and limits are the tool's starting values – check them and change them on the Tally Export page if needed.</li>
+    </ul>
+    <h3>Version 5.7 (Phase 25)</h3>
+    <ul>
+      <li><b>Not taxable column:</b> the "Amounts by GST rate" table has a column <em>Not taxable</em> for amounts on which GST is not applicable. Choose the type: Non-GST, Exempt or Nil rated. Click <b>+ Add a Not taxable amount</b>, or <b>→ Not taxable</b> on a 0% row. When a bill charges GST on only part of the value (e.g. a tour cost + service charge with IGST only on the service charge), the tool splits it by itself and tells you.</li>
+      <li>Registers: new column <em>Not Taxable Value</em> (and in the Rate-wise Summary). Tally: the not taxable amount goes to its own ledger (ledger mapping: category Purchase / Sales, key Non-GST, Exempt or Nil rated).</li>
+      <li><b>Fixed asset purchase:</b> on a purchase, choose <em>Purchase type → Yes – fixed asset</em> and type the asset ledger (e.g. Computers). In Tally the amount goes to that ledger instead of Purchase (blank = the "Fixed Asset" ledger mapping). The Purchase Register gets the columns <em>Fixed Asset</em> and <em>Asset Ledger</em> and a sheet <em>Fixed Assets</em> with the cost of each asset.</li>
+    </ul>
+    <h3>Version 5.6 (Phase 24)</h3>
+    <ul>
+      <li><b>HSN / SAC is optional.</b> A bill without HSN/SAC is no longer marked as a problem or shown as 0%; only a small note is shown.</li>
+      <li><b>Invoice number:</b> read better – "Invoice Serial No.", "Inv. No. &amp; Dt.", "Bill No.", a bare "No." near the title, numbers with spaces ("GST/2026-27/ 0145", "INV 2026 145"). In Tally-style boxes the number below the label is now taken, not the address text on the left.</li>
+      <li><b>Unregistered supplier:</b> on a purchase, choose <em>Supplier registered under GST? → No – unregistered supplier</em>. The GSTIN is cleared, ITC is set to N and the bill goes to the "Purchase from Unregistered party" column. If GST is printed on such a bill, the tool warns you.</li>
+      <li><b>Section 17(5):</b> tour / holiday words are now also checked (17(5)(b)(iii)).</li>
+      <li><b>GST portal name check:</b> after you type the captcha, the legal name is filled in by itself. If the trade name is different, a button lets you use it instead.</li>
+    </ul>
+    <h3>Simpler review screen (version 5.5)</h3>
+    <ul>
+      <li>The review screen now shows only what you need (<b>simple view</b>). To see all explanations again, tick <em>⚙ Settings → Review screen → Show detailed explanations</em>.</li>
+      <li>The big GSTIN breakup (state code, PAN, registration no. …) is no longer shown. Only if something in a GSTIN is wrong, one short red line says what.</li>
+      <li>Each problem is one line. Click <b>How to fix?</b> to read the explanation. Messages under a field are one line; point at them to read the rest.</li>
+      <li>"Supplier MSME (Udyam)" is folded away when nothing is printed on the bill; click it to add details. When the Tally ledger is found by GSTIN, the ledger chooser is folded under <b>Change ledger</b>.</li>
+      <li>Headings such as "Invoice No. &amp; Date.", a PAN or a GSTIN are no longer taken as a supplier or buyer name. If a name cannot be read, it is taken from the Tally ledger with the same GSTIN (with a note).</li>
+    </ul>
+    <h3>GST portal name check (version 5.4)</h3>
+    <ul>
+      <li>The tool stays offline. The <b>only</b> exception, which you switch on yourself in <em>⚙ Settings → GST portal name check</em>, is a name check on the official GST portal. It is <b>off</b> until you switch it on.</li>
+      <li>When it is on, click <b>Check name on GST portal 🌐</b> under a GSTIN on the review screen. The portal's captcha picture is shown inside the tool. Type the 6 digits and click <b>Search</b>.</li>
+      <li>Only that <b>one GSTIN</b> (and the captcha you typed) is sent to <b>services.gst.gov.in</b>. Only the <b>legal name</b> and <b>trade name</b> come back. No invoice, amount, client name or file is ever sent, and no other website can be reached.</li>
+      <li>Click <b>Use legal name</b> or <b>Use trade name</b> to put it into the name box, then save. The name is remembered on this PC (encrypted) and shown next to the same GSTIN on later invoices.</li>
+      <li>Every captcha and check is written in the security log. When the switch is off, the button only opens the portal page in your browser, as before.</li>
+      <li>If the button says the helper must be restarted: close the black tool window and start the tool again with <b>Start Tool.bat</b>.</li>
+    </ul>
+    <h3>MSME (Udyam) details of suppliers (version 5.3)</h3>
+    <ul>
+      <li>On purchase bills the tool reads the supplier's <b>Udyam registration number</b> (UDYAM-MH-26-0012345), the <b>category</b> (Micro, Small, Medium) and the <b>activity</b> (Manufacturing, Services, Trading), wherever they are printed – header, footer or next to the bank details.</li>
+      <li>The review screen of a purchase has a box <b>Supplier MSME (Udyam)</b>. You can type or correct the number, category and activity there.</li>
+      <li>For a <b>Micro or Small</b> supplier that is not a trader, the tool shows the <b>payment due dates</b>: 15 days from the invoice date without a written agreement, at most 45 days with one. An amount unpaid after that is allowed as expense only in the year it is paid (Income-tax Act 2025 s. 37(2)(g), old 1961 Act s. 43B(h)). Medium enterprises and traders are not covered.</li>
+      <li>New codes: <b>MSME-01</b> (number not in the Udyam format, e.g. an old Udyog Aadhaar), <b>MSME-02</b> (pay by date) and <b>MSME-03</b> (category not known – please choose it). These do not stop an invoice from being finalised.</li>
+      <li>If a later bill of the same supplier does not print the Udyam number, it is taken from the supplier's earlier bill, with a note.</li>
+      <li>A Udyam number printed in the <b>buyer's</b> part of a bill (your client's own number) is not taken as the supplier's. On sales the tool does not read MSME details.</li>
+      <li>The <b>Purchase Register</b> has the columns MSME Udyam No, MSME Category and MSME Pay By (45 days), and a new sheet <b>MSME Suppliers</b> with both due dates for each bill. The MSME details are not sent to Tally: in TallyPrime enter them once in the supplier's ledger (F12: Provide MSME Registration Details).</li>
+    </ul>
+    <h3>Better reading of buyer and supplier names (version 5.2)</h3>
+    <ul>
+      <li>The <b>buyer's name</b> is found under many more headings: Buyer's Name, Name of Buyer, Party Name, Customer Name, Invoice To, "To, M/s. …", Details of Receiver, and in "Name:" lines inside the buyer's box.</li>
+      <li>When the seller's and buyer's boxes stand <b>side by side</b> ("Sold By" | "Billed To", or the seller on the right and "Invoice To" on the left), the tool now looks at the <b>column</b> each GSTIN is in. Supplier and buyer GSTINs are no longer swapped, so a purchase is not taken as a sale.</li>
+      <li>The supplier's name is taken from the line just above its GSTIN when there is no "Seller" heading. Address lines (road, city, PIN) and headings ("Details of Receiver") are no longer taken as a name.</li>
+      <li>Invoice numbers printed as "# INV-000452" (Zoho and similar) are read.</li>
+      <li>Scanned bills: a GSTIN with one extra character read by OCR is corrected only when exactly one choice gives a valid check digit.</li>
+      <li>If a name still cannot be read, it is taken from an <b>earlier invoice with the same GSTIN</b>, with a note on the review screen. Always check it.</li>
+    </ul>
+    <h3>Several invoices in one PDF (version 5.1)</h3>
+    <ul>
+      <li>When a PDF holds several invoices (for example 8 or 9 bills scanned or saved into one file), the tool makes a <b>separate entry for each invoice</b>. The upload screen says "This PDF holds 9 invoices: 9 separate entries made" and lists each invoice number, total and page.</li>
+      <li>A page starts a new invoice when it has an invoice heading or invoice number and a <b>different invoice number</b> (or a different supplier GSTIN). Pages marked "Page 2 of 3", and copies of the same invoice ("Original for Recipient", "Duplicate for Transporter"), stay with their invoice.</li>
+      <li>On the review screen each entry shows <b>only its own pages</b>. The file name shows which part it is, e.g. "[invoice 4 of 9, pages 4–5]" – also in the registers and the Tally narration.</li>
+      <li>Each entry keeps its own locked copy of the PDF, so removing one entry does not affect the others. "Re-run OCR / read again" reads only that invoice's pages.</li>
+      <li>Up to 50 pages of a PDF are read (before: 10). If the tool joins or splits pages wrongly, please tell us; you can remove a wrong entry and correct the values by hand.</li>
+      <li>"Original for Recipient" at the top of an invoice is no longer mistaken for the buyer's section.</li>
+    </ul>
+    <h3>GSTIN parts, wrong-company invoices, CGST = SGST (version 5.0)</h3>
+    <ul>
+      <li><b>GSTIN in its parts:</b> under every GSTIN on the review screen the tool shows its five parts: <b>state code</b> (first 2 digits, e.g. 27 = Maharashtra), <b>PAN</b> (next 10 characters, with the type of person from the 4th letter: P individual, C company, H HUF, F firm / LLP, T trust …), <b>registration number</b> (1 = first GST registration of that PAN in the state), <b>Z</b>, and the <b>check character</b>. A wrong part is shown in red.</li>
+      <li>GSTINs printed with spaces or dashes ("27 ABCDE 1234 F1Z5") are now found as well. The tool keeps them only if the check character is right.</li>
+      <li>If a PAN printed on the invoice is not the PAN inside the supplier or buyer GSTIN, you get a warning (GST-40).</li>
+      <li><b>Invoice of another company:</b> if neither the supplier nor the buyer is the active client (GSTIN and PAN checked), the invoice gets the error GST-39 "Invoice does not belong to this client". It shows "NOT THIS CLIENT'S INVOICE" on the upload screen, cannot be finalised and is never exported to Tally. Branches of the client (same PAN) are not affected.</li>
+      <li><b>CGST = SGST:</b> CGST and SGST (or UTGST) are always equal. If the invoice was read with different amounts, the tool keeps the one that fits the invoice total and notes it. Typing CGST on the review screen fills SGST (and the other way round). Unequal amounts are now an error (GST-06).</li>
+    </ul>
+    <h3>TDS on purchases of services (version 4.9)</h3>
+    <ul>
+      <li>A purchase bill is treated as a <b>service</b> when a line has a SAC code (codes starting with 99), or, if there is no SAC code, when it uses words like installation, service, labour charges, maintenance, management, repair, job work, rent, hire, commission, transport.</li>
+      <li>The tool suggests the section of the <b>Income-tax Act, 2025, section 393(1)</b> (old 1961 section in brackets): Sl. 6(i) contractor (old 194C, 1% individual / HUF, 2% others), Sl. 6(iii)(a) professional fees (old 194J, 10%), Sl. 6(iii)(b) technical fees (old 194J, 2%), Sl. 2(ii) rent (old 194-I, 2% machinery, 10% land and building), Sl. 1(ii) commission (old 194H, 2%). Individual / HUF is known from the 4th letter of the PAN inside the GSTIN (P or H). TDS is on the amount excluding GST, rounded to the rupee. The limits (per bill and for the year, from the same party) decide the suggestion.</li>
+      <li><b>You are asked every time</b> you export purchases to Tally (XML or Send): a list of the service bills opens; choose <b>Yes</b> or <b>No</b> for each bill and check the section, rate and amount. Then either <b>Pass TDS journals in Tally</b> (a separate Journal voucher for each "Yes": Dr party, Cr TDS payable ledger, with the section in the narration) or <b>Don't pass in Tally – save separate TDS list (Excel)</b>.</li>
+      <li>The TDS card on the Tally Export page shows the counts and lets you review the list, pass the journals later, or save the list. A journal already passed is never passed again.</li>
+      <li>The rates and limits are starting values from published commentaries (11-12-2026). Check them and change them on the TDS card if needed. A higher rate applies if the party has no PAN; the tool does not apply it automatically.</li>
+    </ul>
+    <h3>Blocked input tax credit – Section 17(5) (version 4.8)</h3>
+    <ul>
+      <li>For every purchase, the tool reads the line items (description and HSN/SAC) and looks for items that may be <b>blocked credit under Section 17(5)</b> of the CGST Act: (a) motor vehicles for people (13 seats or fewer), (aa) vessels and aircraft, (ab) their insurance and repair, (b)(i) food and catering, beauty and health services, cosmetic surgery, renting of motor vehicles, life and health insurance, (b)(ii) club and gym membership, (b)(iii) employee holiday travel, (c) works contract and (d) goods or services for building an immovable property, (fa) CSR, and (h) gifts and free samples.</li>
+      <li>When such an item is found, a pop-up <b>"Section 17(5) block may apply"</b> opens with the review screen. It shows the clause, the words or HSN/SAC found, the item, and when ITC is still allowed. <b>You decide</b>: "Blocked – no ITC", "Not blocked – claim ITC", or "Decide later". You can open it again with <b>Check Section 17(5)</b> under ITC eligible. Click Save to keep your decision; it is written in the invoice history.</li>
+      <li>Until you decide, ITC Eligible is suggested as N (the safe side) and the invoice shows warning GST-14.</li>
+      <li>Blocked: in Tally the GST is added to the purchase (cost) ledger and no input tax ledger is used; the narration says "blocked u/s 17(5)(…)". The Purchase Register has an <b>ITC Note</b> column with the clause.</li>
+      <li>Words you add in Settings (blocked credit keywords) are also checked.</li>
+    </ul>
+    <h3>Picking a value from the invoice picture</h3>
+    <p>If the tool did not read a value (for example the invoice number, the supplier name, CGST / SGST / IGST or the invoice total):</p>
+    <ol>
+      <li>On the invoice picture (left side of the review screen), <b>draw a box</b> around the value with the mouse, or simply <b>click</b> on it.</li>
+      <li>A small box opens with the text that was read (it is also copied, so Ctrl+V works). You can correct the text there.</li>
+      <li>Click the field name (the green ones are the best guesses), or hold <b>⠿ Drag</b> and drop it on any field on the right. Amounts, GSTINs and dates are cleaned automatically ("CGST @ 9% 382.50" becomes 382.50).</li>
+      <li>For a party name or GSTIN, the box first shows whether that party is already in the <b>Tally ledger list</b>.</li>
+      <li>Click <b>Save</b>. Then click <b>Teach this format</b>: the next invoice from the same supplier is read from the same place automatically.</li>
+    </ol>
+    <p><b>Name for a GSTIN:</b> under the Supplier and Recipient GSTIN, the tool shows the name it knows for that GSTIN (Tally ledgers, your client list, earlier invoices) with <b>Use this name</b>.
+      If the name is not known, <b>Check on GST portal ↗</b> copies the GSTIN and opens the GST portal "Search Taxpayer" page in your browser. Paste the GSTIN there, type the captcha, and copy the name back.
+      The tool itself never sends anything to the internet.</p>
+    <h3>Teaching the tool a supplier's invoice format</h3>
+    <ol>
+      <li>Open an invoice from the supplier, correct any wrong values and click <b>Save changes</b>.</li>
+      <li>The tool asks <b>"Remember this layout for [supplier]?"</b> Click <b>Yes</b>. (You can also click <b>Teach this format</b> at any time.) Only teach from an invoice whose values are all correct.</li>
+      <li>If the item table (HSN, Qty, Rate, Amount) was not read well, click <b>Mark item table columns</b>, choose what each column holds and click <b>Save columns</b>. Tables that run over several pages are supported.</li>
+      <li>The next invoice from the same supplier GSTIN is read with the learned format first, and shows "Format: [name]". For invoices already uploaded, click <b>Read file again</b> (or <b>Read all files again</b>).</li>
+      <li>Each time you teach the format again from another invoice of that supplier, the tool becomes more sure ("Times confirmed").</li>
+      <li>On <em>6. Formats</em>: see all learned formats, View / Rename / Delete them, copy a format to another client, or Export / Import them as a file. Add new words for invoice labels in the <b>Label Dictionary</b> (one per line). Use <b>Test Formats</b> to check reading accuracy against an Excel sheet of correct values, or against your reviewed invoices.</li>
+    </ol>
+    <h3>Keyboard shortcuts on the review screen</h3>
+    <ul>
+      <li><b>Alt+N</b> next invoice, <b>Alt+P</b> previous invoice</li>
+      <li><b>Ctrl+S</b> save changes, <b>Alt+R</b> mark as reviewed and go to the next invoice</li>
+      <li><b>Esc</b> close the review screen</li>
+    </ul>
+    <h3>What the colours and words mean</h3>
+    <ul>
+      <li><span class="pill ok">OK</span> All checks passed and Match % is 100%.</li>
+      <li><span class="pill warn">Needs Review</span> Something should be checked by a person, for example a value that was hard to read or a possible blocked credit.</li>
+      <li><span class="pill err">Error</span> Something is wrong, for example a wrong GSTIN, the wrong type of tax, or amounts that do not add up.</li>
+      <li><span class="pill ok">✓ Reviewed</span> A person has checked the invoice. The status still shows any problems that remain, so they can be followed up.</li>
+      <li><span class="conf High">H</span> <span class="conf Medium">M</span> <span class="conf Low">L</span> High, Medium or Low confidence for each value that was read.</li>
+    </ul>
+    <h2 id="tallyGuide" style="margin-top:28px">Importing into TallyPrime (Release 4.0 or later)</h2>
+    <div class="guide">
+      <div class="msg warn"><b>Before you start:</b> take a backup of the client's company in Tally. Try the first import on a test copy of the company if you can.</div>
+      <h3>A. Create the ledgers (first time only)</h3>
+      <ol>
+        <li>On <em>5. Tally Export</em>, fill in all <b>Missing Tally ledger names</b> and click Save. Use the exact names already in the client's Tally company.</li>
+        <li>If some of these ledgers do not exist in Tally yet, click <b>Download ledger masters</b>.</li>
+        <li>In TallyPrime, open the client's company. Press <span class="kbd">Alt+O</span> (Import) &gt; <b>Masters</b>.</li>
+        <li>Set <b>File Format</b> to <b>Excel (Spreadsheet)</b> and choose the ledger masters file.</li>
+        <li>Choose the sheet <b>Ledgers</b>, create a mapping template, and map the columns: Name, Under (Group), GST Registration Type, GSTIN/UIN, State, Type of Duty/Tax, Tax Type and Rate.</li>
+        <li>Import, and read the import summary. Fix any ledger that Tally rejects, then open the ledger to check its GST details.</li>
+      </ol>
+      <h3>B. Import the vouchers</h3>
+      <ol>
+        <li>Download <b>sales vouchers</b> (and later purchase vouchers, and credit/debit notes if any). Import one file at a time.</li>
+        <li>In TallyPrime press <span class="kbd">Alt+O</span> (Import) &gt; <b>Transactions</b>.</li>
+        <li>Set <b>File Format</b> to <b>Excel (Spreadsheet)</b>, choose the file, and choose the sheet <b>Vouchers</b>.</li>
+        <li>When Tally asks for the layout, choose <b>voucher details in multiple rows</b>. Each voucher starts on a row that has a date; the rows below it (with no date) are its other ledger lines.</li>
+        <li><b>Create a mapping template</b> the first time, and map the columns:
+          <ul>
+            <li>Voucher Date → Date &nbsp;·&nbsp; Voucher Type Name → Voucher Type &nbsp;·&nbsp; Voucher Number → Voucher Number</li>
+            <li>Reference No. / Reference Date → Supplier Invoice No. / Date (purchases)</li>
+            <li>Party Name → Party A/c Name &nbsp;·&nbsp; Party GSTIN/UIN, GST Registration Type, Party State, Place of Supply → the party's GST details</li>
+            <li>Ledger Name → Ledger &nbsp;·&nbsp; Ledger Amount → Amount &nbsp;·&nbsp; Ledger Amount Dr/Cr → Dr/Cr &nbsp;·&nbsp; Narration → Narration</li>
+          </ul>
+          Save the template with a clear name, such as "SHAHSOL - Sales", so next time you only select it.</li>
+        <li>Import. Read the summary: it shows how many vouchers were imported and any that failed, with the reason.</li>
+        <li>Check the result in Tally: open the <b>Day Book</b> for the period, and compare the Sales and Purchase registers in Tally with the registers from this tool. Also look at GSTR-1 and GSTR-3B in Tally for vouchers marked as incomplete or uncertain.</li>
+      </ol>
+      <h3>C. Export finalised entries: Tally XML file or Send to Tally (recommended)</h3>
+      <ol>
+        <li><b>Finalise</b>: open a reviewed invoice and click <b>🔒 Finalise (ready for Tally)</b>, or on the Tally Export page click <b>Finalise all reviewed invoices without errors</b>. Status flow: Draft → Needs Review / Errors → Reviewed → Finalised → Exported to Tally. Changing a finalised invoice removes the Finalised status (it must be checked and finalised again).</li>
+        <li>Only Finalised invoices are exported. Always blocked: handwritten invoices without "I have verified this invoice", "Not Processed" files, and invoices whose image is missing.</li>
+        <li>Choose the dates and types (Sales, Purchase, Credit Note, Debit Note) and click <b>Check &amp; preview</b>. Each voucher is checked: debits = credits; GST = taxable value × rate (₹1 allowed); every ledger exists in Tally (from the imported Tally ledger list), or is a NEW party ledger that will be created first. Vouchers that fail are not exported; click a row to open the invoice.</li>
+        <li><b>Export to Tally XML</b>: saves a <b>Masters</b> file (only if new party ledgers are needed) and a <b>Vouchers</b> file in the folder you choose. In TallyPrime: <span class="kbd">Alt+O</span> Import &gt; <b>Masters</b> (the Masters file) first, then Import &gt; <b>Transactions</b> (the Vouchers file). Delete the XML files afterwards: they contain confidential data.</li>
+        <li><b>Send to Tally (this PC)</b>: with the client's company open in TallyPrime (connection switched on, see "Tally connection and ledger import"), the tool sends the new ledgers and then each voucher, and shows Tally's reply: Created / Errors, with Tally's message against each failed invoice. Successful invoices become <b>Exported to Tally</b> (date and time are recorded); failed ones stay Finalised with the error shown (TALLY ERROR).</li>
+        <li><b>No double posting:</b> an exported invoice is not exported again unless you tick <b>Re-export (I understand this may create a duplicate)</b>. Before sending, the tool asks Tally for its vouchers of those dates and warns you if the same party + number + date seems to exist already; you can skip those. Two invoices with the same party, number and date in one export are also stopped.</li>
+        <li>Sales: voucher number = your invoice number. Purchases: the supplier's invoice number and date go into Tally's Supplier Invoice No. and Date (Reference) fields, for GSTR-2B matching. Notes: the original invoice number, date and reason are in the narration. Mode: accounting invoice (ledger-wise). Narration starts with "Auto-posted from Invoice Manager - &lt;file name&gt;".</li>
+        <li>If an exported invoice is changed later, Tally is NOT updated: the history says so. Correct the entry in Tally as well.</li>
+      </ol>
+      <h3>How the vouchers are made</h3>
+      <ul>
+        <li><b>Sale:</b> party Dr (invoice total); Sales @ rate Cr; Output CGST / SGST / IGST Cr; Round Off Cr (or Dr if negative).</li>
+        <li><b>Purchase:</b> party Cr; Purchase @ rate Dr; Input CGST / SGST / IGST Dr; Round Off Dr (or Cr if negative). If <b>ITC Eligible is N</b>, the tax is added to the purchase ledger instead of the input tax ledgers.</li>
+        <li><b>Credit note</b> issued by the client: voucher type Credit Note, with the sale entry reversed. A credit note received from a supplier goes in as a Debit Note (purchase return). Debit notes work the other way round.</li>
+        <li>Invoices with errors, unclassified invoices, and vouchers where debit and credit do not match are <b>not exported</b>. They are listed under "Not exported" and in the exception report.</li>
+        <li>Reverse charge purchases are imported as the supplier billed them. Make the RCM liability entry separately.</li>
+      </ul>
+      <p class="muted small">Menu names can differ slightly between TallyPrime releases. If a column name does not match, map it by hand once and save the mapping template.</p>
+    </div>
+    <h3>Every problem the tool can report</h3>
+    <div class="table-wrap" style="max-height:none"><table class="tbl" id="codeTable"><thead><tr><th>Code</th><th>Type</th><th>Problem</th><th>What to do</th></tr></thead><tbody></tbody></table></div>
+    <h3>How the tool reads an invoice</h3>
+    <ol>
+      <li>If the invoice has an <strong>e-invoice QR code</strong>, it is read first. These values are the most reliable.</li>
+      <li>If the PDF has <strong>selectable text</strong> (a digital PDF), the text is read directly.</li>
+      <li>Only <strong>scanned PDFs and photos</strong> go through OCR (reading text from a picture). This is slower and less accurate.</li>
+    </ol>
+    <h3>Known limits</h3>
+    <ul>
+      <li>Handwritten invoices cannot be read reliably.</li>
+      <li>Very poor, blurred, dark or tilted scans give Low-confidence values. Please check them.</li>
+      <li>Unusual layouts may put the party name or line items in the wrong place. Correct one invoice and teach the format (see above); the next invoices from that supplier will then be read correctly.</li>
+      <li>Only English invoices are supported.</li>
+      <li>Each file should contain one invoice. A PDF with several invoices is read as one.</li>
+      <li>The signature on the e-invoice QR code is not verified (that needs the internet).</li>
+    </ul>
+    <h3>Choosing a client and the client profile</h3>
+    <ul>
+      <li>On <b>Client Setup</b>, click the <b>Select Client</b> box and type part of the name or GSTIN. Pick the client with the mouse, or with the arrow keys and Enter. The <b>Financial Year</b> box next to it switches between the years of the same client. Choose <b>+ Add another year…</b> to copy the profile to a new year.</li>
+      <li>For safety, <b>no client is chosen when the tool opens</b>. Upload, review and export stay closed until you choose one. The chosen client is always shown in the green band under the menu.</li>
+      <li>The client profile holds: legal and trade name, GSTIN (PAN and state are filled in from it), registration type, constitution, nature of business, turnover slab, the client's own HSN and SAC codes, Udyam (MSME) details, business address, Tally company name and retention period (at least 72 months, Section 36 CGST Act). Personal mobile, e-mail, Aadhaar and bank details are deliberately not stored.</li>
+      <li>Clients added before this version show <b>"Profile incomplete"</b>: open the client, fill in registration type, constitution and nature of business, and click Save.</li>
+      <li>How the profile is used on invoices:
+        <ul>
+          <li><b>HSN/SAC list:</b> a sale with a code not in the client's list is flagged "New item/service – please confirm" (GST-26), with a button to add the code to the list.</li>
+          <li><b>Composition:</b> a sale that charges GST is an error (GST-27), and ITC on purchases is suggested as N (GST-28).</li>
+          <li><b>Nature of business:</b> unusual codes are flagged, for example goods HSN on a service provider's sale (GST-29). Nothing is ever blocked.</li>
+          <li><b>Turnover slab:</b> decides 4-digit or 6-digit HSN on sales (GST-11), as before.</li>
+        </ul></li>
+    </ul>
+    <h3>Scanned invoices and photos (OCR)</h3>
+    <ul>
+      <li>Each invoice shows a badge: <b>Digital</b> (text read directly, exact), <b>Scanned</b>, <b>Photo</b> or <b>Mixed</b> (some pages of each). Scanned pages and photos are read with OCR on this PC.</li>
+      <li>Before reading, the tool cleans a <i>copy</i> of the page: crops a photo to the paper, removes shadows, straightens a tilted page and turns an upside-down or sideways page. Your original file is never changed. What was done is listed in the invoice notes.</li>
+      <li>In the review screen each main field shows a <b>confidence %</b>. 100% = read exactly or confirmed by you. <span class="conf Medium">90%</span> yellow = please check. <span class="conf Low">60%</span> red = doubtful, check carefully. Click the % to confirm a value is correct.</li>
+      <li>For best results, ask clients for a clear scan (300 DPI) or a sharp, straight photo in good light. Blurry or very faint scans may still need typing in.</li>
+      <li><b>Check OCR Setup</b> (Upload page) confirms that OCR works on this PC without the internet.</li>
+    </ul>
+    <h3>Sale or Purchase: how the tool decides</h3>
+    <ul>
+      <li>The selected client is the "Books Owner". If the client is the <b>Supplier</b> (top of the invoice / seller headings) it is a <b>SALE</b>; if the client is under <b>Bill To / Buyer</b> it is a <b>PURCHASE</b>.</li>
+      <li>Tests, strongest first: (1) the client's <b>GSTIN</b> (the check digit is verified, so a misread GSTIN is noticed); (2) the <b>PAN</b> inside the GSTIN; (3) the client's <b>name</b> (ignores M/s, Pvt Ltd / Private Limited, LLP, Ltd, and short forms made of initials such as "ABC"); (4) parties you classified before.</li>
+      <li><b>Ship To / Consignee</b> is only the delivery address. When Bill To and Ship To are both printed, Bill To decides. The consignee is shown separately in the review screen.</li>
+      <li>Same PAN on both sides (e.g. Maharashtra GSTIN to Gujarat GSTIN of the same company) = <b>Branch / stock transfer</b>, flagged for review (distinct persons, Section 25(4) of the CGST Act). Same PAN but a different GSTIN than the client's = another registration: left Unclassified.</li>
+      <li>A <b>self invoice</b> under reverse charge with the client at the top = <b>PURCHASE (RCM)</b> (Section 31(3)(f) of the CGST Act).</li>
+      <li>Client not found anywhere = <b>Unclassified</b>, never posted to Tally.</li>
+      <li>Every invoice shows a colour badge (Sales green, Purchase blue, Unclassified amber), a confidence (High / Medium / Low) and the reason. <b>Medium</b> or <b>Low</b> (name only, misread GSTIN, learned) puts the invoice in Needs Review (check GST-34). Low-confidence guesses are not exported to Tally until you confirm them.</li>
+      <li>To change it, click <b>Sale</b>, <b>Purchase</b> or <b>Unclassified</b> in the box at the top of the review screen (or use the list's drop-down). The change is recorded in the history, and the tool remembers the other party for its next invoices.</li>
+      <li>The headings it looks for can be edited on the Formats page: Buyer headings (Bill To – higher priority), Consignee headings (Ship To – lower priority) and Supplier headings.</li>
+      <li>Document types: Tax Invoice, Bill of Supply, Export Invoice, Revised Invoice, Credit Note, Debit Note.</li>
+    </ul>
+    <h3>Credit notes and debit notes</h3>
+    <ul>
+      <li>A document titled "Credit Note", "Debit Note", "CN No" or "DN No" is a note. The same Sale / Purchase test is used, giving four kinds:
+        <b>Sales – Credit Note</b> (reduces output tax, Section 34(1), GSTR-1 Table 9B), <b>Purchase – Credit Note received</b> (ITC to be reduced),
+        <b>Sales – Debit Note</b> (increases output tax, Section 34(3), GSTR-1 Table 9B) and <b>Purchase – Debit Note received</b> (additional ITC, subject to Section 16(4)).</li>
+      <li>The tool reads the note number and date, the <b>original invoice number and date</b> (Rule 53) and the <b>reason</b>. You can type or correct them in the review screen.</li>
+      <li>If the original invoice is in the tool (same party, same number), the note is <b>linked</b> to it (🔗). The original invoice shows its notes; click to open either one.</li>
+      <li>Warnings: original invoice reference missing (GST-36); credit note dated after 30 November following the end of the financial year of the original supply (Section 34(2), GST-37, warning only; GST-38 – purchase from an unregistered party, information only).</li>
+      <li><b>Credit Notes</b> and <b>Debit Notes</b> tiles and filters are on the Invoices page. The <b>Debit / Credit Notes</b> register (Registers page) lists every note with its original invoice, reason and GST effect. Notes also stay in the Sales / Purchase registers (credit notes as minus figures), as before.</li>
+      <li>Tally voucher type for each kind can be changed on the Tally Export page (defaults: Sales CN → Credit Note, Purchase CN → Debit Note, Sales DN → Debit Note, Purchase DN → Credit Note). The narration includes the original invoice and the reason.</li>
+      <li>A learned format made from a supplier's invoices is not used for the number and date of its notes, because notes have a different layout.</li>
+    </ul>
+    <h3>Tally connection and ledger import</h3>
+    <ul>
+      <li><b>Why:</b> before a party ledger is created, the tool checks whether it already exists in the client's Tally company, so that duplicate ledgers (e.g. "ABC Traders" and "ABC Traders Pvt Ltd") are not created.</li>
+      <li><b>Switch on Tally's connection (Tally on this PC):</b> in TallyPrime press F1 (Help) &gt; Settings &gt; Connectivity &gt; set "TallyPrime acts as" to <b>Both</b> (or Server), Port <b>9000</b>, save and restart TallyPrime. Keep the Windows Firewall on, do not open port 9000 to other computers, and set it back to <b>None</b> when you do not need it.</li>
+      <li><b>Link the client:</b> Client Setup &gt; client details &gt; <b>Test connection</b>. Click the right company in the list, then Save.</li>
+      <li><b>Method A (live):</b> Client Setup &gt; Tally ledgers of this client &gt; <b>Import ledgers from Tally</b>. Later use <b>Refresh from Tally</b>; the history shows how many ledgers are new or removed.</li>
+      <li><b>Method B (file):</b> in TallyPrime: Display More Reports &gt; List of Accounts &gt; Alt+E Export &gt; Format XML (Data Interchange). Copy the file to this PC and click <b>Upload Tally XML file</b>. Delete the copied file afterwards. If the file is from a different Tally company, the tool asks first.</li>
+      <li>Imported: ledger name, alias, group, GSTIN/UIN, registration type, state, address, pincode, PAN, opening balance, and Udyam (MSME) details where Tally has them; also groups and voucher type names. Kept encrypted on this PC.</li>
+      <li><b>Matching a party:</b> (1) same GSTIN, (2) your saved choice, (3) similar name. The review screen shows <span class="led-ok">✔ Existing ledger</span>, <span class="led-new">➕ New ledger will be created</span>, or <span class="led-ask">❓ Please choose</span> with a drop-down. Click <b>Remember this ledger</b>; future invoices of that party use it. A ledger with another GSTIN is never treated as the same party.</li>
+      <li><b>Ledger mapping:</b> the ledger name boxes offer the Tally ledgers as a drop-down and show "✔ in Tally" or "➕ new". <b>Fill mapping from Tally ledgers</b> fills a row only where exactly one Tally ledger fits (e.g. "Output CGST @ 9%"). Check and click Save mapping.</li>
+      <li><b>Duplicate ledger report:</b> lists Tally ledgers with the same GSTIN under two names, or very similar names. Clean them up in TallyPrime; the tool never changes Tally ledgers.</li>
+      <li>On the Tally Export page, the ledger masters file now contains only ledgers that are not already in Tally.</li>
+    </ul>
+    <h3>Handwritten invoices and the review screen</h3>
+    <ul>
+      <li><b>Handwritten invoices</b> (fully or partly, e.g. a hand-filled bill book) are marked <b>Needs Review – Handwritten</b> and get the badge <b>Handwritten</b>. They can never be marked verified, or exported to Tally, until a person has checked every field and clicked <b>I have verified this invoice</b>.</li>
+      <li>The tool guesses handwriting from the OCR result (no handwriting model is installed). A very poor scan of a printed invoice may also be flagged: that is on purpose, as a person should check it anyway. If the guess is wrong, untick <b>This invoice is handwritten</b> in the review screen (this is recorded in the history). You can also tick it yourself.</li>
+      <li>Scanned and photo invoices are never marked OK automatically. A key value below 80% confidence makes it an <b>Error</b> (check GST-32); 80–99% makes it <b>Needs Review</b>. Digital PDFs whose checks all pass can still be OK.</li>
+      <li><b>Check these first</b> (top of the review fields) lists the doubtful fields, lowest % first. Press <b>Tab</b> to jump to the next doubtful field. Click a field to see a <b>yellow box</b> on the picture where the value was read.</li>
+      <li>Confirm a value by clicking its %, or correct it. When verifying, the history records who verified, when, and each field read by OCR against the value you corrected it to.</li>
+      <li><b>⟲ ⟳</b> turn the picture. <b>Re-run OCR / read again</b> reads the file again the way the picture is turned. <b>Reject / Not an invoice</b> moves the file to Not Processed.</li>
+      <li>When you correct a supplier's name or GSTIN on a scanned or photo invoice, the tool remembers it and uses it on that supplier's future scanned invoices (shown in yellow, with a note, for you to check). The client's own name and GSTIN are never changed this way.</li>
+      <li>The "What to do" advice fits the document: on a purchase it talks about the supplier's invoice (e.g. HSN under Notification No. 78/2020–Central Tax); on a sale it tells you to correct the client's own invoice using the client's Turnover Slab.</li>
+    </ul>
+    <h3>Summary tiles, "Not Processed" and "Image missing"</h3>
+    <ul>
+      <li><b>Tiles are filters.</b> On the Invoices page, click a tile (for example "Errors") to see only those invoices. Click it again, or <b>✕ Clear filter</b>, to see all. Hold <b>Ctrl</b> and click a second tile to combine them (for example Purchases + Errors). The search box works inside the filter, and Previous / Next in the review screen move only through the filtered invoices.</li>
+      <li><b>NOT PROCESSED</b> (red): a file the tool could not read. The row says why and what to do. Use <b>Try again</b> (for a password-locked PDF you type the password; it is used once and never saved), <b>Replace file</b>, <b>Mark as Not an invoice</b> (for letters, statements etc.) or <b>Delete</b>. These files are never exported.</li>
+      <li><b>IMAGE MISSING</b> (red): the original file of an invoice was moved, deleted or damaged. The tool checks this each time you choose a client; click <b>Check all files</b> for a full check that opens every file. Open the invoice and click <b>Re-attach original file</b>. Until then it cannot be marked Verified.</li>
+      <li>The counts always add up: Sales + Purchases + Unclassified + Not Processed = all invoices, and OK + Needs review + Errors + Not Processed = all invoices. If not, a red warning appears.</li>
+    </ul>
+    <h3>Importing many clients from Excel</h3>
+    <ol>
+      <li>On <b>Client Setup</b>, click <b>Download sample template</b> and choose where to save <i>Client Import Template.xlsx</i>. Read its "Instructions" sheet. Fill one row per client per financial year in the "Clients" sheet (yellow headings are compulsory). Row 2 is an example; it is ignored if you leave it.</li>
+      <li>Click <b>Import clients from Excel</b> and choose the file. Only <b>.xlsx</b> and <b>.csv</b> are accepted; files with macros (.xlsm, .xls) are refused. The tool only reads the values: it never runs a formula or macro from the file.</li>
+      <li>The <b>preview</b> shows each row as ✔ Ready, ⚠ Warning, ✖ Error (with the reason) or ◆ Duplicate. Correct any value directly in the table, or fix the Excel file and choose it again. <b>Save corrections as Excel…</b> keeps your corrections in a new file.</li>
+      <li>For a duplicate (same GSTIN and financial year), choose <b>Skip</b>, <b>Update existing client</b> (blank cells keep the existing value; invoices, ledger mapping and formats are not touched) or <b>Import as new year</b>.</li>
+      <li>Click <b>Import Ready rows</b>. Tick "Also import rows with warnings" to include those. You then see a summary such as "45 imported, 3 updated, 2 skipped, 1 error" and can <b>Download error report (Excel)</b> to fix and re-import only the failed rows.</li>
+      <li>Each import is recorded in the client's history and in "Recent imports". Afterwards, delete the Excel file or keep it in a secure folder: it still contains client data.</li>
+    </ol>
+    <h3>Saving your work</h3>
+    <ul>
+      <li><b>Nothing is saved without your knowledge.</b> Next to each Save button you see <b>● Unsaved changes</b> or <b>All changes saved at 10:32 am</b>. <b>Ctrl + S</b> saves the screen you are on.</li>
+      <li><b>Invoice review:</b> <b>Save</b> (keeps the status), <b>Save &amp; Next</b>, <b>✓ Save &amp; Mark Verified</b> (opens the next invoice not yet verified) and <b>Discard changes</b>.</li>
+      <li><b>Client details:</b> <b>Save</b>, <b>Save &amp; New</b> (for the next client) and <b>Cancel</b>. Check settings and firm settings also have <b>Cancel</b>.</li>
+      <li>If you close an invoice, go to Previous / Next, switch client or leave the Client Setup page with unsaved changes, the tool asks: <b>Save / Don't save / Cancel</b>.</li>
+      <li><b>Safety net:</b> every 2 minutes, and when the tool locks, unsaved changes on an open invoice are kept as an encrypted draft. When you open that invoice again you are asked <i>"Recover unsaved changes?"</i>. A draft never replaces your saved values unless you recover it and click Save.</li>
+      <li><b>Deleting</b> an invoice, a client, or all invoices of a client asks you <b>twice</b>.</li>
+      <li><b>Excel and Tally files:</b> buttons say <b>Save … as…</b>. You choose the folder and the file name. Text that starts with = + or @ is saved as plain text, so Excel never runs it as a formula.</li>
+    </ul>
+    <h3>Your data and your password</h3>
+    <ul>
+      <li><b>Offline:</b> the tool never uses the internet. It even blocks itself from contacting any website, and only this computer can open it (not other computers on the office network or Wi-Fi).</li>
+      <li><b>Where:</b> clients, invoices, uploaded files and the change history are saved in <strong>C:\InvoiceManagerData</strong>. This folder is not inside OneDrive, so it is not copied to the cloud, and only your Windows user can open it.</li>
+      <li><b>Locked with your password:</b> everything in that folder is encrypted (AES-256). Without your password or your recovery key, nobody can read it, even if the laptop, the folder or a backup is lost or copied.</li>
+      <li><b>Automatic lock:</b> the tool locks itself after 15 minutes without use (you can change this under <em>⚙ Settings &gt; Security</em>). Click <b>🔒 Lock</b> at the top right when you leave your desk. Save your work first: changes not yet saved on an open invoice are lost when the tool locks.</li>
+      <li><b>Forgot the password?</b> On the password screen, click <em>Forgot your password? Use the recovery key</em>, type the printed recovery key and choose a new password. <b>If both the password and the recovery key are lost, the data cannot be opened by anyone.</b> Keep the printed key in a safe place, away from the computer.</li>
+      <li><b>Backup:</b> on <em>⚙ Settings</em>, click <b>Save encrypted backup…</b> and choose where to save it (for example a pen drive kept in the office safe). The backup holds everything and opens only with the password (or recovery key) in use when it was made. <b>Restore from backup…</b> replaces the current data, which is kept aside in a separate folder, never deleted.</li>
+      <li><b>Security events:</b> logins, wrong passwords, password changes, backups and restores are recorded with date and time (<em>⚙ Settings &gt; Security &gt; Show recent security events</em>). If someone typed a wrong password 3 or more times, you see a warning when you log in.</li>
+      <li><b>Files you download</b> (registers, Tally files, exception reports) are ordinary Excel/XML files and are <b>not</b> encrypted. Keep them in a safe folder and delete them when no longer needed.</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<!-- review screen -->
+<div class="modal" id="detail" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <div class="head-left">
+        <h2 id="dTitle">Invoice</h2>
+        <span id="dStatus"></span>
+        <span id="dPos" class="muted small"></span>
+      </div>
+      <div class="btn-row tight">
+        <button class="btn" id="dPrev" title="Previous invoice (Alt+P)">‹ Previous</button>
+        <button class="btn" id="dNext" title="Next invoice (Alt+N)">Next ›</button>
+        <button class="btn" id="dClose" title="Close (Esc)">Close ✕</button>
+      </div>
+    </div>
+    <div class="detail-grid">
+      <div class="preview-wrap">
+        <div class="preview-tools">
+          <button class="btn small" id="zOut" title="Zoom out">−</button>
+          <span id="zLevel">100%</span>
+          <button class="btn small" id="zIn" title="Zoom in">+</button>
+          <button class="btn small" id="zFit">Fit width</button>
+          <button class="btn small" id="rotL" title="Turn the picture left">⟲</button>
+          <button class="btn small" id="rotR" title="Turn the picture right">⟳</button>
+          <span class="pager" id="pager" hidden>
+            <button class="btn small" id="pgPrev">‹</button> Page <span id="pgNo">1</span> of <span id="pgCount">1</span> <button class="btn small" id="pgNext">›</button>
+          </span>
+          <span class="pick-tip" title="If a value was not read, draw a box around it on the picture (or click it). It is copied, and you can drag it into the right field or click the field name.">✂ Draw a box (or click) on a value to pick it</span>
+        </div>
+        <div class="preview" id="dPreview"><div class="muted">Loading preview…</div></div>
+      </div>
+      <div class="fields" id="dFields"></div>
+    </div>
+    <div class="modal-foot">
+      <span id="dDirty" class="save-status"></span>
+      <div class="btn-row tight">
+        <button class="btn" id="dReread" title="Read the original file again (with OCR for scans and photos), using the picture turned as shown. Your own entries, the review mark and the history are kept.">Re-run OCR / read again</button>
+        <button class="btn danger" id="dReject" title="This file is not an invoice (letter, statement…): move it to Not Processed">Reject / Not an invoice</button>
+        <button class="btn" id="dUndo" title="Throw away the changes you have not saved">Discard changes</button>
+        <button class="btn primary" id="dSave" title="Save changes and keep the status (Ctrl+S)">Save</button>
+        <button class="btn primary" id="dSaveNext" title="Save changes and open the next invoice">Save &amp; Next</button>
+        <button class="btn primary" id="dReview" title="Save, mark as verified (reviewed) and open the next invoice not yet verified (Alt+R)">✓ Save &amp; Mark Verified</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="libs/pdfjs-3.11.174/pdf.min.js"></script>
+<script src="libs/tesseract-5.1.1/tesseract.min.js"></script>
+<script src="libs/jsqr-1.4.0/jsQR.js"></script>
+<script src="libs/sheetjs-0.20.3/xlsx.full.min.js"></script>
+<script src="app/filemode.js"></script>
+<script src="app/gst.js"></script>
+<script src="app/saveui.js"></script>
+<script src="app/clientimport.js"></script>
+<script src="app/crypto.js"></script>
+<script src="app/storage.js"></script>
+<script src="app/security.js"></script>
+<script src="app/classify.js"></script>
+<script src="app/handwriting.js"></script>
+<script src="app/extract.js"></script>
+<script src="app/formats.js"></script>
+<script src="app/validate.js"></script>
+<script src="app/excel.js"></script>
+<script src="app/ledgers.js"></script>
+<script src="app/tally.js"></script>
+<script src="app/tds.js"></script>
+<script src="app/excelinv.js"></script>
+<script src="app/app.js"></script>
+</body>
+</html>
