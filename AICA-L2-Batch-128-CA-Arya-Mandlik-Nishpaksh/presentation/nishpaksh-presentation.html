@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nishpaksh — Independence Confirmation Platform · Arya Mandlik</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Tiro+Devanagari+Sanskrit&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#07111f; --bg2:#0c1b30; --navy:#1F3A5F; --ink:#eaf1fb; --muted:#9fb2cb; --dim:#6f86a6;
+  --teal:#2dd4bf; --sky:#60a5fa; --gold:#f5b841; --rose:#fb7185; --green:#4ade80;
+  --card:rgba(255,255,255,.055); --line:rgba(255,255,255,.12);
+  --display:'Space Grotesk',Inter,system-ui,sans-serif; --sans:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--sans)}
+button{font:inherit;color:inherit}
+a{color:inherit}
+
+/* ---------- background ---------- */
+#bg{position:fixed;inset:0;z-index:0}
+.aurora{position:fixed;inset:-20%;z-index:0;pointer-events:none;filter:blur(70px);opacity:.55}
+.aurora i{position:absolute;border-radius:50%;mix-blend-mode:screen;animation:drift 22s ease-in-out infinite alternate}
+.aurora i:nth-child(1){width:46vw;height:46vw;left:5%;top:8%;background:radial-gradient(circle,#1e4f8a,transparent 65%)}
+.aurora i:nth-child(2){width:40vw;height:40vw;right:4%;top:20%;background:radial-gradient(circle,#0f766e,transparent 65%);animation-duration:28s}
+.aurora i:nth-child(3){width:36vw;height:36vw;left:35%;bottom:0;background:radial-gradient(circle,#7c5a12,transparent 65%);animation-duration:34s;opacity:.7}
+@keyframes drift{0%{transform:translate(0,0) scale(1)}50%{transform:translate(6vw,-4vh) scale(1.12)}100%{transform:translate(-5vw,5vh) scale(.95)}}
+#spot{position:fixed;width:520px;height:520px;border-radius:50%;pointer-events:none;z-index:1;
+  background:radial-gradient(circle,rgba(96,165,250,.13),transparent 60%);transform:translate(-50%,-50%);transition:opacity .4s}
+
+/* ---------- chrome ---------- */
+#progress{position:fixed;left:0;top:0;height:3px;z-index:20;background:linear-gradient(90deg,var(--teal),var(--sky),var(--gold));
+  box-shadow:0 0 14px rgba(45,212,191,.7);transition:width .7s cubic-bezier(.7,0,.2,1)}
+.brandbar{position:fixed;left:28px;top:20px;z-index:20;display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:600;
+  letter-spacing:.02em;color:var(--muted);font-size:14px;opacity:0;transition:opacity .6s}
+body.not-first .brandbar{opacity:1}
+.brandbar svg{width:22px;height:22px}
+#dots{position:fixed;right:26px;top:50%;transform:translateY(-50%);z-index:20;display:flex;flex-direction:column;gap:14px}
+#dots button{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--dim);background:transparent;cursor:pointer;padding:0;position:relative;transition:.3s}
+#dots button.on{background:var(--teal);border-color:var(--teal);box-shadow:0 0 0 5px rgba(45,212,191,.18);transform:scale(1.15)}
+#dots button span{position:absolute;right:22px;top:50%;transform:translateY(-50%) translateX(6px);white-space:nowrap;font-size:12px;
+  background:rgba(12,27,48,.9);border:1px solid var(--line);padding:4px 9px;border-radius:6px;opacity:0;pointer-events:none;transition:.25s;color:var(--ink)}
+#dots button:hover span{opacity:1;transform:translateY(-50%)}
+.nav{position:fixed;bottom:24px;right:28px;z-index:20;display:flex;align-items:center;gap:10px}
+.nav button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);cursor:pointer;
+  display:grid;place-items:center;backdrop-filter:blur(8px);transition:.2s}
+.nav button:hover{background:rgba(255,255,255,.12);transform:translateY(-2px)}
+.nav .count{font-family:var(--display);font-size:14px;color:var(--muted);min-width:58px;text-align:center}
+.hint{position:fixed;bottom:30px;left:28px;z-index:20;font-size:12px;color:var(--dim)}
+.hint kbd{font-family:var(--sans);border:1px solid var(--line);border-radius:5px;padding:1px 6px;margin:0 2px;color:var(--muted)}
+
+/* ---------- slides ---------- */
+#deck{position:fixed;inset:0;z-index:5;perspective:1400px}
+.slide{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:70px 90px 80px;
+  opacity:0;visibility:hidden;transform:translateX(60px) rotateY(-6deg) scale(.97);transition:opacity .8s ease,transform .9s cubic-bezier(.2,.8,.2,1),visibility 0s .9s}
+.slide.prev{transform:translateX(-60px) rotateY(6deg) scale(.97)}
+.slide.active{opacity:1;visibility:visible;transform:none;transition:opacity .8s ease,transform .9s cubic-bezier(.2,.8,.2,1),visibility 0s}
+.wrap{width:100%;max-width:1480px}
+
+/* staged reveal */
+.rv{opacity:0;transform:translateY(26px);filter:blur(6px);transition:opacity .8s ease,transform .8s cubic-bezier(.2,.8,.2,1),filter .8s}
+.active .rv{opacity:1;transform:none;filter:none;transition-delay:calc(var(--d,0) * 1ms + 250ms)}
+
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--teal)}
+.eyebrow::before{content:"";width:26px;height:2px;background:currentColor;border-radius:2px}
+h1,h2,h3{font-family:var(--display);margin:0;letter-spacing:-.02em}
+h2{font-size:clamp(30px,3.4vw,50px);line-height:1.08;margin:12px 0 10px}
+.lead{font-size:clamp(15px,1.25vw,19px);color:var(--muted);line-height:1.55;max-width:880px;margin:0}
+.grad{background:linear-gradient(100deg,#fff 0%,#9be7dc 35%,#8ec5ff 60%,#ffd37a 100%);background-size:220% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 7s linear infinite}
+@keyframes shine{to{background-position:-220% 0}}
+.glass{background:var(--card);border:1px solid var(--line);border-radius:18px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+
+/* ---------- slide 1 : title ---------- */
+.title-grid{display:grid;grid-template-columns:1.25fr .9fr;gap:60px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:10px;padding:8px 16px;border-radius:999px;border:1px solid rgba(45,212,191,.35);
+  background:rgba(45,212,191,.08);color:#a7f3e7;font-size:13px;font-weight:600;letter-spacing:.06em}
+.pill .live{width:8px;height:8px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 0 rgba(45,212,191,.7);animation:ping 2s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 10px rgba(45,212,191,0)}100%{box-shadow:0 0 0 0 rgba(45,212,191,0)}}
+.big{font-size:clamp(64px,9vw,138px);line-height:.92;margin:22px 0 6px;font-weight:700}
+.deva{font-family:'Tiro Devanagari Sanskrit',serif;font-size:clamp(22px,2.2vw,32px);color:var(--gold);margin-right:14px}
+.meaning{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px;color:var(--muted);font-size:17px;margin-bottom:22px}
+.subtitle{font-size:clamp(20px,2vw,30px);font-family:var(--display);font-weight:500;color:#d6e4f5;min-height:1.3em}
+.caret{display:inline-block;width:3px;height:1em;background:var(--teal);margin-left:4px;vertical-align:-3px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.presenter{padding:30px 30px 26px;position:relative;overflow:hidden}
+.presenter::before{content:"";position:absolute;inset:-1px;border-radius:18px;padding:1px;background:conic-gradient(from var(--a,0deg),transparent 0 70%,var(--teal),var(--gold),transparent);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:spin 6s linear infinite}
+@property --a{syntax:'<angle>';inherits:false;initial-value:0deg}
+@keyframes spin{to{--a:360deg}}
+.presenter .label{font-size:12px;text-transform:uppercase;letter-spacing:.16em;color:var(--dim);margin-bottom:6px}
+.presenter .name{font-family:var(--display);font-size:clamp(28px,2.6vw,38px);font-weight:700;margin-bottom:22px}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.kv div{padding:14px 16px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.kv small{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-bottom:4px}
+.kv b{font-family:var(--display);font-size:22px;letter-spacing:.02em}
+.kv .wide{grid-column:1/-1}
+.emblem{width:118px;height:118px;margin-bottom:6px}
+.emblem path,.emblem circle,.emblem line{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.active .emblem .draw{stroke-dasharray:400;stroke-dashoffset:400;animation:draw 2.2s .5s cubic-bezier(.6,0,.2,1) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.emblem .beam{transform-origin:60px 44px;animation:balance 5s ease-in-out infinite}
+@keyframes balance{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+
+/* ---------- slide 2 : problem ---------- */
+.tabs{display:flex;gap:8px;margin:22px 0 22px;flex-wrap:wrap}
+.tab{border:1px solid var(--line);background:rgba(255,255,255,.04);padding:11px 18px;border-radius:12px;cursor:pointer;font-weight:600;font-size:15px;
+  display:flex;align-items:center;gap:10px;transition:.25s;color:var(--muted)}
+.tab kbd{font-size:11px;border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--dim);font-family:var(--sans)}
+.tab:hover{color:var(--ink);background:rgba(255,255,255,.08)}
+.tab.on{color:#062a26;background:linear-gradient(120deg,var(--teal),#7dd3fc);border-color:transparent;box-shadow:0 10px 30px -10px rgba(45,212,191,.7)}
+.tab.on kbd{color:#0b3b36;border-color:rgba(0,0,0,.2)}
+.panes{position:relative;min-height:440px}
+.pane{position:absolute;inset:0;opacity:0;visibility:hidden;transform:translateY(16px);transition:.5s}
+.pane.on{opacity:1;visibility:visible;transform:none}
+.findings{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.find{padding:20px 20px 18px;position:relative;overflow:hidden;transition:transform .35s,border-color .35s,background .35s;cursor:default}
+.find:hover{transform:translateY(-6px);border-color:rgba(245,184,65,.55);background:rgba(245,184,65,.06)}
+.find .who{font-family:var(--display);font-weight:600;font-size:16px;margin-bottom:2px}
+.find .when{font-size:12px;color:var(--dim);margin-bottom:12px}
+.find p{margin:0;color:#c9d7ea;font-size:14.5px;line-height:1.5}
+.find .tag{display:inline-block;margin-bottom:10px;font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;background:rgba(251,113,133,.14);color:#fda4af;letter-spacing:.05em}
+.find.stat{grid-row:span 2;display:flex;flex-direction:column;justify-content:space-between}
+.rings{display:flex;gap:16px;justify-content:space-between;margin:14px 0 8px}
+.ring{position:relative;width:96px;height:96px;flex:none}
+.ring svg{transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:8}
+.ring .bgc{stroke:rgba(255,255,255,.08)}
+.ring .fg{stroke:var(--rose);stroke-linecap:round;stroke-dasharray:264;stroke-dashoffset:264;transition:stroke-dashoffset 1.8s cubic-bezier(.2,.8,.2,1)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--display);font-size:19px}
+.ring small{display:block;text-align:center;font-size:11px;color:var(--dim);margin-top:6px}
+.bigquote{font-family:var(--display);font-size:22px;line-height:1.3;color:#fff}
+.bigquote em{font-style:normal;color:var(--gold)}
+.src{font-size:11.5px;color:var(--dim);margin-top:14px}
+.law{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.law .glass{padding:22px 20px;transition:.35s}
+.law .glass:hover{transform:translateY(-6px) scale(1.02);border-color:rgba(96,165,250,.6)}
+.law .ref{font-family:var(--display);font-size:26px;font-weight:700;color:var(--sky);margin-bottom:6px}
+.law h4{margin:0 0 8px;font-size:16px}
+.law p{margin:0;color:#c3d2e6;font-size:14px;line-height:1.5}
+.why-banner{margin-top:18px;padding:20px 24px;display:flex;align-items:center;gap:20px}
+.why-banner .ico{font-size:34px}
+.why-banner p{margin:0;font-size:17px;line-height:1.5;color:#dbe7f6}
+.gap{display:grid;grid-template-columns:1.1fr 1fr;gap:26px;align-items:stretch}
+.flow-old{padding:26px;display:flex;flex-direction:column;gap:14px}
+.step-old{display:flex;align-items:center;gap:14px;padding:13px 16px;border-radius:12px;background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.18);font-size:15px}
+.step-old .n{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.07);font-size:18px;flex:none}
+.step-old.bad{border-color:rgba(251,113,133,.55);background:rgba(251,113,133,.08);animation:shake 3.5s ease-in-out infinite}
+@keyframes shake{0%,90%,100%{transform:none}92%{transform:translateX(-4px)}94%{transform:translateX(4px)}96%{transform:translateX(-3px)}98%{transform:translateX(2px)}}
+.qs{padding:26px;display:flex;flex-direction:column;gap:12px}
+.q{display:flex;gap:12px;align-items:flex-start;font-size:16px;line-height:1.45;color:#dbe7f6}
+.q span{flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:rgba(245,184,65,.15);color:var(--gold);font-weight:700}
+
+/* ---------- slide 3 : architecture ---------- */
+.arch{display:grid;grid-template-columns:1.5fr 1fr;gap:28px;align-items:start;margin-top:18px}
+.diagram{position:relative;height:470px;padding:0}
+.dg{position:absolute;left:0;top:0;width:740px;height:470px;transform-origin:0 0}
+.diagram svg.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.wire{fill:none;stroke:rgba(140,180,230,.28);stroke-width:2;stroke-dasharray:6 7;animation:dash 1.4s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-26}}
+.packet{filter:drop-shadow(0 0 6px currentColor)}
+.node{position:absolute;width:210px;padding:14px 16px;border-radius:16px;cursor:pointer;background:rgba(12,27,48,.82);border:1px solid var(--line);
+  transition:transform .3s,border-color .3s,box-shadow .3s;backdrop-filter:blur(10px)}
+.node:hover,.node.sel{transform:translateY(-4px) scale(1.03);border-color:var(--c);box-shadow:0 18px 40px -16px var(--c)}
+.node .ic{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;font-size:21px;margin-bottom:8px;background:color-mix(in srgb,var(--c) 18%,transparent)}
+.node b{display:block;font-family:var(--display);font-size:16px}
+.node small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;line-height:1.35}
+.node .chip{display:inline-block;margin-top:8px;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;background:color-mix(in srgb,var(--c) 20%,transparent);color:var(--c)}
+.n-user{--c:#cbd5e1;left:0;top:190px}
+.n-front{--c:var(--sky);left:250px;top:70px}
+.n-back{--c:var(--teal);left:250px;top:300px}
+.n-ms{--c:#a78bfa;left:520px;top:70px}
+.n-claude{--c:var(--gold);left:520px;top:300px}
+.detail{padding:24px 24px 20px;min-height:360px;display:flex;flex-direction:column}
+.detail .ic{font-size:30px}
+.detail h3{font-size:26px;margin:10px 0 4px}
+.detail .sub{color:var(--teal);font-weight:600;font-size:14px;margin-bottom:12px}
+.detail ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:9px}
+.detail li{display:flex;gap:10px;font-size:15px;line-height:1.45;color:#d4e1f2}
+.detail li::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;margin-top:8px;background:var(--c,var(--teal))}
+.detail .plain{margin-top:auto;padding:12px 14px;border-radius:12px;background:rgba(245,184,65,.08);border:1px solid rgba(245,184,65,.25);font-size:14px;color:#f8e2b0;line-height:1.45}
+.detail .plain b{color:var(--gold)}
+.detail-anim{animation:pop .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes pop{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.secure{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.secure span{font-size:13px;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:#cfe0f3}
+.tap{font-size:12.5px;color:var(--dim);margin-top:8px}
+
+/* ---------- slide 4 : demo ---------- */
+.demo{display:grid;grid-template-columns:.9fr 1.3fr;gap:40px;align-items:center;margin-top:10px}
+.launch-card{padding:36px 30px;text-align:center;position:relative;overflow:hidden}
+.browser{border-radius:14px;border:1px solid var(--line);background:rgba(4,10,20,.6);overflow:hidden;margin-bottom:28px;text-align:left}
+.browser .bar{display:flex;align-items:center;gap:7px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.browser .bar i{width:10px;height:10px;border-radius:50%;background:#334155}
+.browser .bar i:nth-child(1){background:#f87171}.browser .bar i:nth-child(2){background:#fbbf24}.browser .bar i:nth-child(3){background:#34d399}
+.browser .url{margin-left:10px;flex:1;font-size:13px;color:var(--muted);background:rgba(255,255,255,.05);border-radius:7px;padding:5px 10px;font-family:ui-monospace,Menlo,monospace;overflow:hidden;white-space:nowrap}
+.browser .screen{height:150px;padding:14px;display:grid;grid-template-columns:70px 1fr;gap:10px}
+.sk{border-radius:6px;background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.11),rgba(255,255,255,.05));background-size:200% 100%;animation:sk 1.8s linear infinite}
+@keyframes sk{to{background-position:-200% 0}}
+.screen .side{display:flex;flex-direction:column;gap:8px}
+.screen .main{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:40px 1fr;gap:8px}
+.screen .main .sk:last-child{grid-column:1/-1}
+.launch{position:relative;display:inline-flex;align-items:center;gap:14px;padding:20px 34px;border-radius:16px;font-family:var(--display);font-size:22px;font-weight:700;
+  text-decoration:none;color:#04201d;background:linear-gradient(120deg,var(--teal),#7dd3fc 60%,var(--gold));background-size:200% 100%;
+  box-shadow:0 18px 50px -12px rgba(45,212,191,.75);transition:transform .2s,background-position .6s;animation:breathe 2.6s ease-in-out infinite}
+.launch:hover{background-position:100% 0}
+.launch::after{content:"";position:absolute;inset:-6px;border-radius:20px;border:2px solid rgba(45,212,191,.6);animation:halo 2.2s ease-out infinite}
+@keyframes halo{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(1.18)}}
+@keyframes breathe{50%{box-shadow:0 22px 60px -8px rgba(45,212,191,.95)}}
+.launch svg{width:24px;height:24px;transition:transform .3s}
+.launch:hover svg{transform:translate(3px,-3px)}
+.launch-note{margin-top:16px;font-size:13px;color:var(--dim)}
+.launch-note b{color:var(--muted);font-weight:600}
+.features{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.feat{padding:16px 18px;display:flex;gap:14px;align-items:flex-start;transition:transform .25s,border-color .25s,background .25s;transform-style:preserve-3d}
+.feat:hover{border-color:rgba(45,212,191,.55);background:rgba(45,212,191,.07)}
+.feat .fi{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:22px;background:rgba(255,255,255,.06)}
+.feat b{display:block;font-family:var(--display);font-size:16px;margin-bottom:3px}
+.feat p{margin:0;font-size:13.5px;color:#bfcfe4;line-height:1.45}
+.roles{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center;font-size:13px;color:var(--dim)}
+.roles span{padding:5px 11px;border-radius:999px;border:1px solid var(--line);color:#d6e4f5;background:rgba(255,255,255,.04)}
+
+/* ---------- slide 5 : conclusion ---------- */
+.concl{display:grid;grid-template-columns:1.15fr 1fr;gap:40px;align-items:center;margin-top:10px}
+.take{display:flex;flex-direction:column;gap:14px}
+.take .glass{padding:18px 20px;display:flex;gap:16px;align-items:flex-start;transition:.3s}
+.take .glass:hover{transform:translateX(8px);border-color:rgba(245,184,65,.5)}
+.take .num{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:18px;
+  background:linear-gradient(135deg,rgba(45,212,191,.25),rgba(96,165,250,.25));color:#fff}
+.take b{display:block;font-family:var(--display);font-size:17px;margin-bottom:3px}
+.take p{margin:0;color:#c3d2e6;font-size:14.5px;line-height:1.5}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.kpi{padding:20px 14px;text-align:center}
+.kpi b{display:block;font-family:var(--display);font-size:clamp(30px,3vw,44px);font-weight:700}
+.kpi small{color:var(--muted);font-size:13px}
+.kpi:nth-child(3n+1) b{color:var(--teal)}.kpi:nth-child(3n+2) b{color:var(--sky)}.kpi:nth-child(3n) b{color:var(--gold)}
+.thanks{margin-top:18px;padding:22px;text-align:center}
+.thanks h3{font-size:clamp(34px,3.6vw,52px)}
+.thanks p{margin:6px 0 14px;color:var(--muted)}
+.confetti-btn{border:1px solid rgba(245,184,65,.5);background:rgba(245,184,65,.1);color:#ffe2a3;padding:10px 18px;border-radius:12px;cursor:pointer;font-weight:600;transition:.2s}
+.confetti-btn:hover{background:rgba(245,184,65,.2);transform:translateY(-2px)}
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:30}
+
+@media (max-width:1100px){
+  .slide{padding:70px 40px 90px;overflow:auto;align-items:flex-start}
+  .title-grid,.arch,.demo,.concl,.gap{grid-template-columns:1fr}
+  .findings,.law{grid-template-columns:1fr 1fr}
+  #dots{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div class="aurora"><i></i><i></i><i></i></div>
+<div id="spot"></div>
+<div id="progress"></div>
+<canvas id="confetti"></canvas>
+
+<div class="brandbar">
+  <svg viewBox="0 0 24 24" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/><path d="M8.5 12l2.4 2.4L15.5 9.8"/></svg>
+  Nishpaksh · Arya Mandlik
+</div>
+
+<nav id="dots" aria-label="Slides"></nav>
+<div class="nav">
+  <button id="prevBtn" aria-label="Previous slide"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></button>
+  <span class="count" id="count">1 / 5</span>
+  <button id="nextBtn" aria-label="Next slide"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></button>
+</div>
+<div class="hint"><kbd>←</kbd><kbd>→</kbd> move · <kbd>F</kbd> full screen</div>
+
+<main id="deck">
+
+<!-- ======================= 1. TITLE ======================= -->
+<section class="slide" data-title="Title">
+  <div class="wrap title-grid">
+    <div>
+      <span class="pill rv" style="--d:0"><span class="live"></span>Capstone Project · ICAI AICA Level 2</span>
+      <h1 class="big rv" style="--d:150"><span class="grad">Nishpaksh</span></h1>
+      <div class="meaning rv" style="--d:300"><span class="deva">निष्पक्ष</span> <span>“impartial, without bias”</span></div>
+      <div class="subtitle rv" style="--d:450"><span id="typed"></span><span class="caret"></span></div>
+    </div>
+    <div class="rv" style="--d:600">
+      <div class="glass presenter">
+        <svg class="emblem" viewBox="0 0 120 120">
+          <path class="draw" d="M60 8l40 15v32c0 26-17 47-40 57C37 102 20 81 20 55V23z" stroke="#2dd4bf" stroke-width="3"/>
+          <g class="beam">
+            <line class="draw" x1="34" y1="44" x2="86" y2="44" stroke="#f5b841" stroke-width="3"/>
+            <path class="draw" d="M34 44l-9 20h18zM86 44l-9 20h18z" stroke="#f5b841" stroke-width="2.4"/>
+          </g>
+          <line class="draw" x1="60" y1="34" x2="60" y2="88" stroke="#8ec5ff" stroke-width="3"/>
+          <path class="draw" d="M48 90h24" stroke="#8ec5ff" stroke-width="3"/>
+        </svg>
+        <div class="label">Presented by</div>
+        <div class="name">Arya Mandlik</div>
+        <div class="kv">
+          <div><small>Membership No.</small><b>638908</b></div>
+          <div><small>Batch</small><b>Batch 128</b></div>
+          <div class="wide"><small>Capstone project</small><b style="font-size:18px">Nishpaksh — Independence Confirmation Platform</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 2. PROBLEM ======================= -->
+<section class="slide" data-title="Problem statement">
+  <div class="wrap">
+    <span class="eyebrow rv" style="--d:0">The problem</span>
+    <h2 class="rv" style="--d:100">Independence is the auditor’s licence to opine.<br><span class="grad">Firms still prove it with spreadsheets.</span></h2>
+    <div class="tabs rv" style="--d:250" role="tablist">
+      <button class="tab on" data-pane="p1"><kbd>1</kbd> What NFRA found</button>
+      <button class="tab" data-pane="p2"><kbd>2</kbd> Why independence matters</button>
+      <button class="tab" data-pane="p3"><kbd>3</kbd> The gap in today’s process</button>
+    </div>
+    <div class="panes rv" style="--d:350">
+      <!-- pane 1 -->
+      <div class="pane on" id="p1">
+        <div class="findings">
+          <div class="glass find stat">
+            <div>
+              <span class="tag">SIGN-OFFS MISSING</span>
+              <div class="who">Walker Chandiok &amp; Co LLP</div>
+              <div class="when">NFRA Inspection 2023 · report of 28 Mar 2025</div>
+              <p>Independence sign-offs by engagement team members were incomplete:</p>
+            </div>
+            <div class="rings">
+              <div><div class="ring" data-v="13" data-t="18"><svg width="96" height="96"><circle class="bgc" cx="48" cy="48" r="42"/><circle class="fg" cx="48" cy="48" r="42"/></svg><b>13/18</b></div><small>Engagement 1</small></div>
+              <div><div class="ring" data-v="8" data-t="14"><svg width="96" height="96"><circle class="bgc" cx="48" cy="48" r="42"/><circle class="fg" cx="48" cy="48" r="42"/></svg><b>8/14</b></div><small>Engagement 2</small></div>
+              <div><div class="ring" data-v="4" data-t="28"><svg width="96" height="96"><circle class="bgc" cx="48" cy="48" r="42"/><circle class="fg" cx="48" cy="48" r="42"/></svg><b>4/28</b></div><small>Engagement 3</small></div>
+            </div>
+            <p class="bigquote">Only <em>4 of 28</em> people on one audit team confirmed they were independent.</p>
+          </div>
+          <div class="glass find">
+            <span class="tag">ACCESS NOT BLOCKED</span>
+            <div class="who">Deloitte Haskins &amp; Sells LLP</div>
+            <div class="when">NFRA Inspection 2022 · report of 22 Dec 2023</div>
+            <p>Engagement-level declarations were missing, and the firm’s engagement system let people in without them (SQC 1, para 18).</p>
+          </div>
+          <div class="glass find">
+            <span class="tag">SHARES IN CLIENT</span>
+            <div class="who">A Big Four firm in India</div>
+            <div class="when">NFRA inspection of FY 2023-24 audits</div>
+            <p>Partners held securities of an audit client at and after acceptance; the breach was identified late.</p>
+          </div>
+          <div class="glass find">
+            <span class="tag">NO MONITORING</span>
+            <div class="who">Singhi &amp; Co.</div>
+            <div class="when">NFRA Inspection 2024 · report of 27 Mar 2026</div>
+            <p>No verification, checking or periodic monitoring of partners’ and staff’s independence declarations; much work done manually or in Excel.</p>
+          </div>
+          <div class="glass find">
+            <span class="tag">WRONG SCOPE</span>
+            <div class="who">B D G &amp; Co LLP</div>
+            <div class="when">NFRA Inspection 2024 · report of 27 Mar 2026</div>
+            <p>Declarations covered only the auditee, not its holding, subsidiary or associate companies, and said “immediate family” instead of “relatives”.</p>
+          </div>
+        </div>
+        <div class="src">Source: NFRA Audit Quality Inspection Reports, as published on nfra.gov.in and summarised by TaxGuru and Taxmann.</div>
+      </div>
+      <!-- pane 2 -->
+      <div class="pane" id="p2">
+        <div class="law">
+          <div class="glass"><div class="ref">SQC 1</div><h4>Annual written confirmation</h4><p>Every firm must obtain, at least once a year, written confirmation of compliance with independence policies from <b>all</b> personnel (para 23).</p></div>
+          <div class="glass"><div class="ref">Code of Ethics 2026</div><h4>Interests &amp; relationships</h4><p>Financial interests, loans, business and family relationships, recent service and employment with a client are threats to independence (sections 510–524).</p></div>
+          <div class="glass"><div class="ref">Sec. 141(3)</div><h4>Relatives’ holdings</h4><p>A relative of the auditor may hold the client’s securities only up to a face value of ₹1 lakh (Rule 10, Audit &amp; Auditors Rules, 2014).</p></div>
+          <div class="glass"><div class="ref">Sec. 144</div><h4>Prohibited services</h4><p>Auditors cannot provide book-keeping, internal audit, investment advisory and other listed services to the audit client or its group.</p></div>
+        </div>
+        <div class="glass why-banner">
+          <div class="ico">⚖️</div>
+          <p>Investors, lenders and regulators rely on the audit opinion only because the auditor is <b>independent in fact and in appearance</b>. One conflicted team member can taint the whole opinion, and the firm must be able to <b>prove</b> every person was cleared.</p>
+        </div>
+      </div>
+      <!-- pane 3 -->
+      <div class="pane" id="p3">
+        <div class="gap">
+          <div class="glass flow-old">
+            <div class="eyebrow" style="color:var(--rose)">How most firms do it today</div>
+            <div class="step-old"><span class="n">📊</span>Excel declaration form emailed to every person</div>
+            <div class="step-old"><span class="n">📧</span>Replies chased one by one over email</div>
+            <div class="step-old"><span class="n">🔍</span>Someone checks share lists against clients by eye</div>
+            <div class="step-old bad"><span class="n">🚪</span>Nothing stops a conflicted person from opening the audit file</div>
+          </div>
+          <div class="glass qs">
+            <div class="eyebrow" style="color:var(--gold)">Questions the firm cannot answer quickly</div>
+            <div class="q"><span>?</span>Who has not yet declared this year, or for this engagement?</div>
+            <div class="q"><span>?</span>Does anyone, or their spouse, hold shares in a client or its group company?</div>
+            <div class="q"><span>?</span>Is a non-audit service prohibited under Section 144?</div>
+            <div class="q"><span>?</span>Is a person with an open conflict working on the audit right now?</div>
+            <div class="q"><span>?</span>Can we show the peer reviewer or NFRA untampered evidence?</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 3. ARCHITECTURE ======================= -->
+<section class="slide" data-title="Technical architecture">
+  <div class="wrap">
+    <span class="eyebrow rv" style="--d:0">How it is built</span>
+    <h2 class="rv" style="--d:100">Technical architecture, <span class="grad">in simple terms</span></h2>
+    <p class="lead rv" style="--d:200">Click any box to see what it does.</p>
+    <div class="arch">
+      <div class="diagram rv" style="--d:300"><div class="dg">
+        <svg class="wires" viewBox="0 0 740 470" preserveAspectRatio="none">
+          <path id="w1" class="wire" d="M210 245 C 230 245, 230 140, 250 140"/>
+          <path id="w2" class="wire" d="M355 215 L 355 300"/>
+          <path id="w3" class="wire" d="M460 135 L 520 135"/>
+          <path id="w4" class="wire" d="M460 370 C 490 370, 490 160, 520 160"/>
+          <path id="w5" class="wire" d="M520 370 L 460 370" style="stroke:rgba(245,184,65,.35)"/>
+          <path id="w6" class="wire" d="M625 300 L 625 215" style="stroke:rgba(245,184,65,.35)"/>
+          <circle r="5" fill="#60a5fa" class="packet" style="color:#60a5fa"><animateMotion dur="2.4s" repeatCount="indefinite"><mpath href="#w1"/></animateMotion></circle>
+          <circle r="5" fill="#2dd4bf" class="packet" style="color:#2dd4bf"><animateMotion dur="1.8s" repeatCount="indefinite"><mpath href="#w2"/></animateMotion></circle>
+          <circle r="5" fill="#a78bfa" class="packet" style="color:#a78bfa"><animateMotion dur="1.6s" repeatCount="indefinite"><mpath href="#w3"/></animateMotion></circle>
+          <circle r="5" fill="#a78bfa" class="packet" style="color:#a78bfa"><animateMotion dur="2.8s" repeatCount="indefinite" begin="1s"><mpath href="#w4"/></animateMotion></circle>
+          <circle r="4" fill="#f5b841" class="packet" style="color:#f5b841"><animateMotion dur="2s" repeatCount="indefinite"><mpath href="#w5"/></animateMotion></circle>
+          <circle r="4" fill="#f5b841" class="packet" style="color:#f5b841"><animateMotion dur="2s" repeatCount="indefinite" begin=".6s"><mpath href="#w6"/></animateMotion></circle>
+        </svg>
+        <div class="node n-user" data-k="user"><div class="ic">🧑‍💼</div><b>Partner or staff</b><small>Any web browser, any device</small></div>
+        <div class="node n-front sel" data-k="front"><div class="ic">🖥️</div><b>Front end</b><small>Next.js 15 · React · TypeScript</small><span class="chip">Hosted on Vercel</span></div>
+        <div class="node n-back" data-k="back"><div class="ic">🗄️</div><b>Back end</b><small>Supabase: PostgreSQL database, login, file storage</small><span class="chip">Mumbai region</span></div>
+        <div class="node n-ms" data-k="ms"><div class="ic">🔐</div><b>Microsoft Entra ID</b><small>Sign in with Microsoft 365 · Graph for email &amp; user sync</small><span class="chip">5 M365 users</span></div>
+        <div class="node n-claude" data-k="claude"><div class="ic">✨</div><b>Built with Claude Code</b><small>Anthropic’s AI coding agent wrote, tested and deployed the code</small><span class="chip">7 phases</span></div>
+      </div></div>
+      <div class="glass detail rv" style="--d:450" id="detail"></div>
+    </div>
+    <div class="secure rv" style="--d:600">
+      <span>🔒 Every table locked by row-level security</span>
+      <span>✅ Every save checked by a database rule</span>
+      <span>⛓️ Tamper-evident audit log (SHA-256 chain)</span>
+      <span>🗝️ No master key on the web server</span>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 4. LIVE DEMO ======================= -->
+<section class="slide" data-title="Live demo & features">
+  <div class="wrap">
+    <span class="eyebrow rv" style="--d:0">See it live</span>
+    <h2 class="rv" style="--d:100">One platform for the <span class="grad">whole independence cycle</span></h2>
+    <div class="demo">
+      <div class="glass launch-card rv" style="--d:250">
+        <div class="browser">
+          <div class="bar"><i></i><i></i><i></i><div class="url">https://nishpaksh-eight.vercel.app</div></div>
+          <div class="screen"><div class="side"><div class="sk" style="height:14px"></div><div class="sk" style="height:14px"></div><div class="sk" style="height:14px"></div><div class="sk" style="height:14px"></div></div>
+            <div class="main"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div></div></div>
+        </div>
+        <a class="launch" id="launch" href="https://nishpaksh-eight.vercel.app" target="_blank" rel="noopener">
+          Open Nishpaksh
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M8 7h9v9"/></svg>
+        </a>
+        <div class="launch-note">Opens the live platform in a new tab · press <b>L</b></div>
+      </div>
+      <div>
+        <div class="features">
+          <div class="glass feat rv" style="--d:300"><div class="fi">📝</div><div><b>Declarations</b><p>Annual, new joiner, engagement and prospect questionnaires with a locked undertaking and reminders.</p></div></div>
+          <div class="glass feat rv" style="--d:380"><div class="fi">📈</div><div><b>Holdings matched by ISIN</b><p>Shares picked from the NSE list or uploaded in Excel, matched to every client and its group.</p></div></div>
+          <div class="glass feat rv" style="--d:460"><div class="fi">⚖️</div><div><b>Conflict review</b><p>Routed to the right partner: clarify, approve with safeguards, disqualify or verify divestment.</p></div></div>
+          <div class="glass feat rv" style="--d:540"><div class="fi">🚫</div><div><b>Access gating</b><p>The Audit Workspace stays closed until the person is cleared, and says why.</p></div></div>
+          <div class="glass feat rv" style="--d:620"><div class="fi">🏛️</div><div><b>Engagement controls</b><p>Section 144 block, mandatory EQCR for listed entities, conflicted staff greyed out.</p></div></div>
+          <div class="glass feat rv" style="--d:700"><div class="fi">📨</div><div><b>Microsoft 365</b><p>Single sign-on, emails through Outlook, new joiners and leavers picked up automatically.</p></div></div>
+          <div class="glass feat rv" style="--d:780"><div class="fi">🧾</div><div><b>Evidence</b><p>Certificate PDFs with a SHA-256 fingerprint, hash-chained audit log, reports and exports.</p></div></div>
+          <div class="glass feat rv" style="--d:860"><div class="fi">📊</div><div><b>Role dashboards</b><p>Admin, Partner, Risk Partner, Manager and Staff each see what they must act on.</p></div></div>
+        </div>
+        <div class="roles rv" style="--d:950">Demo path: <span>Admin</span>→<span>Staff conflict</span>→<span>Access blocked</span>→<span>Engagement controls</span>→<span>Partner decision</span>→<span>Evidence</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 5. CONCLUSION ======================= -->
+<section class="slide" data-title="Conclusion">
+  <div class="wrap">
+    <span class="eyebrow rv" style="--d:0">Conclusion</span>
+    <h2 class="rv" style="--d:100">From spreadsheets to a <span class="grad">system of record</span></h2>
+    <div class="concl">
+      <div class="take">
+        <div class="glass rv" style="--d:250"><div class="num">1</div><div><b>Every person confirms, every time</b><p>Annual, new-joiner, engagement and prospect declarations, chased automatically until complete.</p></div></div>
+        <div class="glass rv" style="--d:400"><div class="num">2</div><div><b>Conflicts are caught, not discovered later</b><p>Holdings are matched to clients and their groups by ISIN the moment they are declared.</p></div></div>
+        <div class="glass rv" style="--d:550"><div class="num">3</div><div><b>No clearance, no access</b><p>The audit file stays closed until a partner clears the conflict with documented safeguards.</p></div></div>
+        <div class="glass rv" style="--d:700"><div class="num">4</div><div><b>Evidence ready for NFRA and peer review</b><p>Certificates, reports and a tamper-evident audit log answer “prove it” in minutes.</p></div></div>
+      </div>
+      <div>
+        <div class="stats">
+          <div class="glass kpi rv" style="--d:300"><b data-count="7">0</b><small>build phases</small></div>
+          <div class="glass kpi rv" style="--d:380"><b data-count="55">0</b><small>screens designed</small></div>
+          <div class="glass kpi rv" style="--d:460"><b data-count="36">0</b><small>business rules</small></div>
+          <div class="glass kpi rv" style="--d:540"><b data-count="330">0</b><small>automated tests</small></div>
+          <div class="glass kpi rv" style="--d:620"><b data-count="2648">0</b><small>NSE ISINs loaded</small></div>
+          <div class="glass kpi rv" style="--d:700"><b data-count="4">0</b><small>user roles</small></div>
+        </div>
+        <div class="glass thanks rv" style="--d:850">
+          <h3 class="grad">Thank you</h3>
+          <p>Arya Mandlik · Membership No. 638908 · Batch 128</p>
+          <button class="confetti-btn" id="confettiBtn">🎉 Questions welcome</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+(() => {
+  const slides = [...document.querySelectorAll('.slide')];
+  const dotsEl = document.getElementById('dots');
+  let cur = 0;
+
+  slides.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.innerHTML = '<span>' + (i + 1) + '. ' + s.dataset.title + '</span>';
+    b.setAttribute('aria-label', s.dataset.title);
+    b.onclick = () => go(i);
+    dotsEl.appendChild(b);
+  });
+
+  function go(n) {
+    n = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, i) => {
+      s.classList.toggle('active', i === n);
+      s.classList.toggle('prev', i < n);
+    });
+    [...dotsEl.children].forEach((d, i) => d.classList.toggle('on', i === n));
+    document.getElementById('progress').style.width = ((n + 1) / slides.length * 100) + '%';
+    document.getElementById('count').textContent = (n + 1) + ' / ' + slides.length;
+    document.body.classList.toggle('not-first', n > 0);
+    cur = n;
+    history.replaceState(null, '', '#' + (n + 1));
+    onEnter(n);
+  }
+
+  /* per-slide effects */
+  let typedDone = false;
+  function onEnter(n) {
+    if (n === 0 && !typedDone) typeIt();
+    if (n === 1) { showPane(currentPane); }
+    if (n === 4) { countUp(); setTimeout(() => burst(innerWidth / 2, innerHeight * .75, 90), 1500); }
+  }
+
+  /* typewriter */
+  function typeIt() {
+    typedDone = true;
+    const el = document.getElementById('typed');
+    const text = 'Independence Confirmation Platform';
+    let i = 0;
+    setTimeout(function step() {
+      el.textContent = text.slice(0, ++i);
+      if (i < text.length) setTimeout(step, 45 + Math.random() * 40);
+    }, 900);
+  }
+
+  /* tabs on problem slide */
+  let currentPane = 'p1';
+  function showPane(id) {
+    currentPane = id;
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.pane === id));
+    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === id));
+    if (id === 'p1') fillRings(); else resetRings();
+  }
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => showPane(t.dataset.pane));
+  function fillRings() {
+    setTimeout(() => document.querySelectorAll('.ring').forEach(r => {
+      const pct = r.dataset.v / r.dataset.t;
+      r.querySelector('.fg').style.strokeDashoffset = 264 * (1 - pct);
+    }), 500);
+  }
+  function resetRings() { document.querySelectorAll('.ring .fg').forEach(c => c.style.strokeDashoffset = 264); }
+
+  /* architecture details */
+  const info = {
+    user: { ic: '🧑‍💼', c: '#cbd5e1', t: 'Partner or staff', s: 'The person declaring or reviewing', li: [
+      'Opens Nishpaksh in any browser: laptop, tablet or phone.',
+      'Sees only the menu for their role: Admin, Partner, Manager or Staff.',
+      'Nothing to install on their computer.'],
+      p: '<b>In plain words:</b> like logging into the Income Tax portal, but for the firm’s own independence records.' },
+    front: { ic: '🖥️', c: '#60a5fa', t: 'Front end', s: 'Next.js 15 · React 19 · TypeScript', li: [
+      'The screens you see and click: dashboards, questionnaires, holdings, reports.',
+      'Written in TypeScript, a stricter form of JavaScript that catches mistakes early.',
+      'Hosted on Vercel, which runs the app in its Mumbai data centre and publishes every approved change automatically.'],
+      p: '<b>In plain words:</b> the shop front. It shows information and passes requests to the back end.' },
+    back: { ic: '🗄️', c: '#2dd4bf', t: 'Back end: Supabase', s: 'PostgreSQL database · Auth · Storage · scheduled jobs', li: [
+      'Stores people, clients, engagements, declarations, holdings and conflicts.',
+      'Every business rule (36 of them) is enforced inside the database, so no screen can skip a check.',
+      'Row-level security: each person can read only what their role allows.',
+      'Runs nightly jobs: reminders, escalations and the audit-log integrity check.'],
+      p: '<b>In plain words:</b> the strong room and the rule book. Data lives here, and so do the controls.' },
+    ms: { ic: '🔐', c: '#a78bfa', t: 'Microsoft Entra ID', s: 'Sign-in and Microsoft Graph', li: [
+      '“Sign in with Microsoft 365”: the 5 test-tenant users log in with their firm account and password.',
+      'Microsoft Graph sends every email from the firm’s compliance mailbox in Outlook.',
+      'New joiners and leavers in Microsoft 365 are picked up automatically, and new joiners are asked to declare.'],
+      p: '<b>In plain words:</b> the firm’s existing Microsoft login and mailbox, so there is no new password to remember.' },
+    claude: { ic: '✨', c: '#f5b841', t: 'Built with Claude Code', s: 'Anthropic’s AI coding agent', li: [
+      'I wrote the plan, the 36 business rules and the screen designs as a Chartered Accountant.',
+      'Claude Code turned them into working code, phase by phase, over 7 phases.',
+      'It wrote 330 automated tests and checked every change before it went live.',
+      'I reviewed and approved each phase before it was published.'],
+      p: '<b>In plain words:</b> a domain expert directing an AI developer, so the CA’s knowledge goes straight into software.' }
+  };
+  const detail = document.getElementById('detail');
+  function showNode(k) {
+    const d = info[k];
+    document.querySelectorAll('.node').forEach(n => n.classList.toggle('sel', n.dataset.k === k));
+    detail.style.setProperty('--c', d.c);
+    detail.innerHTML = '<div class="detail-anim" style="display:flex;flex-direction:column;height:100%"><div class="ic">' + d.ic + '</div><h3>' + d.t + '</h3><div class="sub" style="color:' + d.c + '">' + d.s +
+      '</div><ul>' + d.li.map(x => '<li>' + x + '</li>').join('') + '</ul><div class="plain" style="margin-top:18px">' + d.p + '</div></div>';
+  }
+  document.querySelectorAll('.node').forEach(n => n.onclick = () => showNode(n.dataset.k));
+  showNode('front');
+  function fitDiagram() {
+    const d = document.querySelector('.diagram'), inner = d.querySelector('.dg');
+    const sc = Math.min(1.25, d.clientWidth / 740);
+    inner.style.transform = 'scale(' + sc + ')';
+    d.style.height = (470 * sc) + 'px';
+  }
+  fitDiagram(); addEventListener('resize', fitDiagram);
+
+  /* tilt on feature cards */
+  document.querySelectorAll('.feat, .find, .law .glass').forEach(el => {
+    el.addEventListener('mousemove', e => {
+      const r = el.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+      el.style.transform = 'perspective(700px) rotateX(' + (-y * 6) + 'deg) rotateY(' + (x * 8) + 'deg) translateY(-4px)';
+    });
+    el.addEventListener('mouseleave', () => el.style.transform = '');
+  });
+
+  /* magnetic launch button */
+  const launch = document.getElementById('launch');
+  launch.addEventListener('mousemove', e => {
+    const r = launch.getBoundingClientRect();
+    launch.style.transform = 'translate(' + ((e.clientX - r.left - r.width / 2) * .15) + 'px,' + ((e.clientY - r.top - r.height / 2) * .25) + 'px) scale(1.04)';
+  });
+  launch.addEventListener('mouseleave', () => launch.style.transform = '');
+  launch.addEventListener('click', e => { const r = launch.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + r.height / 2, 40); });
+
+  /* count-up */
+  function countUp() {
+    document.querySelectorAll('[data-count]').forEach((el, i) => {
+      const to = +el.dataset.count, t0 = performance.now() + 400 + i * 120, dur = 1600;
+      el.textContent = '0';
+      (function tick(now) {
+        const p = Math.min(1, Math.max(0, (now - t0) / dur)), e = 1 - Math.pow(1 - p, 3);
+        el.textContent = Math.round(to * e).toLocaleString('en-IN');
+        if (p < 1) requestAnimationFrame(tick);
+      })(performance.now());
+    });
+  }
+
+  /* confetti */
+  const cc = document.getElementById('confetti'), cx = cc.getContext('2d');
+  let bits = [], raf = null;
+  function sizeC() { cc.width = innerWidth * devicePixelRatio; cc.height = innerHeight * devicePixelRatio; cx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); }
+  sizeC(); addEventListener('resize', sizeC);
+  const cols = ['#2dd4bf', '#60a5fa', '#f5b841', '#fb7185', '#a78bfa', '#ffffff'];
+  function burst(x, y, n) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 8;
+      bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 6, r: 4 + Math.random() * 5, c: cols[i % cols.length], rot: Math.random() * 6, vr: (Math.random() - .5) * .3, life: 0 });
+    }
+    if (!raf) raf = requestAnimationFrame(drawC);
+  }
+  function drawC() {
+    cx.clearRect(0, 0, innerWidth, innerHeight);
+    bits.forEach(b => { b.vy += .28; b.vx *= .985; b.x += b.vx; b.y += b.vy; b.rot += b.vr; b.life++;
+      cx.save(); cx.translate(b.x, b.y); cx.rotate(b.rot); cx.globalAlpha = Math.max(0, 1 - b.life / 140); cx.fillStyle = b.c; cx.fillRect(-b.r / 2, -b.r / 4, b.r, b.r / 2); cx.restore(); });
+    bits = bits.filter(b => b.life < 140 && b.y < innerHeight + 40);
+    raf = bits.length ? requestAnimationFrame(drawC) : (cx.clearRect(0, 0, innerWidth, innerHeight), null);
+  }
+  document.getElementById('confettiBtn').onclick = e => { burst(e.clientX, e.clientY, 120); };
+
+  /* particle network background */
+  const bg = document.getElementById('bg'), g = bg.getContext('2d');
+  let W, H, pts = [], mouse = { x: -999, y: -999 };
+  function sizeBg() {
+    W = innerWidth; H = innerHeight; bg.width = W * devicePixelRatio; bg.height = H * devicePixelRatio; g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    const n = Math.round(W * H / 16000);
+    pts = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .35, vy: (Math.random() - .5) * .35 }));
+  }
+  sizeBg(); addEventListener('resize', sizeBg);
+  (function loop() {
+    g.clearRect(0, 0, W, H);
+    for (const p of pts) {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0 || p.x > W) p.vx *= -1;
+      if (p.y < 0 || p.y > H) p.vy *= -1;
+    }
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      for (let j = i + 1; j < pts.length; j++) {
+        const b = pts[j], dx = a.x - b.x, dy = a.y - b.y, d = dx * dx + dy * dy;
+        if (d < 14000) { g.strokeStyle = 'rgba(120,170,230,' + (0.14 * (1 - d / 14000)) + ')'; g.lineWidth = 1; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
+      }
+      const mx = a.x - mouse.x, my = a.y - mouse.y, md = mx * mx + my * my;
+      if (md < 30000) { g.strokeStyle = 'rgba(45,212,191,' + (0.35 * (1 - md / 30000)) + ')'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(mouse.x, mouse.y); g.stroke(); }
+      g.fillStyle = 'rgba(170,205,245,.55)'; g.beginPath(); g.arc(a.x, a.y, 1.5, 0, 7); g.fill();
+    }
+    requestAnimationFrame(loop);
+  })();
+  const spot = document.getElementById('spot');
+  addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; spot.style.left = e.clientX + 'px'; spot.style.top = e.clientY + 'px'; });
+
+  /* controls */
+  document.getElementById('prevBtn').onclick = () => go(cur - 1);
+  document.getElementById('nextBtn').onclick = () => go(cur + 1);
+  addEventListener('keydown', e => {
+    if (e.target.closest('input,textarea')) return;
+    const k = e.key;
+    if (['ArrowRight', 'PageDown', ' '].includes(k)) { e.preventDefault(); go(cur + 1); }
+    else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(k)) { e.preventDefault(); go(cur - 1); }
+    else if (k === 'Home') go(0);
+    else if (k === 'End') go(slides.length - 1);
+    else if (k === 'f' || k === 'F') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+    else if (cur === 1 && ['1', '2', '3'].includes(k)) showPane('p' + k);
+    else if (cur === 3 && (k === 'l' || k === 'L')) launch.click();
+  });
+  let tx = null;
+  addEventListener('touchstart', e => tx = e.touches[0].clientX, { passive: true });
+  addEventListener('touchend', e => { if (tx === null) return; const d = e.changedTouches[0].clientX - tx; if (Math.abs(d) > 60) go(cur + (d < 0 ? 1 : -1)); tx = null; });
+
+  const start = parseInt(location.hash.slice(1), 10);
+  go(Number.isFinite(start) ? start - 1 : 0);
+})();
+</script>
+</body>
+</html>
