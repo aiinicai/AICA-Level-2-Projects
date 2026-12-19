@@ -1,61 +1,47 @@
-# Month-End MIS & Audit Analytics Tool for a Textile Processing Unit
+# EPFO Employee Attendance, Payroll & PF Compliance System
 
-**AICA Level 2 Capstone Project** | CA Abhishek Jain | Batch [__], [City]
+Self-hosted web app (Node.js 22.13+ with its built-in SQLite; no compiler or Visual Studio needed). Separate Employer/Admin and Employee portals, mobile-responsive.
 
-**Video walkthrough:** [ADD YOUTUBE UNLISTED / DRIVE LINK]
+## Run
+    npm install
+    npm start            # http://localhost:3000  -> first visit asks you to create the employer account
+    npm test             # 13 rule tests + end-to-end API test
 
-## In one line
-A Windows desktop tool that turns a month's trial balance into a GST-inclusive and GST-exclusive P&L, process-wise profitability, receivable/payable exceptions, ageing with MSME s.43B(h) checks, TB ratio analysis and tax-audit ledger scrutiny, as Excel and PDF reports, in minutes.
+**GPS and camera only work on HTTPS (or localhost).** For real use put it behind HTTPS (nginx/Caddy) and set:
+`HTTPS_ONLY=1 TRUST_PROXY=1 PORT=3000 DATA_DIR=/var/hrms` (and optionally `SESSION_SECRET`).
 
-## The problem
-A dyeing & printing job-work unit with four process lines keeps its books in accounting software. Every month the CA team rebuilt the P&L in Excel by hand, prepared GST-inclusive and GST-exclusive views separately, allocated common costs to each process line manually, and found receivable/payable problems (credit balances in debtors, MSME dues past 45 days, round sums, duplicates) only at year-end. Ledger scrutiny for the tax audit was also manual.
+## Business rules implemented
+| Rule | Implementation |
+|---|---|
+| Full day | >= 6 h worked in the day (setting `full_day_hours`) |
+| Half day | > 0 and < 6 h |
+| Daily potential OT | hours above 8.5 in a day, recorded separately |
+| Monthly minimum | 8 x working days of the month (default = days - Sundays - holidays; overridable per month) |
+| Payable OT | max(0, actual monthly hours - 8 x working days) - only when positive. Optional stricter cap at potential OT |
+| OT rate | (Basic+DA or Gross) / (working days x 8) x multiplier (default 2x), or per-employee override / fixed Rs./hr |
+| Sundays | Policy: always paid / unpaid / paid if enough paid days that week. Sundays inside leave periods are counted as leave days (toggle) |
+| Paid leave | Yearly quota + opening balance, deducted day by day at approval; excess days become unpaid |
+| EPF | Employee 12%; employer 12% split EPS 8.33% (max Rs.1,250) + EPF 3.67%; EDLI 0.5%; admin 0.5% (min Rs.500); wage ceiling Rs.15,000 (or on actual wages if opted); on earned Basic+DA; all rates editable |
+| ECR | `ECR_<month>.txt` in `#~#` format, plus challan split by A/c 01, 02, 10, 21 |
 
-## The solution
-Attach the Excel exports, type the few figures that are not in the books (consumption of colour, coal, power, gas, diesel; labour and master salary; production metres) and press Run.
+## Attendance workflow (default: simple mode)
+1. Employee taps **Check In / Check Out** in their panel (no GPS or camera; time is set by the server).
+2. Employer reviews days under **Attendance approvals**, can correct hours (e.g. forgotten check-out), then approves or rejects. Only approved days are paid.
+3. Overtime: the monthly formula gives the eligible hours; the employer approves (or reduces / rejects) them on the **Payroll** page. Unapproved overtime is not paid.
+4. A month cannot be finalized while any day or overtime request is waiting.
+Settings let you switch to **strict mode** (GPS + selfie + registered phone) or turn either approval off.
 
-| Module | Output | Value for the CA |
-| --- | --- | --- |
-| Monthly P&L | Without / with GST, month-wise, YTD, per metre | Management MIS in minutes |
-| Master-wise P&L | Profit per process line with the allocation driver of each line | Pricing and capacity decisions |
-| Debtors & Creditors Exceptions | Severity-rated exceptions with suggested action | Clean-up before audit |
-| Ageing | Buckets, provision matrix, MSME 45-day check, TB reconciliation | s.43B(h) and bad-debt review |
-| TB Analysis | Integrity checks, abnormal balances, ratios, expense trend | Bank / credit review |
-| Ledger Scrutiny | s.40A(3), 269ST, 269SS, TDS thresholds, round sums, holidays, duplicates | Tax audit (Form 3CD) support |
-| Mapping Master | Ledger to P&L head, treatment, GST rate; new ledgers flagged | No code change when the chart of accounts changes |
+## Anti-proxy attendance (strict mode)
+Server-side time only; live GPS (high accuracy, fresh reading <= 3 min, accuracy <= 100 m); geofence around office locations;
+one registered device per employee; live selfie per punch; impossible-travel check; punch cooldown; IP/user-agent logged;
+attendance rows are append-only (database triggers block UPDATE/DELETE) and hash-chained - "Verify record integrity" detects tampering.
+Corrections are separate, reasoned, audited adjustments by the employer. Browsers cannot detect all GPS-spoofing apps; the selfie,
+device binding and flags are the compensating controls - review flagged punches.
 
-Built-in controls: TB tie-out (TB profit to P&L profit, difference must be nil), unmapped / new ledger flags, purchase vs consumption test, colour / chemical swap test, totals check.
+## History & backup
+Salary structures are effective-dated. Finalizing a month snapshots payroll and settings and locks that month. Daily automatic
+SQLite backups (last 30 kept) + manual backup/download. To restore, stop the app and replace `data/hrms.db` with a backup file.
 
-## How AI was used (AICA Level 2 learning applied)
-- **AI agent as developer (Modules 1, 2, 10):** I wrote the requirements and accounting rules in plain language; Claude, an AI coding agent, generated, tested and revised the code over several iterations. Prompts are in `02_Prompts`.
-- **Python for CAs (Module 6):** pandas, openpyxl, reportlab, Tkinter; packaged as one .exe with PyInstaller.
-- **Data confidentiality (Module 2):** the tool runs offline on the office PC with no internet or API calls. Everything in this submission is synthetic; no client is identifiable.
-
-My role: problem definition, accounting / GST rules, allocation bases, scrutiny limits, validation of outputs against the trial balance. AI's role: writing and debugging the code and drafting the user guide.
-
-## Folder guide
-| Folder | Contents |
-| --- | --- |
-| `01_Project_Summary` | Project summary document |
-| `02_Prompts` | Prompts and requirements given to the AI |
-| `03_Example_Files` | Synthetic input Excel files and the reports the tool produced from them |
-| `04_Source_Code` | Python source, build files, configuration |
-| `05_Executable` | How to get / build MISTool.exe |
-| `06_Supporting_Docs` | User guide |
-| `07_Video` | Script of the video walkthrough |
-
-## Run it
-```
-cd 04_Source_Code
-pip install -r requirements.txt
-python mis_app.py
-```
-Or double-click `build.bat` on Windows to create `dist\MISTool.exe`. Command-line examples are in `04_Source_Code/README.md`.
-
-## Future scope
-- Pull the trial balance straight from Tally through an MCP connector (Modules 5 and 10).
-- Email the monthly MIS to management automatically with n8n (Module 9).
-- Owner's web dashboard on Lovable + Supabase (Module 7).
-- The same approach for a saree manufacturer's production MIS: work-in-process by stage, yarn requirement vs stock, unsold stock and repeat demand.
-
-## Declaration
-This tool was designed, specified, tested and validated by me for use in my practice. The code was generated with Claude, an AI coding agent, from my requirements, as taught in AICA Level 2. All data in this submission is synthetic.
+## Please verify before relying on it for filing
+Statutory EPF limits and rates change by notification; they are editable under Rules & settings. Have your payroll/compliance
+professional validate the first month's ECR before uploading to the EPFO portal.
