@@ -1,0 +1,740 @@
+{
+  "name": "LinkedIn daily post",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "id": "bfc01370-b70d-4404-ab26-504b48d4b390",
+      "name": "10 AM draft",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1ZMGu5-xUlvF60eei-kmj7rC4e1jvkAY9vTyMUe_8pYo/edit?gid=0#gid=0",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gid=0"
+        },
+        "options": {}
+      },
+      "id": "96c3ee7a-5117-4c55-be47-505e668d1c7d",
+      "name": "Read past posts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "P1t7uMdCFQK4yOvt",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== EDIT ONLY THIS BLOCK =====\nconst TOPICS = [\n  'Investor education: SIP discipline and long-term investing',\n  'Common money mistakes salaried people make',\n  'Retirement planning',\n  'NRI investing in India: process and paperwork',\n  'One market or mutual fund term explained simply',\n  'A relatable story about money habits',\n  'Questions to ask before you start investing',\n  'Corporate treasury: how companies can manage surplus cash with liquidity, safety and cash flow planning',\n  \"Emergency fund for salaried people, doctors, freelancers and small business owners\",\n  \"Goal-based investing: children's education, marriage or buying a home\",\n  \"Why people stop their SIP midway and how to avoid it\",\n  \"Staying calm when the market falls\",\n  \"Asset allocation and diversification explained simply\",\n  \"Financial planning for business owners and self-employed professionals\",\n  \"Nomination and keeping the family informed about investments\",\n  \"Common investing myths, such as waiting because the market is high\",\n  \"Beginner mistakes in the first year of investing\",\n  \"Why insurance and investment should be kept separate\"\n];\n// Topic numbers in posting order. 4 and 5 appear once per round, the others twice.\nconst ORDER = [1, 8, 2, 9, 3, 4, 10, 6, 11, 7, 12, 13, 14, 15, 16, 17, 18, 1, 8, 2, 9, 3, 5, 10, 6, 11, 7, 12, 13, 14, 15, 16, 17, 18];\nconst AUDIENCE = 'Salaried professionals and NRIs interested in Indian mutual funds, and corporate finance teams, business owners and professionals';\n// ================================\n\nconst MODEL = 'openai/gpt-oss-120b';\n\nconst rows = $input.all().map(i => i.json).filter(r => r.post);\nconst today = $now.setZone('Asia/Kolkata');\nif (rows.some(r => r.date === today.toFormat('yyyy-MM-dd'))) return [];\n// Wednesday and Friday: industry data or a good article\nconst isNews = today.weekday === 3 || today.weekday === 5;\nconst topic = !isNews ? TOPICS[ORDER[rows.filter(r => ![3, 5].includes(new Date(r.date + 'T00:00:00Z').getUTCDay())).length % ORDER.length] - 1]\n  : today.weekday === 3 ? 'AMFI data: mutual fund industry and SIP update'\n  : 'A useful article on mutual fund investing being discussed now';\nconst recent = rows.slice(-14).map(r => '- ' + String(r.post).split('\\n').slice(2, 4).join(' ').slice(0, 150)\n  + (r.reactions ? ' [reactions: ' + r.reactions + ']' : '')).join('\\n');\n\nlet news = '';\ntry {\n  const q = encodeURIComponent(today.weekday === 3 ? 'AMFI monthly data SIP when:14d' : topic.split(':')[0] + ' India mutual fund investors when:7d');\n  const rss = await this.helpers.httpRequest({ url: `https://news.google.com/rss/search?q=${q}&hl=en-IN&gl=IN&ceid=IN:en` });\n  news = [...String(rss).matchAll(/<item>[\\s\\S]*?<title>([\\s\\S]*?)<\\/title>/g)].slice(0, 25).map(m => '- ' + m[1]).join('\\n');\n} catch (e) {}\n\nconst seen = {};\nfor (const line of news.split('\\n')) {\n  const cut = line.lastIndexOf(' - ');\n  if (cut < 0) continue;\n  for (const n of line.slice(0, cut).match(/\\d+(?:[.,]\\d+)*/g) || [])\n    (seen[n.replace(/,/g, '')] ||= new Set()).add(line.slice(cut + 3).trim().toLowerCase());\n}\nconst confirmed = Object.keys(seen).filter(n => seen[n].size >= 2);\n\nconst prompt = `Write one LinkedIn post for an AMFI registered mutual fund distributor in India.\nDate: ${today.toFormat('dd LLL yyyy')}. Audience: ${AUDIENCE}. Topic: ${topic}.\nRecent news headlines, only to understand what people are discussing. Do not quote figures from them:\n${news || 'none available'}\nRecent posts, with reactions where known. Do not repeat them; learn from the ones that did well:\n${recent || 'none yet'}\n\nCompliance rules, all mandatory:\n- Investor education only.\n- No scheme, fund house, stock or company names.\n- No past performance, return figures, percentages, forecasts or promises.\n- Never say or imply returns are assured, safe or risk free.\n- No recommendation to buy, sell, switch or hold anything, and no comparison that calls one product better.\n- No exaggeration, fear or urgency.\n- No invented client stories, testimonials, statistics or quotes.\nStyle: strong first line, short lines, 100 to 180 words, one question at the end, up to 3 hashtags, no brackets or markdown.\nDo not add a disclaimer or registration details.\nReply with only the final post between <post> and </post>.`;\n\nconst extra = isNews ? `\n\nToday is a news post. This replaces the rules on figures and fund names above: comment on ONE headline.\nUse only industry-wide facts, never a scheme or fund house. Copy any figure exactly as the headline gives it.\nUse only these figures, each reported by two publishers: ${confirmed.join(', ') || 'none, so write with no figures'}.\nDo no calculations. Add a line starting with Source: naming the publisher shown at the end of that headline.` : '';\n\nconst needsApproval = isNews || /tax/i.test(topic); // tax rules change often\n\nreturn [{ json: { needsApproval, isNews, confirmed, topic, news, url: 'https://api.groq.com/openai/v1/chat/completions',\n  body: { model: MODEL, messages: [{ role: 'user', content: prompt + extra }], reasoning_effort: 'low', max_completion_tokens: 2000 } } }];"
+      },
+      "id": "d64c7e1a-f5f7-4848-916f-cf684632b41c",
+      "name": "Topics and prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "b2aa060d-5eda-4b85-8f76-a63507ca58c8",
+      "name": "AI writes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "5pJ0SWWukMR3Vi1q",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== EDIT THESE TWO =====\nconst NAME = 'Arth Investments';\nconst ARN = 'ARN-341692';\n// ==========================\nif (ARN.includes('X')) throw new Error('Enter your ARN in this node first.');\n\nconst c = $input.first().json.choices?.[0];\nif (!c || c.finish_reason !== 'stop') throw new Error('AI did not finish: ' + (c?.finish_reason || 'no reply'));\nconst text = c.message.content || '';\nconst m = text.match(/<post>([\\s\\S]*?)<\\/post>/);\nif (!m) throw new Error('No post found in the reply.');\n// LinkedIn can cut a post off at some symbols, so remove them\nconst body = m[1].replace(/[()\\[\\]{}<>*_~|@\\\\]/g, '').trim();\n\nconst RULES = [\n  [/%|percent|\\bCAGR\\b|\\bXIRR\\b/i, 'return or percentage figure'],\n  [/guarantee|assured|risk[- ]free|no risk|sure[- ]shot|double your/i, 'promise or safety claim'],\n  [/\\b(best|top|no\\.? ?1) (mutual )?(fund|scheme)/i, 'ranking claim'],\n  [/\\b(buy|sell|switch to|invest in) (this|these|the) (fund|scheme|stock)/i, 'recommendation'],\n  [/\\b(HDFC|ICICI|SBI|Nippon|Axis|Kotak|Aditya Birla|UTI|Mirae|DSP|Tata|Franklin|Parag Parikh|PPFAS|Quant|Motilal|Canara Robeco|Bandhan|Edelweiss|Invesco|HSBC|Sundaram|Zerodha|Groww)\\b/i, 'fund house name']\n];\nconst info = $('Topics and prompt').first().json;\nconst nums = t => (t.match(/\\d+(?:[.,]\\d+)*/g) || []);\nlet problems = RULES.filter(([re, why]) => !(info.isNews && why === 'return or percentage figure') && re.test(body)).map(([, why]) => why);\nlet figures = [];\nif (info.isNews) {\n  const known = new Set([...info.confirmed, String(new Date().getFullYear())]);\n  figures = nums(body).filter(n => n !== String(new Date().getFullYear()));\n  if (nums(body).some(n => !known.has(n.replace(/,/g, '')))) problems.push('figure not confirmed by two publishers');\n  if (figures.length && !/Source:/i.test(body)) problems.push('no source named');\n} else if (nums(body).some(n => n !== String(new Date().getFullYear()) && !/^[1-9]$/.test(n))) {\n  problems.push('unverified figure');\n}\nconst note = problems.join(', ');\nconst past = figures.length ? ' Past performance may or may not be sustained in the future and is not a guarantee of future returns.' : '';\n\nconst post = `${body}\\n\\n${NAME}, AMFI Registered Mutual Fund Distributor, ${ARN}\\n\\nMutual Fund investments are subject to market risks, read all scheme related documents carefully.${past}`;\nif (post.length > 3000) throw new Error('Post is too long.');\nreturn [{ json: { date: $now.setZone('Asia/Kolkata').toFormat('yyyy-MM-dd'), post, status: note ? 'blocked' : info.needsApproval ? 'review' : 'ready', reactions: '', note } }];"
+      },
+      "id": "d5cbbe02-66f4-41aa-bd01-98910d8b3165",
+      "name": "Check and add disclosure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const info = $('Topics and prompt').first().json;\nconst draft = $input.first().json;\nconst prompt = `You are a strict fact checker and compliance reviewer for an Indian mutual fund distributor.\nHeadlines available to the writer:\n${info.news || 'none'}\n\nPost:\n${draft.post}\n\nFail the post if any figure, date or factual claim is wrong, doubtful, mixed up between periods or measures,\nor, for news and data, not supported by the headlines. Also fail it for return promises, recommendations,\nor scheme or fund house names. The registration line and risk disclaimers are required and are fine.\nReply only with JSON: {\"verdict\": \"PASS\" or \"FAIL\", \"reason\": \"short reason\"}.`;\nreturn [{ json: { body: { model: 'openai/gpt-oss-20b', messages: [{ role: 'user', content: prompt }],\n  reasoning_effort: 'low', max_completion_tokens: 1500, response_format: { type: 'json_object' } } } }];"
+      },
+      "id": "5f5fe425-7925-4822-aa6d-62ddb2285599",
+      "name": "Review request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "e8d99fe6-c242-44f0-bf24-91baa0d708d9",
+      "name": "AI reviews",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "5pJ0SWWukMR3Vi1q",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const draft = $('Check and add disclosure').first().json;\nconst raw = $input.first().json.choices?.[0]?.message?.content || '';\nlet r = {};\ntry { r = JSON.parse(raw); } catch (e) {}\nif (draft.status === 'blocked' || r.verdict === 'PASS') return [{ json: draft }];\nreturn [{ json: { ...draft, status: 'blocked', note: 'second check: ' + (r.reason || 'no clear answer') } }];"
+      },
+      "id": "cbf724e5-b574-4229-8197-e1e5d1eda57a",
+      "name": "Verdict",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1ZMGu5-xUlvF60eei-kmj7rC4e1jvkAY9vTyMUe_8pYo/edit?gid=0#gid=0"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gid=0"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "a37170c4-fcf4-4259-8009-353be201ca83",
+      "name": "Save draft",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1792,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "P1t7uMdCFQK4yOvt",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "1162019804",
+        "text": "={{ ($('Verdict').first().json.status === 'blocked' ? 'HELD BACK, will not post: ' + $('Verdict').first().json.note + '\\n\\n' : $('Verdict').first().json.status === 'review' ? 'CHECK THE FACTS. It posts only if you approve before 11.\\n\\n' : '') + $('Verdict').first().json.post.replace(/&/g, '&amp;') }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Approve",
+                    "additionalFields": {
+                      "callback_data": "=approve|{{ $('Verdict').first().json.date }}"
+                    }
+                  },
+                  {
+                    "text": "Skip today",
+                    "additionalFields": {
+                      "callback_data": "=skip|{{ $('Verdict').first().json.date }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "22673c37-9b0e-4395-ad2b-1f760f884e5b",
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2016,
+        0
+      ],
+      "webhookId": "70773604-62a1-430a-8bfe-25799ec46206",
+      "credentials": {
+        "telegramApi": {
+          "id": "bjkJaQW6Fq9wXg4R",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 11
+            }
+          ]
+        }
+      },
+      "id": "8d2c2887-d2da-4bd8-aa7a-20e757eabc4e",
+      "name": "11 AM post",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1ZMGu5-xUlvF60eei-kmj7rC4e1jvkAY9vTyMUe_8pYo/edit?gid=0#gid=0"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gid=0"
+        },
+        "options": {}
+      },
+      "id": "6a89711e-f23e-4db8-b393-0eeb68b8c3e0",
+      "name": "Read sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        224
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "P1t7uMdCFQK4yOvt",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const today = $now.setZone('Asia/Kolkata').toFormat('yyyy-MM-dd');\nconst row = $input.all().map(i => i.json)\n  .find(r => r.date === today && ['ready', 'approved'].includes(String(r.status).trim().toLowerCase()));\nreturn row ? [{ json: row }] : [];"
+      },
+      "id": "100f8cbd-9d6b-4b1d-b75c-70880f713e51",
+      "name": "Pick today's post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "person": "NgRhSxEOYf",
+        "text": "={{ $json.post }}",
+        "additionalFields": {}
+      },
+      "id": "1d2879ca-6cd3-43c4-be33-8b46e22e42a8",
+      "name": "Post to LinkedIn",
+      "type": "n8n-nodes-base.linkedIn",
+      "typeVersion": 1,
+      "position": [
+        672,
+        224
+      ],
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "rQ1cBKZLL03hE5x1",
+          "name": "LinkedIn account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1ZMGu5-xUlvF60eei-kmj7rC4e1jvkAY9vTyMUe_8pYo/edit?gid=0#gid=0"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "date"
+          ],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "value": {
+            "date": "={{ $(\"Pick today's post\").first().json.date }}",
+            "status": "posted"
+          }
+        },
+        "options": {}
+      },
+      "id": "1de73064-fa4d-438b-8d8d-7e495d96df0f",
+      "name": "Mark posted",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        224
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "P1t7uMdCFQK4yOvt",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "updates": [
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "64c9eeb4-4c42-41ad-bf5b-d0f128878963",
+      "name": "Button tapped",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        448
+      ],
+      "webhookId": "a4e72a8d-3133-498b-a2a0-11ccc88be4ba",
+      "credentials": {
+        "telegramApi": {
+          "id": "bjkJaQW6Fq9wXg4R",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1ZMGu5-xUlvF60eei-kmj7rC4e1jvkAY9vTyMUe_8pYo/edit?gid=0#gid=0"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gid=0"
+        },
+        "options": {}
+      },
+      "id": "37930258-3f2d-4c23-807e-d9c3d628827f",
+      "name": "Read for decision",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        448
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "P1t7uMdCFQK4yOvt",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const CHAT_ID = '1162019804';\nconst q = $('Button tapped').first().json.callback_query;\nif (!q || !q.data || String(q.from.id) !== CHAT_ID) return [];\nconst [action, date] = q.data.split('|');\nconst row = $input.all().map(i => i.json).find(r => r.date === date);\nif (!row) return [];\nconst posted = row.status === 'posted';\nif (row.status === 'blocked') return [{ json: { date, status: 'blocked', reply: 'This draft was held back and cannot be approved.' } }];\nconst status = posted ? 'posted' : action === 'skip' ? 'skip' : 'approved';\nconst reply = posted ? 'Already posted' : action === 'skip' ? 'Skipped. This will not be posted.' : 'Approved. It will post at 11 AM.';\nreturn [{ json: { date, status, reply } }];"
+      },
+      "id": "b7f0824e-b392-43df-998b-e10143ba5bb0",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/1ZMGu5-xUlvF60eei-kmj7rC4e1jvkAY9vTyMUe_8pYo/edit?gid=0#gid=0"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "date"
+          ],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "value": {
+            "date": "={{ $json.date }}",
+            "status": "={{ $json.status }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "b977bafe-2a20-4003-8e73-3cc4b5dc11d3",
+      "name": "Save decision",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        448
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "P1t7uMdCFQK4yOvt",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Button tapped').first().json.callback_query.id }}",
+        "additionalFields": {
+          "text": "={{ $('Decide').first().json.reply }}"
+        }
+      },
+      "id": "693bf7ec-5fa3-453e-a039-ff3609c3def0",
+      "name": "Reply on Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        448
+      ],
+      "webhookId": "c966e6fb-7327-4625-bf34-1f85464b8748",
+      "credentials": {
+        "telegramApi": {
+          "id": "bjkJaQW6Fq9wXg4R",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "10 AM draft": {
+      "main": [
+        [
+          {
+            "node": "Read past posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read past posts": {
+      "main": [
+        [
+          {
+            "node": "Topics and prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Topics and prompt": {
+      "main": [
+        [
+          {
+            "node": "AI writes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI writes": {
+      "main": [
+        [
+          {
+            "node": "Check and add disclosure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check and add disclosure": {
+      "main": [
+        [
+          {
+            "node": "Review request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review request": {
+      "main": [
+        [
+          {
+            "node": "AI reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI reviews": {
+      "main": [
+        [
+          {
+            "node": "Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verdict": {
+      "main": [
+        [
+          {
+            "node": "Save draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save draft": {
+      "main": [
+        [
+          {
+            "node": "Send to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "11 AM post": {
+      "main": [
+        [
+          {
+            "node": "Read sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read sheet": {
+      "main": [
+        [
+          {
+            "node": "Pick today's post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick today's post": {
+      "main": [
+        [
+          {
+            "node": "Post to LinkedIn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to LinkedIn": {
+      "main": [
+        [
+          {
+            "node": "Mark posted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Button tapped": {
+      "main": [
+        [
+          {
+            "node": "Read for decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read for decision": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Save decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save decision": {
+      "main": [
+        [
+          {
+            "node": "Reply on Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "331d1c24-aeeb-4447-94d7-63e561adcd90",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a5f469f35ba0ba622d0ed1a6d410443fc3689f6465c0de943ba6ca2fe381a84e"
+  },
+  "nodeGroups": [],
+  "id": "OuXOBKJo0TgSosSc",
+  "tags": []
+}
