@@ -18,6 +18,8 @@
 Individual project by **Yogesh Purohit**
 Batch: **AICA - L2B96 – RAIPUR**
 
+Demo video: https://drive.google.com/file/d/1YMUxwUJHvez_5LXmg73WAJ-kohJQ4pDG/view?usp=sharing
+
 </div>
 
 ---
