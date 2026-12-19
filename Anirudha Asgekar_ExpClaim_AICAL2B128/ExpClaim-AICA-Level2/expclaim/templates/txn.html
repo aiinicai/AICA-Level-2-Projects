@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block body %}<h1>Line #{{ t.id }} - {{ t.payee }}</h1>
+{% if claim_no %}<p class="flash warn">Claimed in {{ claim_no[0] }}: locked against edits and against being claimed again.</p>{% elif locked %}<p class="flash warn">Dated in a locked month and not in any claim. Record your decision below; it will not be added to any claim automatically.</p>{% endif %}
+<div class="grid"><div class="card"><h2>Statement line</h2><table>
+<tr><td>Date</td><td>{{ t.txn_date }}</td></tr><tr><td>Source</td><td>{{ source }}</td></tr>
+<tr><td>Narration</td><td>{{ t.narration }}</td></tr><tr><td>Reference</td><td>{{ t.reference or '-' }}</td></tr>
+<tr><td>UPI reference</td><td>{{ t.upi_ref or '-' }}</td></tr><tr><td>Amount</td><td>{{ inr(t.amount) }} {{ 'Dr' if t.direction=='debit' else 'Cr' }}</td></tr>
+<tr><td>Support</td><td>{{ v.support }}</td></tr><tr><td>ITC flag</td><td><span class="badge {{ v.itc }}">{{ v.itc }}</span> {{ v.itc_note }}</td></tr>
+<tr><td>Review</td><td>{{ t.review_status }}</td></tr></table>
+<h2>Attachments</h2>{% for a in v.attachments %}<div><a href="{{ url_for('att_file', aid=a.id) }}" target="_blank">{{ a.original_name }}</a> <span class="muted">{{ a.kind }} {{ a.sha256[:10] }}</span>
+{% if not frozen %}<form method="post" class="inline" action="{{ url_for('detach', tid=t.id, aid=a.id) }}"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="danger" style="padding:1px 6px">unlink</button></form>{% endif %}</div>{% else %}<p class="muted">None{{ ' - no screenshot; bank line relied on' if t.upi_ref }}.</p>{% endfor %}
+{% if sug and t.review_status=='pending' %}<p class="muted">Suggestion from {{ sug.times }} earlier confirmed line(s) with this payee is pre-filled where blank.</p>{% endif %}</div>
+<div class="card"><h2>Tagging</h2><form method="post" enctype="multipart/form-data"><input type="hidden" name="_csrf" value="{{ csrf }}">
+<fieldset {{ 'disabled' if frozen }} style="border:0;padding:0">
+<label>Kind</label><select name="kind">{% for k in ['expense','transfer','income','refund'] %}<option {{ 'selected' if t.kind==k }}>{{ k }}</option>{% endfor %}</select>
+<label>Firm or Personal</label><select name="firm_personal"><option value="">-</option>{% for k in ['Firm','Personal'] %}<option {{ 'selected' if (t.firm_personal or (sug.firm_personal if sug else ''))==k }}>{{ k }}</option>{% endfor %}</select>
+<label>Category</label><select name="category_id"><option value="">-</option>{% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if (t.category_id or (sug.category_id if sug else None))==c.id }}>{{ c.name }} ({{ c.scope }})</option>{% endfor %}</select>
+<label>Client (client visits)</label><select name="client_id"><option value="">-</option>{% for c in clients %}<option value="{{ c.id }}" {{ 'selected' if t.client_id==c.id }}>{{ c.name }}</option>{% endfor %}</select>
+<label><input type="checkbox" name="rechargeable" value="1" style="min-width:0" {{ 'checked' if t.rechargeable }}> Recharge to client (goes to client-wise report; client-related fuel belongs here)</label>
+<label>Rule 33 CGST Rules - recovery as pure agent?</label><select name="pure_agent"><option value="">Undecided</option><option value="yes" {{ 'selected' if t.pure_agent=='yes' }}>Yes - all Rule 33 conditions met</option><option value="no" {{ 'selected' if t.pure_agent=='no' }}>No - part of taxable value</option></select>
+<p class="muted">Rule 33 needs all of: contract to act as client's agent for the payment; no title to goods/services procured; not used for own interest; only the actual amount recovered; separately shown on the invoice; services procured are in addition to own supply.</p>
+<label>Purpose</label><input name="purpose" value="{{ t.purpose or '' }}" style="width:100%">
+<label>Invoice GSTIN</label><input name="invoice_gstin" value="{{ t.invoice_gstin or '' }}" maxlength="15">
+<label>Invoice no.</label><input name="invoice_no" value="{{ t.invoice_no or '' }}">
+<label>GST amount on invoice (Rs)</label><input name="gst_amount" value="{{ '%.2f'|format(t.gst_amount/100) if t.gst_amount }}">
+<label>Add receipts (PDF/images; stored unchanged)</label><input type="file" name="receipts" multiple accept=".pdf,image/*">
+<br><button name="action" value="save">Save</button> <button name="action" value="confirm">Save and confirm (next pending)</button></fieldset></form></div>
+{% if locked and not claim_no %}<div class="card"><h2>Locked-month decision</h2><form method="post"><input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="late_decision">
+<select name="late_decision"><option value="">Undecided</option><option value="not_claimed" {{ 'selected' if t.late_decision=='not_claimed' }}>Firm item - not to be claimed</option><option value="personal" {{ 'selected' if t.late_decision=='personal' }}>Treat as personal</option></select>
+<label>Note</label><input name="late_note" value="{{ t.late_note or '' }}"><br><button>Record</button></form></div>{% endif %}
+</div>{% endblock %}

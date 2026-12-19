@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% from "macros.html" import status_badge %}{% block body %}
+<h1>{{ cur_ym }} {{ status_badge(status) }}</h1>
+{% if not counts.total %}<p class="flash warn">No lines in {{ cur_ym }}.
+{% if with_data %}Months with data: {% for r in with_data %}<a href="{{ url_for('dashboard', ym=r.ym) }}">{{ r.ym }}</a> ({{ r.n }} lines){{ ', ' if not loop.last }}{% endfor %}.
+{% else %}This data folder has no imported lines yet ({{ data_root }}). Import statements, or start the app with the demo data folder.{% endif %}</p>{% endif %}
+<div class="grid">
+<div class="card"><h2>Lines this month</h2><table>
+<tr><td>All imported lines</td><td class="num">{{ counts.total or 0 }}</td></tr>
+<tr><td>Pending review</td><td class="num"><a href="{{ url_for('review') }}">{{ counts.pending or 0 }}</a></td></tr>
+<tr><td>Reviewed firm expenses</td><td class="num">{{ counts.firm or 0 }}</td></tr>
+<tr><td>Reviewed personal expenses</td><td class="num">{{ counts.personal or 0 }}</td></tr>
+<tr><td>Transfers (card bills, FASTag recharges)</td><td class="num">{{ counts.transfers or 0 }}</td></tr>
+<tr><td>Unmatched UPI screenshots (all months)</td><td class="num"><a href="{{ url_for('upi_view') }}">{{ unmatched }}</a></td></tr>
+</table></div>
+<div class="card"><h2>Card statements covering {{ cur_ym }}</h2>
+{% if cards %}<table><tr><th>Card</th><th>Cycle</th><th>Status</th></tr>
+{% for c in cards %}<tr><td>{{ c.card }}</td><td>{{ c.cycle_from }} to {{ c.statement_date }}</td>
+<td><span class="badge {{ 'BLOCKED' if c.status=='missing' else ('ITC' if c.status=='received' else '') }}">{{ c.status }}</span></td></tr>{% endfor %}</table>
+{% else %}<p class="muted">No credit cards in masters.</p>{% endif %}</div>
+<div class="card"><h2>Claims for {{ cur_ym }}</h2>
+{% for c in claims_ %}<div>{{ c.claim_no }} - {{ inr(c.total) }} (net {{ inr(c.net) }}) on {{ c.created_at[:10] }}</div>{% else %}<p class="muted">None yet.</p>{% endfor %}
+<a href="{{ url_for('claims_view') }}">Claims &amp; lock</a></div>
+{% if show_backlog %}<div class="card"><h2>Backlog</h2>{% if nxt %}Next month to process (oldest first): <a href="{{ url_for('dashboard', ym=nxt.ym) }}">{{ nxt.ym }}</a> ({{ nxt.status }}){% else %}All months claimed or locked.{% endif %}
+<p><a href="{{ url_for('backlog') }}">Month-by-month status</a></p></div>{% endif %}
+{% if retention %}<div class="card"><h2>Retention</h2><p class="flash warn">{{ retention }} line(s) older than the retention period. <a href="{{ url_for('retention') }}">Review</a></p></div>{% endif %}
+</div>{% endblock %}

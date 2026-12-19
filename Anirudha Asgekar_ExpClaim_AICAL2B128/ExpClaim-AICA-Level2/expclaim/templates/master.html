@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block body %}<h1>{{ title }}</h1>
+<p>{% for k, v in kinds.items() %}<a href="{{ url_for('masters', kind=k) }}">{{ v[1] }}</a>{{ ' | ' if not loop.last }}{% endfor %}</p>
+<table><tr>{% for f in fields %}<th>{{ f[1] }}</th>{% endfor %}<th>Active</th><th></th></tr>
+{% for r in rows %}<tr>{% for f in fields %}<td>
+{%- if f[0]=='account_no' %}{{ mask(r[f[0]]) }}{% elif f[2]=='money' %}{{ inr(r[f[0]]) if r[f[0]] }}{% elif f[2]=='check' %}{{ 'Yes' if r[f[0]] }}{% elif f[2].startswith('fk:') %}{% for i, n in fk[f[2][3:]] %}{{ n if i==r[f[0]] }}{% endfor %}{% else %}{{ r[f[0]] if r[f[0]] is not none }}{% endif -%}
+</td>{% endfor %}<td>{{ 'Yes' if r.active else 'No' }}</td><td><a href="{{ url_for('masters', kind=kind, id=r.id) }}">Edit</a></td></tr>{% endfor %}</table>
+<div class="card"><h2>{{ 'Edit' if editing else 'Add' }}</h2><form method="post">
+<input type="hidden" name="_csrf" value="{{ csrf }}">{% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
+{% for col, label, ftype, req in fields %}{% set val = editing[col] if editing else None %}
+<label>{{ label }}{{ ' *' if req }}</label>
+{% if ftype.startswith('select:') %}<select name="{{ col }}">{% for o in ftype[7:].split(',') %}<option {{ 'selected' if val==o }}>{{ o }}</option>{% endfor %}</select>
+{% elif ftype.startswith('fk:') %}<select name="{{ col }}"><option value="">-</option>{% for i, n in fk[ftype[3:]] %}<option value="{{ i }}" {{ 'selected' if val==i }}>{{ n }}</option>{% endfor %}</select>
+{% elif ftype=='check' %}<input type="checkbox" name="{{ col }}" value="1" style="min-width:0" {{ 'checked' if val }}>
+{% elif ftype=='money' %}<input name="{{ col }}" value="{{ '%.2f'|format(val/100) if val }}">
+{% else %}<input name="{{ col }}" value="{{ val if val is not none else '' }}" {{ 'required' if req }}>{% endif %}
+{% endfor %}<label>Active</label><select name="active"><option value="1">Yes</option><option value="0" {{ 'selected' if editing and not editing.active }}>No</option></select>
+<br><button>Save</button></form>{% if kind=='categories' %}<p class="muted">GST treatment: normal = ITC possible; blocked_17_5 = never highlighted as ITC even with firm GSTIN; non_gst = outside GST or exempt (fuel, toll, statutory fees).</p>{% endif %}</div>{% endblock %}
