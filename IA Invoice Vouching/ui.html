@@ -1,0 +1,473 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Invoice Vouching Tool</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,"Segoe UI",system-ui,sans-serif;background:#EEF1F5;color:#1B2430;font-size:14px}
+a{color:#0E6E86}
+.card{background:#fff;border:1px solid #D8DEE6;border-radius:10px;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.h{margin:0;font-size:15px;font-weight:700;color:#12355B}
+.lb{font-size:12px;font-weight:600;color:#4A5565;display:block;margin-bottom:4px}
+.in,select.in,textarea.in{width:100%;height:36px;border:1px solid #C3CBD6;border-radius:6px;padding:0 10px;font:inherit;font-size:13px;background:#fff;color:#1B2430}
+textarea.in{height:76px;padding:8px 10px}
+.auto{background:#F2F5F8;color:#33404F}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.ok{font-size:12px;font-weight:600;color:#06683F;background:#E3F4EA;border-radius:999px;padding:3px 10px;display:inline-block}
+.warn{font-size:12px;font-weight:600;color:#8A4B00;background:#FDF0DC;border-radius:999px;padding:3px 10px;display:inline-block}
+.bad{font-size:12px;font-weight:600;color:#A3201A;background:#FCE8E6;border-radius:999px;padding:3px 10px;display:inline-block}
+.sub{font-size:11px;color:#5B6676}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.i{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#0E6E86;color:#fff;font:700 11px Inter,sans-serif;margin-left:6px;position:relative;cursor:help;border:0;padding:0}
+.i:hover::after,.i:focus::after{content:attr(data-tip);position:absolute;left:22px;top:-8px;width:270px;background:#12355B;color:#fff;font-weight:400;font-size:12px;line-height:1.45;padding:8px 10px;border-radius:6px;z-index:50;text-align:left}
+.btn{background:#0E6E86;color:#fff;border:0;border-radius:6px;padding:9px 16px;font:600 13px Inter,sans-serif;cursor:pointer}
+.btn:hover{background:#0A5163}.btn2{background:#fff;color:#12355B;border:1px solid #C3CBD6;border-radius:6px;padding:9px 16px;font:600 13px Inter,sans-serif;cursor:pointer}
+.btn2:hover{background:#F2F5F8}.btnr{background:#fff;color:#A3201A;border:1px solid #E6B8B4;border-radius:6px;padding:7px 12px;font:600 12px Inter,sans-serif;cursor:pointer}
+header{background:#12355B;color:#fff;padding:14px 32px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+nav{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}
+nav span{color:#C9D6E6;padding:6px 12px;border-radius:999px;cursor:pointer}nav span.on{background:#fff;color:#12355B;font-weight:700}
+main{max-width:1360px;margin:0 auto;padding:24px 32px 40px;display:flex;flex-direction:column;gap:18px}
+table{border-collapse:collapse;width:100%;font-size:13px}th{background:#F2F5F8;color:#4A5565;font-size:12px;text-align:left;padding:8px 10px;border-bottom:1px solid #D8DEE6;white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid #EDF0F4;vertical-align:top}tr.pick{cursor:pointer}tr.pick:hover td{background:#EAF5F8}
+.ck{display:flex;gap:8px;align-items:flex-start;font-size:13px;padding:8px 10px;border:1px solid #D8DEE6;border-radius:6px;cursor:pointer}.ck.on{border-color:#0E6E86;background:#EAF5F8}
+.tile{background:#fff;border:1px solid #D8DEE6;border-radius:10px;padding:14px 18px;flex:1 1 180px}.tile b{display:block;font-size:24px;color:#12355B}.tile span{font-size:12px;color:#5B6676}
+.chk{display:grid;grid-template-columns:minmax(260px,2fr) 150px minmax(180px,2fr);gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid #EDF0F4}
+.chk.s-Issue{background:#FFF6F5}.chk.s-OK .st{border-color:#8FD0AE}
+.toast{position:fixed;bottom:20px;right:20px;background:#12355B;color:#fff;padding:12px 18px;border-radius:8px;z-index:99;max-width:420px}
+.toast.err{background:#A3201A}
+.dd{border:1px solid #C3CBD6;border-radius:6px;margin-top:4px;font-size:12px;background:#fff;max-height:260px;overflow:auto}
+.dd div{padding:7px 10px;cursor:pointer;border-bottom:1px solid #F0F2F5}.dd div:hover{background:#EAF5F8}
+</style></head><body>
+<div id="app"></div><div id="toast"></div>
+<script>
+const T="__TOKEN__";
+let S={st:null,page:"home",v:null,txn:null,res:[],q:"",pend:false};
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const inr=x=>{x=Number(x||0);return x.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})};
+const tip=t=>`<button type="button" class="i" tabindex="0" data-tip="${esc(t)}">i</button>`;
+function toast(m,err){const t=document.createElement("div");t.className="toast"+(err?" err":"");t.textContent=m;$("#toast").appendChild(t);setTimeout(()=>t.remove(),err?7000:3500)}
+async function api(n,...a){const r=await fetch("/api/"+n,{method:"POST",headers:{"X-Token":T,"Content-Type":"application/json"},body:JSON.stringify(a)});const j=await r.json();if(!j.ok){toast(j.err,true);throw new Error(j.err)}return j.data}
+const val=id=>{const e=document.getElementById(id);return e?e.value:""};
+const fileB64=f=>new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result.split(",")[1]);x.readAsDataURL(f)});
+const PAGES=[["voucher1","1 Invoice"],["voucher2","2 Checks"],["voucher3","3 Observations"],["mp","4 Manpower"],["fol","5 Follow-ups"],["register","6 Register"],["reports","7 Reports"],["data","8 Data"],["admin","9 Admin"]];
+
+async function boot(){S.st=await api("state");if(S.st.user&&S.page=="home")S.page="voucher1";render()}
+function shell(inner){
+  const u=S.st.user;
+  const nav=u?PAGES.filter(p=>p[0]!="admin"||u.role=="Super Admin").map(p=>`<span class="${S.page==p[0]?"on":""}" data-p="${p[0]}">${p[1]}</span>`).join(""):"";
+  return `<header><div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:17px;font-weight:700">Invoice Vouching Tool</span>
+  <span style="font-size:12px;color:#C9D6E6">${esc(S.st.company||"Select a company")} ${S.st.company?"· Internal Audit":""}</span></div>
+  <nav>${nav}</nav><span style="font-size:12px;color:#C9D6E6">${u?esc(u.username)+" ("+esc(u.role)+") · <a href='#' id='lo' style='color:#fff'>Log out</a>":""}</span></header><main>${inner}</main>`}
+function render(){
+  const st=S.st;let html;
+  if(!st.company||!st.user)html=shell(startView());
+  else if(st.mustChange)html=shell(changePwView());
+  else html=shell(pageView());
+  $("#app").innerHTML=html;wire()}
+function wire(){
+  document.querySelectorAll("nav span").forEach(s=>s.onclick=()=>go(s.dataset.p));
+  const lo=$("#lo");if(lo)lo.onclick=async e=>{e.preventDefault();S.st=await api("logout");S.v=null;S.txn=null;render()};
+  if(S.st.company&&S.st.user&&!S.st.mustChange)after();
+}
+function after(){const f={voucher1:v1w,voucher2:v2w,voucher3:v3w,mp:()=>{mpLoad();mpw()},fol:folLoad,register:regLoad,reports:repLoad,data:dstat,admin:admLoad}[S.page];if(f)f()}
+
+/* ---------- Start / login ---------- */
+function startView(){
+  const st=S.st;
+  const list=st.companies.map(c=>`<tr class="pick" data-c="${esc(c.folder)}"><td><b>${esc(c.name)}</b></td><td>${esc(c.gstin||"")}</td><td>${esc(c.fy||"")}</td><td style="text-align:right"><button class="btnr" data-del="${esc(c.folder)}">Delete…</button></td></tr>`).join("")||`<tr><td colspan=4 class="sub">No company in this folder yet. Create one below.</td></tr>`;
+  const login=st.company?`<section class="card" style="flex:1 1 320px"><h2 class="h">Log in – ${esc(st.company)}</h2>
+   <div><label class="lb">User name</label><input id="lu" class="in" value="admin"></div><div><label class="lb">Password</label><input id="lp" type="password" class="in"></div>
+   <div id="lerr" class="bad" style="display:none"></div><div class="row"><button class="btn" id="lgo">Log in</button></div>
+   <span class="sub">First login of a new company: admin / Admin@1234. You must change it at once. Five wrong attempts lock the account.</span></section>`:"";
+  const dc=S.del?st.companies.find(c=>c.folder==S.del):null;
+  const delcard=dc?`<section class="card" style="border-color:#E6B8B4"><h2 class="h" style="color:#A3201A">Delete company: ${esc(dc.name)}</h2>
+   <span class="sub">This permanently removes the company's database, vouching, users, reports and evidence from this computer. It cannot be undone. Take a copy of the folder first if unsure.</span>
+   <div class="g3"><div><label class="lb">Admin user name</label><input id="du" class="in" autocomplete="off"></div><div><label class="lb">Admin password</label><input id="dp" type="password" class="in" autocomplete="off"></div>
+   <div><label class="lb">Type the company name to confirm</label><input id="dn" class="in" autocomplete="off" placeholder="${esc(dc.name)}"></div></div>
+   <div class="row"><button class="btnr" id="dgo" data-f2="${esc(dc.folder)}" style="padding:9px 16px">Delete permanently</button><button class="btn2" id="dcancel">Cancel</button></div></section>`:"";
+  return delcard+`<div class="row" style="align-items:stretch;gap:18px">
+  <section class="card" style="flex:2 1 520px"><h2 class="h">Select company</h2>
+   <div><label class="lb">Data folder (company data stays on this computer)</label><div class="row"><input id="root" class="in" style="flex:1" value="${esc(st.root)}"><button class="btn2" id="setroot">Use this folder</button></div></div>
+   <table><thead><tr><th>Company</th><th>GSTIN</th><th>Financial year</th><th></th></tr></thead><tbody>${list}</tbody></table>
+   <span class="sub">Click a company to open it.</span></section>${login}</div>
+  <section class="card"><h2 class="h">Create a new company${tip("Creates a folder with its own database and blank Excel templates (Zoho GL, Vendor Master, PO/GRN, GL Codes, Departments).")}</h2>
+   <div class="g4"><div><label class="lb">Company name</label><input id="nn" class="in"></div><div><label class="lb">GSTIN</label><input id="ng" class="in"></div>
+   <div><label class="lb">PAN</label><input id="np" class="in"></div><div><label class="lb">Financial year</label><input id="nf" class="in" value="2026-27"></div></div>
+   <div class="row"><button class="btn" id="ncr">Create company</button></div></section>`}
+document.addEventListener("click",async e=>{
+  const t=e.target;
+  if(t.id=="setroot"){S.st=await api("set_root",val("root"));render()}
+  else if(t.dataset&&t.dataset.del){S.del=t.dataset.del;render()}
+  else if(t.id=="dcancel"){S.del=null;render()}
+  else if(t.id=="dgo"){if(!confirm("Delete this company permanently? This cannot be undone."))return;S.st=await api("delete_company",t.dataset.f2,val("du"),val("dp"),val("dn"));S.del=null;toast("Company deleted.");render()}
+  else if(t.closest("tr.pick[data-c]")){S.st=await api("open_company",t.closest("tr").dataset.c);render()}
+  else if(t.id=="ncr"){S.st=await api("create_company",val("nn"),val("ng"),val("np"),val("nf"));toast("Company created.");render()}
+  else if(t.id=="lgo")doLogin();
+});
+document.addEventListener("keydown",e=>{if(e.key=="Enter"&&e.target.id=="lp")doLogin()});
+async function doLogin(){const r=await api("login",val("lu"),val("lp"));
+  if(!r.ok){const x=$("#lerr");x.style.display="inline-block";x.textContent=r.err;return}
+  S.st=await api("state");S.st.mustChange=r.must_change;S.page="voucher1";render()}
+function changePwView(){return `<section class="card" style="max-width:480px"><h2 class="h">Set a new password</h2><span class="sub">8 or more characters, with letters and digits.</span>
+ <div><label class="lb">New password</label><input id="np1" type="password" class="in"></div><div><label class="lb">Repeat</label><input id="np2" type="password" class="in"></div>
+ <div class="row"><button class="btn" id="npgo">Save password</button></div></section>`}
+document.addEventListener("click",async e=>{if(e.target.id=="npgo"){if(val("np1")!=val("np2"))return toast("Passwords do not match.",true);
+  await api("change_password",val("np1"));S.st.mustChange=false;toast("Password changed.");render()}});
+
+function pageView(){return {voucher1:v1,voucher2:v2,voucher3:v3,mp:mpV,fol:folV,register:regV,reports:repV2,data:dataV,admin:admV}[S.page]()}
+
+/* ---------- helpers ---------- */
+const gp=(o,p)=>p.split(".").reduce((a,k)=>a==null?undefined:a[k],o);
+function sp(o,p,v){const ks=p.split(".");let a=o;ks.slice(0,-1).forEach(k=>{if(typeof a[k]!="object"||a[k]===null)a[k]={};a=a[k]});a[ks[ks.length-1]]=v}
+const OPT={yn:["","Yes","No"],ynn:["","Yes","No","Not applicable"]};
+function fld(path,label,o={}){const v=gp(S.v,path),val=v==null?"":v,cls="in"+(o.ro?" auto":""),ro=o.ro?" readonly":"",t=o.tip?tip(o.tip):"";
+  let ctl;
+  if(o.opts)ctl=`<select class="${cls}" data-f="${path}">${o.opts.map(x=>`<option ${String(val)==x?"selected":""}>${esc(x)}</option>`).join("")}</select>`;
+  else if(o.area)ctl=`<textarea class="${cls}" data-f="${path}" placeholder="${esc(o.ph||"")}">${esc(val)}</textarea>`;
+  else ctl=`<input class="${cls}" data-f="${path}" ${o.list?`list="${o.list}"`:""} placeholder="${esc(o.ph||"")}" value="${esc(val)}"${ro}>`;
+  return `<div style="${o.span?"grid-column:span "+o.span:""}"><label class="lb">${esc(label)}${t}</label>${ctl}</div>`}
+const DATE="dd-mm-yyyy";
+function tick(k,label){return `<label class="ck ${S.v.app[k]?"on":""}" data-f="app.${k}"><span>${esc(label)}</span></label>`}
+function blank(){return {nature:"",doc_status:"Received",remark:"",app:{},vend:{},proc:{},match:{diff:{}},docs:{},eway:{},tds:{},rcm:{},freight:{},gl:{},entertain:{},rgp:{},adv:{},unclear:{},costsave:{},benefit:{},proforma:{},checks:{}}}
+async function loadVoucher(txn){const r=await api("voucher",txn);S.txn=txn;S.gmsg="";S.r=r;S.an=r.analysis;S.mp=null;
+  const d=r.v.data||{};S.v=Object.assign(blank(),d,{nature:r.v.nature||"",doc_status:r.v.doc_status||"Received"});
+  ["app","vend","proc","match","docs","eway","tds","rcm","freight","gl","entertain","rgp","adv","unclear","costsave","benefit","proforma","checks"].forEach(k=>{if(!S.v[k]||typeof S.v[k]!="object")S.v[k]={}});if(!S.v.match.diff)S.v.match.diff={}}
+async function refFollow(){const r=await api("voucher",S.txn);S.r.follow=r.follow;S.an=r.analysis}
+function collect(){if(!S.v)return;
+  document.querySelectorAll("[data-f]").forEach(e=>{const f=e.dataset.f;if(e.classList.contains("ck"))sp(S.v,f,e.classList.contains("on"));else sp(S.v,f,e.value)})}
+async function refreshAn(){if(!S.txn||!S.v)return;collect();try{S.an=await api("analyze",S.txn,S.v,S.v.nature);const el=$("#live");if(el)el.innerHTML=liveHtml();const e2=$("#calcbox");if(e2)e2.innerHTML=calcHtml();const e3=$("#ewbox");if(e3)e3.innerHTML=ewHtml()}catch(e){}}
+let _an;document.addEventListener("input",e=>{if(e.target.matches&&e.target.matches("[data-f]")&&["voucher2","voucher3"].includes(S.page)){clearTimeout(_an);_an=setTimeout(refreshAn,700)}});
+document.addEventListener("change",e=>{if(e.target.matches&&e.target.matches("select[data-f]")&&["voucher2","voucher3"].includes(S.page)){clearTimeout(_an);_an=setTimeout(refreshAn,200)}});
+async function go(p){collect();if(S.page=="mp")mcollect();if((p=="voucher3"||p=="voucher2")&&S.txn){try{S.an=await api("analyze",S.txn,S.v,S.v.nature)}catch(e){}}S.page=p;render()}
+function vhead(){
+  if(!S.txn)return `<section class="card"><span class="sub">Find and pick a voucher on screen 1 first.</span></section>`;
+  const d=S.r.doc;return `<section class="card" style="flex-direction:row;flex-wrap:wrap;gap:24px;align-items:center"><div><b style="font-size:15px">${esc(d.vendor||"(no vendor)")}</b><div class="sub">${esc(d.invoice_no||"")} · Zoho ID ${esc(d.txn_id)}</div></div>
+   <div class="sub">Date ${esc(d.date)} · Amount ₹${inr(d.amount)} · GST ₹${inr(d.tax)} · TDS ₹${inr(d.tds)} · Paid ₹${inr(d.paid)} · GL: ${esc(d.account||"-")}</div><span class="${S.r.v.status=="Completed"?"ok":"warn"}">${esc(S.r.v.status)}</span></section>`}
+function saveBar(){return `<section class="card"><div class="row" style="justify-content:space-between"><div class="row">
+ <button class="btn2" data-save="stay">Save (stay here)</button><button class="btn" data-save="next">Save &amp; next voucher</button><button class="btn2" data-save="complete">Mark completed</button></div>
+ <span class="sub">Nothing is a hard stop; every difference is recorded and reported.</span></div></section>`}
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-save]");if(!b)return;if(!S.txn)return toast("Pick a voucher first.",true);
+  collect();if(S.page=="mp"){mcollect();await api("mp_save",S.txn,S.mp)}const mode=b.dataset.save;
+  if(mode!="stay"){try{S.an=await api("analyze",S.txn,S.v,S.v.nature)}catch(x){}const pc=(S.an&&S.an.calc.pending_checks)||[];
+    if(!S.v.nature&&!confirm("Nature of invoice is not selected. Continue?"))return;
+    if(pc.length&&!confirm(pc.length+" applicable check(s) are still 'Not checked':\n\n- "+pc.slice(0,12).join("\n- ")+"\n\nSave anyway? (You can come back later.)"))return}
+  const r=await api("save",S.txn,S.v.nature,S.v.doc_status,S.v,mode);toast("Saved. Status: "+r.status);
+  if(mode=="next"){if(r.next){await loadVoucher(r.next);S.page="voucher1";render()}else{toast("No more pending vouchers.");await loadVoucher(S.txn);render()}}
+  else{await loadVoucher(S.txn);render()}});
+document.addEventListener("click",e=>{const c=e.target.closest(".ck[data-f]");if(c)c.classList.toggle("on")});
+
+/* ---------- Screen 1 ---------- */
+function v1(){
+  const r=S.r,d=r&&r.doc,v=S.v,m=S.st.meta,L=r?r.lists:{vendors:[]};
+  const zoho=d?`<div class="g3"><div><label class="lb">Posting date (Zoho)</label><input class="in auto" readonly value="${esc(d.date)}"></div>
+   <div><label class="lb">Vendor invoice no.</label><input class="in auto" readonly value="${esc(d.invoice_no)}"></div><div><label class="lb">Zoho transaction ID (19 digits)</label><input class="in auto" readonly value="${esc(d.txn_id)}"></div>
+   <div><label class="lb">Invoice value ₹</label><input class="in auto" readonly value="${inr(d.amount)}"></div><div><label class="lb">GST in bill ₹</label><input class="in auto" readonly value="${inr(d.tax)}"></div>
+   <div><label class="lb">TDS booked ₹</label><input class="in auto" readonly value="${inr(d.tds)}"></div><div><label class="lb">Paid so far ₹</label><input class="in auto" readonly value="${inr(d.paid)}"></div>
+   <div><label class="lb">Last payment date</label><input class="in auto" readonly value="${esc(d.last_pay||"-")}"></div><div><label class="lb">PO ref / GL account in Zoho</label><input class="in auto" readonly value="${esc((d.po_ref||"-")+" / "+(d.account||"-"))}"></div></div>
+   ${r.dups.length?`<div class="row"><span class="warn">Possible duplicate of ${r.dups.map(x=>esc(x.invoice_no)+" ("+esc(x.date)+")").join(", ")}</span></div>`:""}`:`<span class="sub">Pick a voucher above to fill these automatically.</span>`;
+  const p=r&&r.profile||{};
+  const ven=d?`<div class="g3"><div><label class="lb">GSTIN (vendor master)</label><input class="in auto" readonly value="${esc(p.gstin||"")}"></div><div><label class="lb">PAN</label><input class="in auto" readonly value="${esc(p.pan||"")}"></div><div><label class="lb">MSME</label><input class="in auto" readonly value="${esc(p.msme||"")}"></div></div>
+   <div class="row">${p.name?"":'<span class="warn">Vendor not in Vendor Master (import it on screen 8)</span>'}${p.first_time?'<span class="warn">First invoice of this vendor in the GL – check the first-time vendor items below</span>':""}<span class="sub">${p.bills||0} bill(s) in GL, total ₹${inr(p.billed_total)}; ${p.vouched_before||0} already vouched</span></div>`:"";
+  const sel=(k,opts)=>fld("vend."+k,"",{opts}).replace('<label class="lb"></label>',"");
+  const V=(k,l,o)=>fld("vend."+k,l,o);
+  return `<datalist id="vlist">${L.vendors.map(x=>`<option value="${esc(x)}">`).join("")}</datalist>
+  <div class="row" style="align-items:stretch;gap:18px">
+  <section class="card" style="flex:1 1 440px"><h2 class="h">A. Document identification${tip("Search by vendor, invoice no., amount, PO or Zoho ID. The Zoho record is the population; vouching proves what is posted.")}</h2>
+   <div class="g2"><div><label class="lb">Vendor (dropdown narrows the search)</label><input id="vf" class="in" list="vlist" placeholder="All vendors" value="${esc(S.vf||"")}"></div>
+   <div><label class="lb">Type any part of invoice no., amount, PO or Zoho ID</label><input id="q" class="in" style="border-color:#0E6E86" value="${esc(S.q)}" autocomplete="off"></div></div>
+   <label class="ck ${S.pend?"on":""}" id="pendtog"><span>Show only vouchers not yet completed</span></label><div class="dd" id="dd"></div>${zoho}</section>
+  <section class="card" style="flex:1 1 440px"><h2 class="h">B. Vendor and nature${tip("The nature of invoice decides which checks apply, which documents are expected and which boxes are suggested.")}</h2>
+   ${ven}
+   <div><label class="lb">Nature of invoice (${m.natures.length} options)</label><select class="in" data-f="nature" id="nat"><option value="">– select –</option>${m.natures.map(n=>`<option ${v&&v.nature==n?"selected":""}>${esc(n)}</option>`).join("")}</select></div>
+   <div><label class="lb">Supporting documents status</label><select class="in" data-f="doc_status">${["Received","Not received","Partly received"].map(o=>`<option ${v&&v.doc_status==o?"selected":""}>${o}</option>`).join("")}</select></div></section></div>
+  ${d?`<section class="card"><h2 class="h">C. What applies to this invoice${tip("Tick what applies. Only the matching boxes appear on screen 2, and only those checks are expected to be completed. Changing the nature suggests ticks for you.")}</h2>
+   <div class="g3">${m.ticks.map(t=>tick(t[0],t[1])).join("")}</div><div class="row"><button class="btn2" id="sugg">Apply suggested ticks for this nature</button></div></section>
+  <section class="card"><h2 class="h">D. Vendor checks on the government portals${tip("Each check takes about a minute: open the portal (the GSTIN is copied for you), paste it, type the captcha, search, then copy the whole result page and paste it here. The tool fills the boxes; you only confirm. You can also type values by hand.")}</h2>
+   <div class="card" style="background:#F7FAFC;margin-bottom:10px"><b>D1. GST portal – registration status and return filing (services.gst.gov.in)</b>
+    <div class="row"><button class="btn2" id="gopen" type="button">1. Open GST portal – GSTIN is copied</button><span class="sub">In the portal click the GSTIN box, press Ctrl+V, type the captcha, press Search. Then click "Show Filing Table" so the returns are on the page.</span></div>
+    <div class="row" style="align-items:flex-start"><textarea id="gpaste" class="in" style="flex:1;height:70px" placeholder="2. On the result page press Ctrl+A then Ctrl+C, come back here and press Ctrl+V"></textarea><button class="btn" id="gread" type="button">3. Read the result</button></div>
+    <div class="g4">${V("gstin_inv","GSTIN printed on invoice",{ph:"15 characters"})}${V("status","Registration status",{opts:["Not checked","Active","Cancelled","Suspended"]})}${V("cancel","Cancellation effective date",{ph:DATE})}${V("legal","Legal name on portal")}
+    ${V("trade","Trade name on portal")}${V("namediff","Name differs from Zoho name?",{opts:["Not checked","No – matches","Yes – differs","Manually checked – legal name OK","Manually checked – trade name OK"]})}${V("late","Returns filed – months late",{opts:["Not checked","On time","1 month","2 months","3+ months"]})}<div></div></div>
+    <div id="gmsg">${S.gmsg||""}</div></div>
+   <div class="card" style="background:#F7FAFC"><b>D2. E-invoice portal – is the vendor e-invoice enabled? (einvoice1.gst.gov.in)</b>
+    <div class="row"><button class="btn2" id="gopen2" type="button">1. Open e-invoice portal – GSTIN is copied</button><span class="sub">Use Search / Know Your Supplier, paste the GSTIN, type the captcha, press Search.</span></div>
+    <div class="row" style="align-items:flex-start"><textarea id="gpaste2" class="in" style="flex:1;height:70px" placeholder="2. On the result page press Ctrl+A then Ctrl+C, come back here and press Ctrl+V"></textarea><button class="btn" id="gread2" type="button">3. Read the result</button></div>
+    <div class="g4">${V("einv","E-invoice enabled (portal)",{opts:["Not checked","Enabled","Not enabled"]})}${V("irn_present","IRN / QR on invoice",{opts:["","Yes","No","Not required"]})}${V("irn_no","IRN (optional)")}<div></div></div>
+    <div id="gmsg2">${S.gmsg2||""}</div></div></section>`:""}
+  ${vhead()}${saveBar()}<div class="row" style="justify-content:flex-end"><button class="btn" id="to2">Next: Checks →</button></div>`}
+function v1w(){const q=$("#q");if(!q)return;let tm;
+  const run=async()=>{if(S.hold)return;S.q=q.value;S.vf=val("vf");const rs=await api("search",S.q,S.pend,S.vf);S.res=rs;const dd=$("#dd");
+   dd.innerHTML=rs.slice(0,40).map(x=>`<div data-t="${esc(x.txn_id)}"><b>${esc(x.vendor||"(journal)")}</b> · ${esc(x.invoice_no)} · ${esc(x.date)} · ₹${inr(x.amount)} · ${esc(x.txn_id)} ${x.vstatus=="Completed"?'<span class="ok">✓ vouched</span>':x.vstatus!="Not vouched"?'<span class="warn">'+esc(x.vstatus)+"</span>":""}</div>`).join("")||'<div class="sub">No match</div>'};
+  q.oninput=()=>{S.hold=false;clearTimeout(tm);tm=setTimeout(run,200)};q.onfocus=()=>{if(!S.txn)run()};$("#vf").onchange=()=>{S.hold=false;run()};$("#vf").oninput=()=>{S.hold=false;clearTimeout(tm);tm=setTimeout(run,200)};$("#vf").onfocus=()=>{if(!S.txn)run()};
+  $("#dd").onclick=async e=>{const r=e.target.closest("[data-t]");if(r){S.hold=true;await loadVoucher(r.dataset.t);render()}};
+  const gg=()=>((S.v.vend.gstin_inv||(S.r.profile||{}).gstin||"")+"").trim().toUpperCase();
+  const cp=t=>{try{const a=document.createElement("textarea");a.value=t;a.setAttribute("readonly","");a.style.cssText="position:fixed;left:-999px;top:0";document.body.appendChild(a);a.select();a.setSelectionRange(0,t.length);const ok=document.execCommand("copy");a.remove();return ok}catch(e){return false}};
+  const opener=(btn,url)=>{const el=$(btn);if(el)el.onclick=()=>{collect();const g=gg();let ok=false;if(g){ok=cp(g);if(!ok&&navigator.clipboard)navigator.clipboard.writeText(g).then(()=>{},()=>{})}
+    const mk=btn==="#gopen"?"gmsg":"gmsg2";window.open(url,"_blank","noopener");S[mk]=g?(ok?`<span class="ok">GSTIN ${esc(g)} copied. In the portal click the GSTIN box and press Ctrl+V.</span>`:`<span class="warn">Could not copy automatically. GSTIN to search: <b>${esc(g)}</b></span>`):'<span class="warn">No GSTIN found for this vendor (vendor master and invoice GSTIN are blank). Type it in the portal.</span>';const m=$("#gmsg");if(m)m.innerHTML=S.gmsg}};
+  opener("#gopen","https://services.gst.gov.in/services/searchtp");opener("#gopen2","https://einvoice1.gst.gov.in/");
+  const reader=(btn,ta,mk)=>{const gr=$(btn);if(gr)gr.onclick=async()=>{collect();const t=val(ta);if(!t.trim())return toast("Paste the portal result text first.",true);
+    const r=await api("gst_parse",t,S.r.doc.vendor||"",gg());const V1=S.v.vend;
+    if(r.status)V1.status=r.status;if(r.legal)V1.legal=r.legal;if(r.trade)V1.trade=r.trade;if(r.cancel)V1.cancel=r.cancel;if(r.namediff)V1.namediff=r.namediff;if(r.einv)V1.einv=r.einv;if(r.late)V1.late=r.late;
+    const got=[r.status&&"status "+r.status,r.legal&&"legal name",r.trade&&"trade name",r.cancel&&"cancellation date "+r.cancel,r.namediff&&"name "+(r.namediff.startsWith("No")?"matches Zoho":"differs from Zoho"),r.einv&&"e-invoice "+r.einv,r.late&&"return filing "+r.late+" ("+r.filing_rows+" return(s) read)"].filter(Boolean);
+    S[mk]=(got.length?`<span class="ok">Filled: ${esc(got.join(", "))}. Please look at the values below.</span> `:"")+(r.late_notes||[]).map(n=>`<span class="warn">${esc(n)}</span>`).join(" ")+" "+r.notes.map(n=>`<span class="warn">${esc(n)}</span>`).join(" ")+(mk==="gmsg"&&!r.late?' <span class="sub">No GSTR-1 / GSTR-3B filing rows were found in this text. Click "Show Filing Table" on the portal and copy again, or choose months late by hand.</span>':"")+(mk==="gmsg2"&&!r.einv?' <span class="sub">E-invoice status was not found in this text; choose it by hand.</span>':"");render()}};
+  reader("#gread","gpaste","gmsg");reader("#gread2","gpaste2","gmsg2");
+  $("#pendtog").onclick=()=>{S.pend=!S.pend;collect();render()};$("#to2").onclick=()=>go("voucher2");
+  const sg=$("#sugg");if(sg)sg.onclick=async()=>{collect();const n=(S.v.nature||"").toLowerCase();let out=[];for(const [kw,t] of S.st.meta.nature_ticks){if(n.includes(kw)){out=t;break}}
+    if(!S.v.nature)return toast("Select the nature first.",true);S.v.app={};out.forEach(k=>S.v.app[k]=true);toast(out.length?"Ticks applied: "+out.join(", "):"No special checks for this nature.");render()};
+  const nt=$("#nat");if(nt)nt.onchange=()=>{collect();if(!Object.values(S.v.app).some(x=>x)){const n=(S.v.nature||"").toLowerCase();for(const [kw,t] of S.st.meta.nature_ticks){if(n.includes(kw)){t.forEach(k=>S.v.app[k]=true);break}}}render()}}
+
+/* ---------- Screen 2 ---------- */
+function liveHtml(){const a=S.an;if(!a)return "";const f=a.findings,pc=a.calc.pending_checks||[];
+  return `<h2 class="h">Live findings for this voucher (updated as you type)${tip("Rules compare what you enter with Zoho data and settings. These become the observations on screen 3 and in the reports.")}</h2>
+  ${f.length?f.map(x=>`<div class="row"><span class="bad">${esc(x.check)}</span><span class="sub">${esc(x.remark)}</span></div>`).join(""):'<span class="ok">No difference found so far</span>'}
+  ${pc.length?`<span class="sub">Applicable checks still not checked (${pc.length}): ${esc(pc.join("; "))}</span>`:""}`}
+function calcHtml(){const c=S.an&&S.an.calc;if(!c)return"";const d=S.r.doc;
+  return `<div class="g4"><div><label class="lb">Base for TDS (excl. GST) ₹</label><input class="in auto" readonly value="${inr(c.tds_base)}"></div><div><label class="lb">TDS rate %</label><input class="in auto" readonly value="${c.tds_rate==null?"-":c.tds_rate}"></div>
+  <div><label class="lb">Expected TDS ₹</label><input class="in auto" readonly value="${c.tds_expected==null?"-":inr(c.tds_expected)}"></div><div><label class="lb">Booked in Zoho ₹</label><input class="in auto" readonly value="${inr(d.tds)}"></div></div>
+  ${c.tds_ref?`<span class="sub">Reference: ${esc(c.tds_ref)}</span> `:""}${c.tds_note?`<span class="warn">${esc(c.tds_note)}</span> `:""}${c.tds_expected!=null&&Math.abs(c.tds_expected-d.tds)>1?`<span class="bad">Difference ₹${inr(c.tds_expected-d.tds)}</span>`:c.tds_expected!=null?'<span class="ok">Agrees</span>':""}`}
+function chkRows(keys,title,note){const m=S.st.meta;const cs=m.checks.filter(c=>keys.includes(c.key));if(!cs.length)return"";
+  return `<section class="card"><h2 class="h">${title}</h2>${note||""}${cs.map(c=>{const x=S.v.checks[c.key]||{status:"Not checked",remark:""};
+   return `<div class="chk s-${x.status.replace(/ /g,"")}"><div>${esc(c.label)}${tip(c.why)}</div>
+   <select class="in st" data-f="checks.${c.key}.status">${m.status.map(s=>`<option ${x.status==s?"selected":""}>${s}</option>`).join("")}</select>
+   <input class="in" data-f="checks.${c.key}.remark" placeholder="Remark / difference" value="${esc(x.remark)}"></div>`}).join("")}</section>`}
+function v2(){
+  if(!S.txn)return vhead();const v=S.v,m=S.st.meta,r=S.r,L=r.lists,A=v.app,P=(k,l,o)=>fld("proc."+k,l,o);const d=r.doc;
+  const tk=(t)=>A[t],keysOf=t=>m.tick_keys[t]||[];
+  const known=new Set([...Object.values(m.tick_keys).flat(),...m.always]);const extra=m.checks.map(c=>c.key).filter(k=>!known.has(k));
+  const pr=`<section class="card"><h2 class="h">Procurement documents – PR, PO, GRN (printed copies seen)${tip("Procurement is not linked with accounts, so the printed PR, PO and GRN are checked here. PR value is not compared with PO value. Date order is tested automatically.")}</h2>
+   <div class="g4">${P("pr_no","PR no.")}${P("pr_date","PR date",{ph:DATE})}${P("pr_by","PR raised / approved by")}${P("po_no","PO no.")}
+   ${P("po_date","PO date",{ph:DATE})}${P("po_appr_date","PO approved on",{ph:DATE})}${P("po_appr_by","PO approved by (name / designation)")}${P("po_appr_ok","PO approved before invoice date?",{opts:["","Yes","No"]})}
+   ${P("challan_date","Delivery challan date",{ph:DATE})}${P("gate_date","Gate / security inward date",{ph:DATE})}${P("grn_no","GRN no.")}${P("grn_date","GRN date",{ph:DATE})}</div></section>`;
+  const mt=A.match?`${chkRows(keysOf("match"),"A. Three-way match (tick what you checked; figures only where different)")}
+   <section class="card"><h2 class="h">Differences found (fill only if quantity or rate differs)${tip("If everything agrees, leave blank. If a check above is Issue, enter the figures here; the tool computes the effect.")}</h2>
+   <div class="g4">${fld("match.diff.po_qty","PO quantity")}${fld("match.diff.grn_qty","GRN accepted quantity")}${fld("match.diff.inv_qty","Invoice quantity")}<div></div>
+   ${fld("match.diff.po_rate","PO rate ₹")}${fld("match.diff.inv_rate","Invoice rate ₹")}${fld("match.item_name","Main item (for rate history)")}${fld("match.item_rate","Item rate for history ₹")}</div></section>`:"";
+  const vd=A.vendor?chkRows(keysOf("vendor"),"B. Vendor and e-invoice"):"";
+  const docs=`<section class="card"><h2 class="h">C. Documents required for this nature${tip("The list changes with the nature of invoice. Mark each as received or not received; missing ones become findings.")}</h2>
+   <div class="g3">${r.analysis.calc.req_docs.map(n=>fld("docs."+n,n,{opts:["Not checked","Received","Not received","Not applicable"]})).join("")}</div></section>`+
+   (A.eway||A.match?`<section class="card"><h2 class="h">Delivery and e-way bill${tip("Rule 138 CGST: e-way bill is needed for goods when consignment value (invoice incl. GST, plus other invoices in the same vehicle) exceeds ₹"+inr(L.eway_inter)+" for inter-state movement. For movement within a state the state's own limit applies (Maharashtra ₹1,00,000, any goods). Limits are kept in Admin. The tool tells you whether one was needed.")}</h2>
+   <datalist id="tlist">${L.transporters.map(x=>`<option value="${esc(x)}">`).join("")}</datalist>
+   <div id="ewbox">${ewHtml()}</div>
+   <div class="g4">${fld("eway.mode","How were goods moved?",{opts:["","Road – motor vehicle","Rail / air / ship","Not by vehicle (hand carried / non-motorised)"]})}${fld("eway.other_value","Other invoices in the same vehicle (same buyer and seller) ₹")}${fld("eway.exempt","Exemption claimed",{opts:["None","Non-motorised conveyance / hand carried","Goods in the exempt list of Rule 138(14)","Maharashtra intra-state job work of hank, yarn, fabric, garments","Other exemption (give reason)"]})}${fld("eway.ship_state","Delivery state code if not our registered state",{ph:"e.g. 27"})}
+   ${fld("eway.available","E-way bill available?",{opts:OPT.ynn})}${fld("eway.no","E-way bill no.")}${fld("eway.valid","Valid on date of movement and vehicle matches LR?",{opts:OPT.yn})}${fld("eway.transporter","Transporter",{list:"tlist",ph:"pick or type new"})}
+   ${fld("eway.vehicle","Vehicle no.")}${fld("eway.lr","LR / consignment note no.")}${fld("eway.lr_date","LR date",{ph:DATE})}<div></div></div></section>`:"");
+  const appr=`<section class="card"><h2 class="h">D. Approval${tip("Approval levels come from the Delegation of Authority once uploaded on screen 8. Until then the level is not tested.")}</h2>
+   <div class="g3"><div><label class="lb">Level required for ₹${inr(d.amount)} as per DoA</label><input class="in auto" readonly value="${esc(r.analysis.calc.doa_level||"DoA not uploaded yet")}"></div>${fld("approval.by","Approved by (name)")}${fld("approval.level","Approver level as per DoA",{opts:[""].concat(L.doa_levels||[])})}${fld("approval.date","Approval date",{ph:DATE})}</div></section>`+chkRows(["a_po","a_level"].filter(k=>k=="a_level"||A.match),"Approval checks");
+  const tds=A.tds?`<section class="card"><h2 class="h">E. TDS${tip("Pick the section; rate comes from the table kept in Admin (your senior can edit it). The tool compares expected TDS with TDS booked in Zoho.")}</h2>
+   <div class="g4"><div><label class="lb">TDS reference (Income-tax Act 2025, section 393 table)</label><select class="in" data-f="tds.section"><option value=""></option>${L.tds.map(x=>`<option value="${esc(x.code)}" ${v.tds.section==x.code?"selected":""}>${esc((x.ref||x.code)+" – "+x.label+" ("+x.rate+"%)")}</option>`).join("")}</select></div>${fld("tds.rate","Rate % (override if needed)")}${fld("tds.base","Base ₹ (blank = invoice less GST)")}<div></div></div><div id="calcbox">${calcHtml()}</div></section>`+chkRows(["t_tds"],"TDS check"):"";
+  const rcm=A.rcm?`<section class="card"><h2 class="h">F. RCM (reverse charge GST)${tip("If RCM is applicable, tax is paid by us. Enter what you know now; come back later on screen 5 to fill the month, amount and Zoho document number.")}</h2>
+   <div class="g4">${fld("rcm.applicable","RCM applicable?",{opts:OPT.yn})}${fld("rcm.amount","RCM tax amount ₹")}${fld("rcm.paid_month","Paid in month",{ph:"e.g. Nov-2026"})}${fld("rcm.paid_amount","Amount paid ₹")}${fld("rcm.self_inv","Self-invoice no.")}${fld("rcm.zoho_doc","Zoho document no. of RCM entry")}</div></section>`+chkRows(["t_rcm"],"RCM check"):"";
+  const itc=chkRows(["t_itc","l_gl"],"G. ITC and general ledger")+`<section class="card"><div class="g3"><div><label class="lb">GL account in Zoho</label><input class="in auto" readonly value="${esc(d.account||"-")}"></div><div><label class="lb">GL list (Data screen)</label><input class="in auto" readonly value="${L.glcodes?L.glcodes+" accounts loaded":"Not uploaded yet"}"></div>
+   ${A.capital?fld("gl.capital_view","Capital vs revenue review",{opts:["","Revenue – correct","Looks capital – expensed","Repair adds to life / capacity – capitalise","Capital – correctly capitalised"]}):""}</div></section>`;
+  const prep=A.prepaid?`<section class="card"><h2 class="h">H. Prepaid expense calculator${tip("Spreads the amount over the period by days and shows how much belongs to each month.")}</h2>
+   <div class="g4">${fld("prepaid.amount","Amount to spread ₹",{ph:inr(d.amount-d.tax)})}${fld("prepaid.start","Service from",{ph:DATE})}${fld("prepaid.end","Service to",{ph:DATE})}<div style="align-self:end"><button class="btn2" id="pcalc">Calculate</button></div></div><div id="pout"></div></section>`+chkRows(["l_prepaid"],"Prepaid check"):"";
+  const fr=A.freight?`<section class="card"><h2 class="h">I. Freight${tip("Compare freight billed with what the PO allows.")}</h2><div class="g4">${fld("freight.billed","Freight billed ₹")}${fld("freight.po_amount","Freight as per PO ₹")}${fld("freight.who","Freight paid by",{opts:["","Vendor (included)","We pay separately","Transporter bills us"]})}<div></div></div></section>`+chkRows(["l_freight"],"Freight check"):"";
+  const ent=A.entertain?`<section class="card"><h2 class="h">J. Entertainment, food, party or gift${tip("For these expenses an attendee list should come with the invoice. If not given, mark Not provided – it becomes a finding.")}</h2><div class="g3">${fld("entertain.list","Attendee list",{opts:["","Provided","Not provided"]})}${fld("entertain.count","Number of attendees")}${fld("entertain.purpose","Business purpose")}</div></section>`+chkRows(["o_attend"],"Attendee check"):"";
+  const ben=A.benefit?`<section class="card"><h2 class="h">K. Government benefit passed on${tip("Ask the concerned department whether any government benefit (duty drawback, subsidy, incentive, refund) was received and passed on. Record the answer and close.")}</h2>
+   <div class="g3">${fld("benefit.department","Department asked",{opts:[""].concat(L.departments)})}${fld("benefit.query","Query / benefit expected",{area:1})}${fld("benefit.answer","Department answer",{area:1})}${fld("benefit.status","Status",{opts:["","Open","Closed – benefit passed on","Closed – not applicable"]})}</div></section>`+chkRows(["o_benefit"],"Benefit check"):"";
+  const rgp=A.rgp?`<section class="card"><h2 class="h">L. Repair / returnable gate pass (RGP)</h2><div class="g4">${fld("rgp.rgp_no","RGP no.")}${fld("rgp.sent","Item sent on",{ph:DATE})}${fld("rgp.expected_return","Expected return",{ph:DATE})}${fld("rgp.returned_date","Returned on",{ph:DATE})}</div></section>`:"";
+  const cn=A.creditnote?chkRows(["o_credit"],"M. Credit note receivable from vendor","<span class='sub'>Add the credit-note follow-up on screen 3 (amount, reference, review date).</span>"):"";
+  const adv=(A.advance||A.journal)?`<section class="card"><h2 class="h">N. Advance / journal${tip("Advances are aged from the posting date. Record adjustment so the outstanding balance is correct.")}</h2><div class="g4">${fld("adv.adjusted_amount","Adjusted against invoices ₹")}${fld("adv.adjusted_on","Adjusted on",{ph:DATE})}${fld("adv.terms","Advance terms as per PO / agreement")}${fld("adv.support","Journal / provision support seen")}</div></section>`+chkRows(keysOf("advance").concat(keysOf("journal")),"Advance and journal checks"):"";
+  const oth=(A.proforma||A.unclear||A.costsave)?`<section class="card"><h2 class="h">O. Other</h2><div class="g3">${A.proforma?fld("proforma.note","Proforma booking – note",{area:1}):""}${A.unclear?fld("unclear.query","Nature unclear – query to auditee",{area:1}):""}${A.unclear?fld("unclear.answer","Auditee answer",{area:1}):""}${A.costsave?fld("costsave.idea","Cost-saving idea",{area:1}):""}${A.costsave?fld("costsave.amount","Estimated saving ₹ per year"):""}</div></section>`+chkRows(keysOf("proforma").concat(keysOf("unclear")),"Other checks"):"";
+  const mp=A.manpower?`<section class="card"><h2 class="h">P. Manpower supply</h2><span class="sub">The full testing (attendance count, wages, PF, ESIC, PT, licence headcount) is on screen 4.</span><div class="row"><button class="btn" id="tomp">Open manpower testing</button></div></section>`:"";
+  const ev=`<section class="card"><h2 class="h">Q. Photos and files kept with this voucher${tip("Photos of stamp, challan, LR, gate register etc. are stored inside the company folder, not on the internet.")}</h2>
+   <div class="row"><select id="evt" class="in" style="width:220px">${["Security stamp","Delivery challan","LR / consignment note","E-way bill","Gate register","Goods / site photo","RGP","Other"].map(x=>`<option>${x}</option>`).join("")}</select><input id="evf" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.xlsx,.csv"></div>
+   <div class="row" id="evl">${evHtml()}</div><div id="scanout"></div></section>`;
+  return vhead()+`<section class="card" id="live">${liveHtml()}</section>`+pr+mt+vd+docs+appr+tds+rcm+itc+prep+fr+ent+ben+rgp+cn+adv+oth+(extra.length?chkRows(extra,"Other checks"):"")+mp+ev+saveBar()+
+   `<div class="row" style="justify-content:space-between"><button class="btn2" id="b1">← Back</button><button class="btn" id="to3">Next: Observations →</button></div>`}
+function ewHtml(){const e=S.an&&S.an.calc.eway;if(!e)return '<span class="sub">Tick "E-way bill" on screen 1 to test this.</span>';
+  return `<div class="row"><span class="${e.required?"warn":"ok"}">E-way bill ${e.required?"was required":"was not required"}</span><span class="sub">${esc(e.basis)}</span></div>`}
+function scanShow(r){$("#scanout").innerHTML=`<div class="card" style="background:#F7FAFC"><h2 class="h">Scan assist – suggestion only (${esc(r.engine)})${tip("Text is read on this computer. Check against the paper or PDF yourself; OCR can misread digits.")}</h2>
+  ${r.compare.length?`<table><thead><tr><th>Item</th><th>Seen on invoice</th><th>Zoho / master</th><th></th></tr></thead><tbody>${r.compare.map(c=>`<tr><td>${esc(c.item)}</td><td>${esc(c.seen)}</td><td>${esc(c.zoho)}</td><td><span class="${c.status=="Agrees"?"ok":c.status=="Differs"?"bad":"warn"}">${c.status}</span></td></tr>`).join("")}</tbody></table>
+  <div class="row"><button class="btn2" id="scanuse">Copy IRN seen into the form</button></div>`:`<span class="warn">${esc(r.engine)}</span>`}
+  ${r.excerpt?`<details><summary class="sub">Text read</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(r.excerpt)}</pre></details>`:""}</div>`;
+  const u=$("#scanuse");if(u)u.onclick=()=>{collect();if(r.irn){S.v.vend.irn_no=r.irn;S.v.vend.irn_present="Yes"}toast(r.irn?"IRN copied (see screen 1).":"No IRN was read.")}}
+function evHtml(){return (S.r.ev||[]).map(f=>{const u="/ev/"+encodeURIComponent(S.txn)+"/"+encodeURIComponent(f.file)+"?t="+T,img=/\.(jpe?g|png|gif|webp)$/i.test(f.file);
+  return `<div class="card" style="width:170px;padding:8px;gap:4px">${img?`<a href="${u}" target="_blank"><img src="${u}" style="width:100%;height:100px;object-fit:cover;border-radius:4px"></a>`:`<a href="${u}" target="_blank">Open ${esc(f.name)}</a>`}<span class="sub"><b>${esc(f.tag)}</b> ${esc(f.name)}</span>${/\.(jpe?g|png|pdf|gif|webp)$/i.test(f.file)?`<button class="btn2" data-scan="${esc(f.file)}">Read text (scan assist)</button>`:""}<button class="btnr" data-evd="${esc(f.file)}">Remove</button></div>`}).join("")||'<span class="sub">No file attached.</span>'}
+function v2w(){if(!S.txn)return;
+  document.querySelectorAll("select.st").forEach(s=>s.onchange=()=>{s.closest(".chk").className="chk s-"+s.value.replace(/ /g,"")});
+  const b1=$("#b1");if(b1)b1.onclick=()=>go("voucher1");const t3=$("#to3");if(t3)t3.onclick=()=>go("voucher3");const tm=$("#tomp");if(tm)tm.onclick=()=>go("mp");
+  const pc=$("#pcalc");if(pc)pc.onclick=async()=>{collect();const a=S.v.prepaid||{};const r=await api("prepaid",a.amount||(S.r.doc.amount-S.r.doc.tax),a.start,a.end);
+    $("#pout").innerHTML=r?`<span class="sub">${r.days} days · ₹${inr(r.per_day)} per day</span><table><thead><tr><th>Month</th><th>Days</th><th>Expense ₹</th><th>Prepaid after ₹</th></tr></thead><tbody>${r.rows.map(x=>`<tr><td>${x.month}</td><td>${x.days}</td><td>${inr(x.expense)}</td><td>${inr(x.prepaid_after)}</td></tr>`).join("")}</tbody></table>`:'<span class="bad">Enter a valid amount and period.</span>'};
+  const ef=$("#evf");if(ef)ef.onchange=async()=>{for(const f of ef.files){await api("ev_save",S.txn,val("evt"),f.name,await fileB64(f))}S.r.ev=await api("ev_list",S.txn);$("#evl").innerHTML=evHtml();ef.value="";toast("Attached.")};
+  const el=$("#evl");if(el)el.onclick=async e=>{const sc=e.target.closest("[data-scan]");if(sc){sc.textContent="Reading…";try{const r=await api("scan_file",S.txn,sc.dataset.scan);scanShow(r)}finally{sc.textContent="Read text (scan assist)"}return}
+    const b=e.target.closest("[data-evd]");if(b&&confirm("Remove this file?")){await api("ev_delete",S.txn,b.dataset.evd);S.r.ev=await api("ev_list",S.txn);el.innerHTML=evHtml()}}}
+
+/* ---------- Screen 3 ---------- */
+const FKINDS={"Credit note receivable":["amount","Credit note amount ₹","ref","Vendor communication / reference"],"RCM payment follow-up":["amount","RCM amount ₹","ref","Note"],"Repair / RGP return":["rgp_no","RGP no.","ref","Item / expected return"],
+ "Department query – government benefit":["department","Department","ref","Query"],"Cost-saving idea":["amount","Estimated saving ₹","ref","Idea"],"Nature unclear – query":["ref","Query","amount",""],"Other":["ref","Detail","amount",""]};
+function v3(){
+  if(!S.txn)return vhead();const v=S.v,a=S.an,L=S.r.lists;
+  const ex=a.findings.length?a.findings.map(o=>`<tr><td><b>${esc(o.check)}</b><div class="sub">${esc(o.remark)}</div><span class="${o.source=="auto"?"warn":"sub"}">${o.source=="auto"?"found by rules":"marked by assistant"}</span></td><td>${esc(o.condition)}</td><td>${esc(o.criteria)}</td><td>${esc(o.cause)}</td><td>${esc(o.effect)}</td><td>${esc(o.rec)}</td></tr>`).join(""):`<tr><td colspan=6 class="sub">No finding for this voucher.</td></tr>`;
+  const fmt=j=>Object.entries(j||{}).filter(x=>x[1]!==""&&x[1]!=null).map(x=>esc(x[0])+": "+esc(x[1])).join("; ");
+  const fu=S.r.follow.map(f=>`<tr><td>${esc(f.kind)}</td><td>${esc(f.detail)}<div class="sub">${fmt(f.data_j)}</div></td><td>${esc(f.due)} ${f.overdue?'<span class="bad">overdue</span>':""}</td><td><span class="${f.status=="Open"?"warn":"ok"}">${esc(f.status)}</span><div class="sub">${f.closed_detail_j&&Object.keys(f.closed_detail_j).length?fmt(f.closed_detail_j):esc(f.closed_detail||"")}</div></td>
+   <td>${f.status=="Open"?`<button class="btn2" data-close="${f.id}" data-k="${esc(f.kind)}">Close…</button>`:""}</td></tr>`).join("")||`<tr><td colspan=5 class="sub">No follow-up yet.</td></tr>`;
+  const pc=a.calc.pending_checks||[];
+  return vhead()+(pc.length?`<section class="card"><span class="warn">${pc.length} applicable check(s) not yet checked: ${esc(pc.join("; "))}</span></section>`:"")+
+  `<section class="card"><h2 class="h">Observations (condition · criteria · cause · effect · recommendation)${tip("Drafted from what you entered and from automatic rules. They go to the Excel report unchanged; the auditor can edit the report.")}</h2>
+   <div style="overflow-x:auto"><table><thead><tr><th>Check</th><th>Condition</th><th>Criteria</th><th>Cause</th><th>Effect</th><th>Recommendation</th></tr></thead><tbody>${ex}</tbody></table></div></section>
+   <section class="card"><h2 class="h">Overall remark</h2><textarea class="in" data-f="remark">${esc(v.remark)}</textarea></section>
+   <section class="card"><h2 class="h">Follow-ups for this voucher${tip("Open items appear on screen 5 and turn red when the date passes. Come back, enter the outcome and close.")}</h2>
+   <table><thead><tr><th>Type</th><th>Detail</th><th>Follow up on</th><th>Status / outcome</th><th></th></tr></thead><tbody>${fu}</tbody></table>
+   <datalist id="dlist">${L.departments.map(x=>`<option value="${esc(x)}">`).join("")}</datalist>
+   <div class="g4"><div><label class="lb">Type</label><select id="fk" class="in">${Object.keys(FKINDS).map(k=>`<option>${k}</option>`).join("")}</select></div><div><label class="lb">Follow up on</label><input id="fd" class="in" value="${new Date(Date.now()+30*864e5).toLocaleDateString("en-GB").replace(/\//g,"-")}"></div>
+   <div id="f1"></div><div id="f2"></div><div style="grid-column:span 4"><label class="lb">Detail</label><input id="ft" class="in"></div></div><div class="row"><button class="btn" id="fadd">Add follow-up</button><span class="sub">Credit note: review about a month later, then enter number, date and amount received and close.</span></div></section>`+saveBar()+`<div class="row"><button class="btn2" id="b2">← Back</button></div>`}
+function fform(){const k=$("#fk").value,c=FKINDS[k];const dl=k.startsWith("Department")?'list="dlist"':"";
+  $("#f1").innerHTML=`<label class="lb">${c[1]}</label><input id="fv1" class="in" ${dl}>`;$("#f2").innerHTML=c[3]?`<label class="lb">${c[3]}</label><input id="fv2" class="in">`:""}
+function v3w(){if(!S.txn)return;$("#b2").onclick=()=>go("voucher2");fform();$("#fk").onchange=fform;
+  $("#fadd").onclick=async()=>{const k=val("fk"),c=FKINDS[k],data={};data[c[0]]=val("fv1");if(c[2]&&$("#fv2"))data[c[2]]=val("fv2");
+    await api("add_followup",S.txn,k,val("ft"),val("fd"),data);collect();await refFollow();render()};
+  document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>closeFu(b.dataset.close,b.dataset.k))}
+async function closeFu(id,kind){let o;
+  if(kind.startsWith("Credit note")){const n=prompt("Credit note number received (leave blank if not received):");if(n===null)return;const dt=n?prompt("Credit note date (dd-mm-yyyy):"):"";const am=n?prompt("Credit note amount ₹:"):"";const zd=n?prompt("Zoho document no. of credit note:"):"";const rm=n?"":(prompt("Reason not received:")||"");o={credit_note_no:n,date:dt,amount:am,zoho_doc:zd,not_received_reason:rm}}
+  else if(kind.startsWith("RCM")){const m=prompt("Month RCM was paid (e.g. Nov-2026):");if(m===null)return;o={paid_month:m,amount:prompt("Amount paid ₹:"),zoho_doc:prompt("Zoho document no.:")}}
+  else if(kind.startsWith("Repair")){const d=prompt("Date item returned (dd-mm-yyyy):");if(d===null)return;o={returned_on:d,remark:prompt("Remark (condition, gate pass in):")}}
+  else if(kind.startsWith("Department")){const a=prompt("Answer received from department:");if(a===null)return;o={answer:a,benefit_passed_on:prompt("Benefit passed on? (Yes / No / Not applicable)")}}
+  else{o=prompt("Outcome:");if(o===null)return}
+  await api("close_followup",id,o);if(S.txn){collect();await refFollow()}render()}
+
+/* ---------- Manpower ---------- */
+const MPCHK=[["welfare","Welfare / uniform / PPE billed only as allowed"],["rate_dates","Rates changed from the effective date if revised"],["paymode","Wages paid through bank"],["tds_gst","TDS and GST on the manpower bill correct"],["category_mix","Category billed matches work done (appointment letters)"],["gate","Gate / biometric log agrees with attendance"]];
+async function mpLoad(){if(!S.txn)return;if(!S.mp){S.mp=await api("mp_get",S.txn);S.mp.hdr=S.mp.hdr||{};S.mp.cats=S.mp.cats||[];S.mp.manual=S.mp.manual||{};if(!S.mp.hdr.service_month&&S.r.doc.date){const p=S.r.doc.date.split("-");S.mp.hdr.service_month=p[0]+"-"+p[1]}render()}}
+function mcollect(){if(!S.mp)return;document.querySelectorAll("[data-m]").forEach(e=>sp(S.mp,e.dataset.m,e.value));
+  document.querySelectorAll("[data-mc]").forEach(e=>{const[i,k]=e.dataset.mc.split(":");S.mp.cats[+i][k]=e.value})}
+function mf(path,l,o={}){const v=gp(S.mp,path);return `<div><label class="lb">${esc(l)}${o.tip?tip(o.tip):""}</label>${o.opts?`<select class="in" data-m="${path}">${o.opts.map(x=>`<option value="${esc(x[0])}" ${String(v==null?o.def:v)==x[0]?"selected":""}>${esc(x[1])}</option>`).join("")}</select>`:`<input class="in" data-m="${path}" placeholder="${esc(o.ph||"")}" value="${esc(v==null?"":v)}">`}</div>`}
+const MPSLOTS=[["po","Agreement / purchase order","PO no., headcount approved, service charge %, rate of each category"],["ses","Service entry note","Days certified by the department for each category"],["inv","Invoice","Service month, days and rate billed per category, service charge, overtime hours"],["lic","Labour licence","Licence no., maximum workmen, validity dates"],["pf","PF challan","Challan total and date of deposit"],["esic","ESIC challan","Challan total and date of deposit"],["pt","Professional tax challan","Challan total and date of deposit"],["other","Other documents","PR, appointment letters, registrations, anything else. Kept with the voucher; a licence or challan inside is recognised."]];
+function mpLine(d){return `<div class="sub" style="margin:4px 0;${d.ok?"":"color:#A3201A"}">${d.ok?"✔":"⚠"} <b>${esc(d.file)}</b>${d.label&&d.slot!=="xl"?" – read as "+esc(d.label.toLowerCase()):(d.label?" – "+esc(d.label):"")}${(d.info||[]).length?" · "+d.info.map(esc).join(" · "):""}${(d.filled||[]).length?`<br>&nbsp;&nbsp;Filled: ${d.filled.map(esc).join(", ")}`:(d.ok&&d.slot!=="xl"&&d.slot!=="other"?`<br><span style="color:#9A5B00">&nbsp;&nbsp;Nothing could be picked out of this file – open "Values read from the documents" below and type them.</span>`:"")}${(d.warn||[]).map(w=>`<br><span style="color:#9A5B00">&nbsp;&nbsp;⚠ ${esc(w)}</span>`).join("")}</div>`}
+function mpUp(mp){const docs=mp.docs||[];const known=MPSLOTS.map(s=>s[0]);
+  const box=s=>{const ds=docs.filter(d=>d.slot!=="xl"&&(d.slot===s[0]||(s[0]==="other"&&!known.includes(d.slot))));
+    return `<div style="flex:1 1 300px;border:1px solid #D9E0E7;border-radius:10px;padding:12px 14px"><b>${esc(s[1])}</b>${ds.length?` <span class="ok">✔ ${ds.length}</span>`:""}<div class="sub" style="margin:3px 0 8px">${esc(s[2])}</div>
+    <div style="margin:0 0 10px"><label class="btn2" for="mpd_${s[0]}">Choose file${s[0]==="other"?"s":""}</label><input id="mpd_${s[0]}" type="file" multiple accept=".pdf,.png,.jpg,.jpeg" style="display:none"></div>${ds.map(mpLine).join("")}</div>`};
+  return `<section class="card"><h2 class="h">Upload the contractor's documents${tip("Add each document in its box, or press 'Upload all documents at once' and pick every file together: the tool recognises each one, reads it and fills the values below. Text PDFs are read directly; photos and scanned PDFs need Tesseract OCR. What was read is shown under each file. Nothing needs typing unless a reading is wrong.")}</h2>
+  <div class="row"><label class="btn" for="mpall">Upload all documents at once (PDF, photo, Excel)</label><input id="mpall" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.xlsx" style="display:none"><span class="sub">The tool finds out by itself which file is which, including the attendance, payroll, PF and ESIC lists and the employee master.</span></div>
+  <div class="row" style="align-items:stretch;margin-top:10px">${MPSLOTS.map(box).join("")}</div></section>`}
+async function mpUpload(files,kind){if(!files.length||!S.txn)return;mcollect();await api("mp_save",S.txn,S.mp);let bad=0;
+  for(let i=0;i<files.length;i++){toast("Reading "+(i+1)+" of "+files.length+": "+files[i].name);try{await api("mp_doc",S.txn,kind,files[i].name,await fileB64(files[i]))}catch(e){bad++}}
+  S.mp=await api("mp_get",S.txn);S.mp.hdr=S.mp.hdr||{};S.mp.cats=S.mp.cats||[];S.mp.manual=S.mp.manual||{};toast(files.length-bad+" file(s) added and read."+(bad?" "+bad+" could not be added.":""),bad>0);render()}
+function mpV(){
+  if(!S.txn)return vhead();if(!S.mp)return vhead()+`<section class="card"><span class="sub">Loading…</span></section>`;const mp=S.mp;
+  const cats=mp.cats.map((c,i)=>`<tr>${["name","po_rate","inv_rate","declared_days","billed_days","min_wage"].map(k=>`<td><input class="in" data-mc="${i}:${k}" value="${esc(c[k]==null?"":c[k])}" style="min-width:${k=="name"?150:90}px"></td>`).join("")}<td><button class="btnr" data-cd="${i}">✕</button></td></tr>`).join("");
+  const up=(id,t)=>`<label class="btn2" for="${id}">${t}</label><input id="${id}" type="file" accept=".xlsx" style="display:none">`;
+  const yn=[["Yes","OK"],["OK","OK"]];
+  return vhead()+mpUp(mp)+`<details id="mpvals" ${S.mpopen?"open":""} style="margin:0 0 16px"><summary class="btn2" style="display:inline-block;cursor:pointer;list-style:none">Values read from the documents – open only to check or correct a reading</summary><div style="margin-top:14px"><section class="card"><h2 class="h">Manpower supply – contract and licence${tip("Enter what the invoice and agreement say, then load the contractor's attendance and payroll Excel files. The tool counts attendance itself and compares with what the auditee declared.")}</h2>
+  <div class="g4">${mf("hdr.service_month","Service month (yyyy-mm)",{ph:"2026-10"})}${mf("hdr.agreement","Agreement / PO no.")}${mf("hdr.licence_no","Labour licence no.")}${mf("hdr.licence_limit","Licence limit (workers)")}
+  ${mf("hdr.licence_basis","Licence test basis",{opts:[["max_day","Each day's headcount vs limit (recommended)"],["distinct","Total different individuals in month"]],def:"max_day",tip:"Example: licence for 30 and 40 different people worked in the month, but never more than 30 on any day → not a violation on the daily basis."})}
+  ${mf("hdr.rate_basis","Rate used for reconciliation",{opts:[["po","Final agreed PO rate (min wage + allowance)"],["invoice","Rate on invoice"]],def:"po"})}${mf("hdr.approved_headcount","Headcount approved in PO")}${mf("hdr.svc_pct","Service charge % as per PO")}
+  ${mf("hdr.svc_billed","Service charge billed ₹")}${mf("hdr.ot_hours_billed","Overtime hours billed")}${mf("hdr.wages_paid_on","Wages paid on (dd-mm-yyyy)")}<div></div></div></section>
+  <section class="card"><h2 class="h">Categories${tip("One row per category. Declared days = what the auditee says; billed days and invoice rate come from the invoice; PO rate is the final agreed rate. Minimum wage is optional.")}</h2>
+  <div style="overflow-x:auto"><table><thead><tr><th>Category</th><th>PO rate ₹/day</th><th>Invoice rate ₹/day</th><th>Declared days</th><th>Billed days</th><th>Min wage ₹/day</th><th></th></tr></thead><tbody>${cats}</tbody></table></div>
+  <div class="row"><button class="btn2" id="catadd">+ Add category</button></div></section>
+  <section class="card"><h2 class="h">Statutory payments${tip("Due dates for wages, PF and ESIC come from Admin settings. Professional tax due date is typed by you because it differs by state and employer.")}</h2>
+  <div class="g4">${mf("hdr.pf_challan_total","PF challan total ₹")}${mf("hdr.pf_paid_on","PF deposited on")}${mf("hdr.esic_challan_total","ESIC challan total ₹")}${mf("hdr.esic_paid_on","ESIC deposited on")}
+  ${mf("hdr.pt_challan_total","PT challan total ₹")}${mf("hdr.pt_due","PT due date (you enter)")}${mf("hdr.pt_paid_on","PT deposited on")}<div></div></div></section>
+  </div></details><section class="card"><h2 class="h">Load the contractor's files${tip("Attendance: emp_id, name, category, optional uan / bank_account, columns 1…31 with P / A / WO / H (or HD for half day), optional ot_hours. Payroll: emp_id, name, category, days_paid, rate, gross, pf_employee, pf_employer, esic_employee, esic_employer, pt, net_paid, paid_on, uan, bank_account, mode. PF / ESIC lists: one column of emp_id or UAN; if the PF file also has a column epf_contribution_ee, each member's amount is compared with payroll. Employee master: emp_id, name, category, agreed_daily_wage (minimum wage agreed with the vendor), optional uan, ip_number, date_of_joining.")}</h2>
+  <div class="row">${up("mpa","Attendance (.xlsx)")}${up("mpp","Payroll (.xlsx)")}${up("mpf","PF ECR list (.xlsx)")}${up("mpe","ESIC list (.xlsx)")}${up("mpm","Employee master – agreed wages (.xlsx)")}</div>
+  ${(mp.docs||[]).filter(d=>d.slot==="xl").map(mpLine).join("")}<span class="sub">Loaded: attendance ${(mp.att||[]).length} · payroll ${(mp.pay||[]).length} · PF list ${(mp.pf_ids||[]).length} · ESIC list ${(mp.esic_ids||[]).length} · employee master ${(mp.emp_master||[]).length}</span></section>
+  <section class="card"><h2 class="h">Other checks to mark by hand</h2>${MPCHK.map(c=>{const x=(mp.manual[c[0]]||{status:"Not checked",remark:""});return `<div class="chk"><div>${esc(c[1])}</div><select class="in" data-m="manual.${c[0]}.status">${S.st.meta.status.map(s=>`<option ${x.status==s?"selected":""}>${s}</option>`).join("")}</select><input class="in" data-m="manual.${c[0]}.remark" value="${esc(x.remark)}" placeholder="Remark"></div>`}).join("")}</section>
+  <section class="card"><div class="row"><button class="btn" id="mprun">Run reconciliation</button><span class="sub">Sheets show every line with OK or Issue and the exact issue. The same sheets go into the Excel report.</span></div></section><div id="mpout"></div>`+saveBar()}
+function mtable(t,h,rows,only){const R=only?rows.filter(r=>r[h.length-2]!="OK"&&r[h.length-2]!="Not checked"):rows;
+  return `<section class="card"><h2 class="h">${t}</h2><div style="overflow-x:auto;max-height:420px"><table><thead><tr>${h.map(x=>`<th>${esc(x)}</th>`).join("")}</tr></thead><tbody>${R.map(r=>`<tr>${r.map((c,i)=>`<td class="${i==h.length-1?"":""}">${(i==h.length-2&&(c=="Issue"||c=="OK"||c=="Not checked"))?`<span class="${c=="OK"?"ok":c=="Issue"?"bad":"warn"}">${c}</span>`:esc(typeof c=="number"?(Number.isInteger(c)?c:inr(c)):c)}</td>`).join("")}</tr>`).join("")||`<tr><td colspan=${h.length} class="sub">Nothing to show.</td></tr>`}</tbody></table></div></section>`}
+function mpShow(rec,only){const h=rec.heads,s=rec.stats;
+  $("#mpout").innerHTML=`<div class="row"><div class="tile"><b>${s.employees}</b><span>Individuals</span></div><div class="tile"><b>${s.register_days}</b><span>Days counted from register</span></div><div class="tile"><b>₹${inr(s.excess)}</b><span>Excess billed (days ₹${inr(s.days_excess)} + rate ₹${inr(s.rate_excess)})</span></div><div class="tile"><b>${s.licence_days_over}</b><span>Days above licence limit</span></div><div class="tile"><b>${s.wage_issues}</b><span>Workers with wage differences</span></div></div>
+  <label class="ck ${only?"on":""}" id="monly"><span>Show only lines with Issue</span></label>`+
+  mtable("1. Attendance count: category-wise (register vs declared vs payroll vs billed)",h.s1,rec.s1,false)+mtable("2. Employee-wise: register vs payroll vs wages paid",h.s2,rec.s2,only)+mtable("3a. PF / ESIC / PT totals vs challan and due dates",h.s3_tot,rec.s3_tot,false)+mtable("3b. Employee-wise PF / ESIC presence",h.s3,rec.s3,only)+mtable("4. Licence headcount – day by day",h.s4,rec.s4,only)+mtable("5. Other checks",h.s5,rec.s5,false);
+  $("#monly").onclick=()=>{S.monly=!S.monly;mpShow(rec,S.monly)}}
+function mpw(){if(!S.txn||!S.mp)return;
+  MPSLOTS.forEach(s=>{const el=$("#mpd_"+s[0]);if(el)el.onchange=async e=>{await mpUpload([...e.target.files],s[0])}});
+  const al=$("#mpall");if(al)al.onchange=async e=>{await mpUpload([...e.target.files],"auto")};
+  const dv=$("#mpvals");if(dv)dv.ontoggle=()=>{S.mpopen=dv.open};
+  $("#catadd").onclick=()=>{mcollect();S.mp.cats.push({name:"",po_rate:"",inv_rate:"",declared_days:"",billed_days:"",min_wage:""});render()};
+  document.querySelectorAll("[data-cd]").forEach(b=>b.onclick=()=>{mcollect();S.mp.cats.splice(+b.dataset.cd,1);render()});
+  [["mpa","att"],["mpp","pay"],["mpf","pf"],["mpe","esic"],["mpm","emp"]].forEach(([id,k])=>{$("#"+id).onchange=async e=>{const f=e.target.files[0];if(!f)return;mcollect();await api("mp_save",S.txn,S.mp);
+    const r=await api("mp_import",S.txn,k,f.name,await fileB64(f));S.mp=await api("mp_get",S.txn);toast(r.n+" rows read.");render()}});
+  $("#mprun").onclick=async()=>{mcollect();try{const rec=await api("mp_reconcile",S.txn,S.mp);S.rec=rec;mpShow(rec,S.monly)}catch(e){}}}
+
+/* ---------- Follow-ups page ---------- */
+function folV(){return `<section class="card"><h2 class="h">RCM to update${tip("Vouchers where RCM applies. Enter the month paid, amount and Zoho document number when known; the finding clears automatically.")}</h2><div id="rcml"></div></section>
+ <section class="card"><h2 class="h">Open follow-ups (credit notes, RGP, department queries, cost-saving, unclear nature)</h2><div id="fol2"></div></section>
+ <section class="card"><h2 class="h">Advances – ageing${tip("Outstanding advance = advance less adjustment recorded. Over-limit days are set in Admin.")}</h2><div id="advl"></div></section>`}
+async function folLoad(){
+  const rc=await api("rcm_list");$("#rcml").innerHTML=`<table><thead><tr><th>Vendor</th><th>Invoice</th><th>Date</th><th>RCM ₹</th><th>Month paid</th><th>Amount paid ₹</th><th>Zoho doc no.</th><th></th></tr></thead><tbody>${rc.map(x=>`<tr data-r="${esc(x.txn)}"><td>${esc(x.vendor)}</td><td>${esc(x.inv)}</td><td>${esc(x.date)}</td><td><input class="in" data-k="amount" value="${esc(x.rcm_amount)}" style="width:100px"></td><td><input class="in" data-k="paid_month" value="${esc(x.paid_month)}" style="width:100px"></td><td><input class="in" data-k="paid_amount" value="${esc(x.paid_amount)}" style="width:110px"></td><td><input class="in" data-k="zoho_doc" value="${esc(x.zoho_doc)}" style="width:150px"></td><td>${x.done?'<span class="ok">Done</span> ':'<span class="warn">Pending</span> '}<button class="btn2" data-sv="1">Update</button></td></tr>`).join("")||'<tr><td colspan=8 class="sub">No voucher is marked RCM yet.</td></tr>'}</tbody></table>`;
+  $("#rcml").onclick=async e=>{const b=e.target.closest("[data-sv]");if(!b)return;const tr=b.closest("tr"),f={};tr.querySelectorAll("[data-k]").forEach(i=>f[i.dataset.k]=i.value);await api("rcm_update",tr.dataset.r,f);toast("RCM updated.");folLoad()};
+  const fo=await api("followups",true),fm=j=>Object.entries(j||{}).filter(x=>x[1]).map(x=>esc(x[0])+": "+esc(x[1])).join("; ");
+  $("#fol2").innerHTML=`<table><thead><tr><th>Vendor</th><th>Invoice</th><th>Type</th><th>Detail</th><th>Follow up on</th><th></th></tr></thead><tbody>${fo.map(f=>`<tr><td>${esc(f.vendor)}</td><td>${esc(f.invoice_no)}</td><td>${esc(f.kind)}</td><td>${esc(f.detail)}<div class="sub">${fm(f.data_j)}</div></td><td>${esc(f.due)} ${f.overdue?'<span class="bad">overdue</span>':""}</td><td><button class="btn2" data-o="${esc(f.txn_id)}">Open voucher</button> <button class="btn2" data-c="${f.id}" data-k="${esc(f.kind)}">Close…</button></td></tr>`).join("")||'<tr><td colspan=6 class="sub">None open.</td></tr>'}</tbody></table>`;
+  $("#fol2").onclick=async e=>{const o=e.target.closest("[data-o]"),c=e.target.closest("[data-c]");if(o){await loadVoucher(o.dataset.o);S.page="voucher3";render()}else if(c){await closeFu(c.dataset.c,c.dataset.k)}};
+  const ad=await api("advances");$("#advl").innerHTML=`<table><thead><tr><th>Vendor</th><th>Document</th><th>Date</th><th>Advance ₹</th><th>Adjusted ₹</th><th>Outstanding ₹</th><th>Age (days)</th><th>Bucket</th></tr></thead><tbody>${ad.map(a=>`<tr class="pick" data-t="${esc(a.txn)}"><td>${esc(a.vendor)}</td><td>${esc(a.inv)}</td><td>${esc(a.date)}</td><td>${inr(a.amount)}</td><td>${inr(a.adjusted)}</td><td>${inr(a.outstanding)}</td><td>${a.age==null?"":a.age}</td><td>${a.over?'<span class="bad">'+esc(a.bucket)+"</span>":esc(a.bucket)}</td></tr>`).join("")||'<tr><td colspan=8 class="sub">No advance vouched yet. Choose nature “Advance payment to vendor” on screen 1.</td></tr>'}</tbody></table>`;
+  $("#advl").onclick=async e=>{const r=e.target.closest("[data-t]");if(r){await loadVoucher(r.dataset.t);S.page="voucher2";render()}}}
+
+/* ---------- Register & coverage ---------- */
+function regV(){return `<div class="row" id="kp"></div><section class="card"><h2 class="h">Coverage by document type${tip("Posted = documents in the Zoho GL. Vouched = completed. Pending = supporting documents not received.")}</h2><div id="cov"></div></section>
+ <section class="card"><h2 class="h">Coverage month-wise</h2><div id="covm"></div></section>
+ <section class="card"><div class="row" style="justify-content:space-between"><h2 class="h">Vouching register</h2><div class="row"><label class="lb" style="margin:0">Show</label><select id="rf" class="in" style="width:200px">${["All","Not vouched","In progress","Pending documents","Completed"].map(o=>`<option ${S.rf==o?"selected":""}>${o}</option>`).join("")}</select></div></div>
+ <div id="reg" style="overflow-x:auto"></div><span class="sub">Click a row to open it for vouching.</span></section>`}
+async function regLoad(){const f=S.rf||"All";const r=await api("register",f);let tp=0,td=0,tn=0,ta=0,tda=0;
+  r.coverage.forEach(c=>{tp+=c.n;td+=c.done;tn+=c.pend;ta+=c.amt||0;tda+=c.damt||0});
+  $("#kp").innerHTML=[["Posted",tp],["Vouched",td],["Pending documents",tn],["Not yet vouched",tp-td-tn],["Posted value ₹",inr(ta)],["Vouched value ₹",inr(tda)],["Open follow-ups",r.open_follow]].map(k=>`<div class="tile"><b>${k[1]}</b><span>${k[0]}</span></div>`).join("");
+  $("#cov").innerHTML=`<table><thead><tr><th>Type</th><th>Posted</th><th>Vouched</th><th>Pending docs</th><th>Not yet vouched</th><th>Posted ₹</th><th>Vouched ₹</th></tr></thead><tbody>${r.coverage.map(c=>`<tr><td>${esc(c.t)}</td><td>${c.n}</td><td>${c.done}</td><td>${c.pend}</td><td>${c.n-c.done-c.pend}</td><td>${inr(c.amt)}</td><td>${inr(c.damt)}</td></tr>`).join("")||'<tr><td colspan=7 class="sub">Import a Zoho GL on screen 8.</td></tr>'}</tbody></table>`;
+  const cm=await api("coverage_month");$("#covm").innerHTML=`<table><thead><tr><th>Month</th><th>Posted</th><th>Vouched</th><th>Pending docs</th><th>Not yet vouched</th><th>Posted ₹</th></tr></thead><tbody>${cm.map(c=>`<tr><td>${esc(c.m||"No date")}</td><td>${c.n}</td><td>${c.done}</td><td>${c.pend}</td><td>${c.n-c.done-c.pend}</td><td>${inr(c.amt)}</td></tr>`).join("")}</tbody></table>`;
+  $("#reg").innerHTML=`<table><thead><tr><th>Vendor</th><th>Invoice</th><th>Date</th><th>Amount ₹</th><th>Type</th><th>Status</th></tr></thead><tbody>${r.rows.map(x=>`<tr class="pick" data-t="${esc(x.txn_id)}"><td>${esc(x.vendor)}</td><td>${esc(x.invoice_no)}</td><td>${esc(x.date)}</td><td>${inr(x.amount)}</td><td>${esc(x.doc_type)}</td><td><span class="${x.vstatus=="Completed"?"ok":x.vstatus=="Not vouched"?"sub":"warn"}">${esc(x.vstatus)}</span></td></tr>`).join("")}</tbody></table>`;
+  $("#reg").onclick=async e=>{const r=e.target.closest("[data-t]");if(r){await loadVoucher(r.dataset.t);S.page="voucher1";render()}};
+  $("#rf").onchange=e=>{S.rf=e.target.value;regLoad()}}
+
+/* ---------- Reports ---------- */
+async function repV(){return ""}
+function repV2(){const m=S.st.meta;return `<section class="card"><h2 class="h">Report window – parameters${tip("Filters apply to every report selected below. Leave blank for everything.")}</h2>
+ <div class="g4"><div><label class="lb">Posting date from</label><input id="rfrom" class="in" placeholder="dd-mm-yyyy"></div><div><label class="lb">to</label><input id="rto" class="in" placeholder="dd-mm-yyyy"></div>
+ <div><label class="lb">Vendor</label><input id="rven" class="in" list="vlist2" placeholder="All"></div><div><label class="lb">Nature of invoice</label><select id="rnat" class="in"><option value="">All</option>${m.natures.map(n=>`<option>${esc(n)}</option>`).join("")}</select></div>
+ <div><label class="lb">Amount at least ₹</label><input id="rmin" class="in"></div><div><label class="lb">Vouching status</label><select id="rst" class="in">${["All","Not vouched","In progress","Pending documents","Completed"].map(o=>`<option>${o}</option>`).join("")}</select></div></div><datalist id="vlist2"></datalist></section>
+ <section class="card"><h2 class="h">Reports${tip("Each report is an Excel file with protected sheets that opens only with the password. Findings use condition, criteria, cause, effect and recommendation.")}</h2>
+ <div class="g2">${m.reports.filter(r=>r[0]!="missing").map(r=>`<label class="ck ${["coverage","exceptions"].includes(r[0])?"on":""}" data-r="${r[0]}"><span>${esc(r[1])}</span></label>`).join("")}</div></section>
+ <section class="card"><h2 class="h">Missing document numbers (to spot deleted entries)${tip("A gap in a running series may mean an entry was deleted in Zoho. Zoho's 19-digit ID has natural gaps, so use a gap-free series such as journal or bill numbers, then confirm in Zoho's activity log.")}</h2>
+ <label class="ck" data-r="missing"><span>Include this report</span></label>
+ <div class="g3"><div><label class="lb">Number pattern (regex with one group)</label><input id="mp" class="in" value="(\\d+)$"></div><div><label class="lb">From</label><input id="ml" class="in" value="1"></div><div><label class="lb">To</label><input id="mh" class="in" value="100"></div></div></section>
+ <section class="card"><h2 class="h">Protect the Excel report?${tip("Yes: sheets are locked and the file opens only with the password you type here. No: a normal Excel file anyone can open and edit. The password is not stored anywhere, so note it down.")}</h2>
+ <div class="g3"><div><label class="lb">Protection</label><select id="rprot" class="in"><option value="no">No – plain Excel file</option><option value="yes">Yes – password protected</option></select></div><div id="rpwbox" style="display:none"><label class="lb">Password for this report (min 4 characters)</label><input id="rpw" class="in" type="text" autocomplete="off"></div></div></section>
+ <section class="card"><div class="row"><button class="btn" id="gen">Generate Excel report</button><span id="rmsg" class="sub"></span></div></section>`}
+async function repLoad(){const L=await api("lists");$("#vlist2").innerHTML=L.vendors.map(x=>`<option value="${esc(x)}">`).join("");
+  document.querySelectorAll("[data-r]").forEach(c=>c.onclick=()=>c.classList.toggle("on"));
+  $("#rprot").onchange=()=>{$("#rpwbox").style.display=$("#rprot").value=="yes"?"":"none"};
+  $("#gen").onclick=async()=>{const keys=[...document.querySelectorAll("[data-r].on")].map(c=>c.dataset.r).filter(k=>k!="missing");const miss=$('[data-r="missing"]').classList.contains("on");
+    if(!keys.length&&!miss)return toast("Select at least one report.",true);
+    const f={from:val("rfrom"),to:val("rto"),vendor:val("rven"),nature:val("rnat"),min:val("rmin"),status:val("rst")};
+    const prot=$("#rprot").value=="yes",pw=val("rpw");if(prot&&pw.length<4)return toast("Type a password of at least 4 characters, or choose No protection.",true);
+    const r=await api("make_report",keys,miss?{pattern:val("mp"),lo:val("ml"),hi:val("mh")}:null,f,prot,pw);$("#rmsg").innerHTML="Saved: "+esc(r.path)+(r.protected?" · password protected (use the password you typed)":" · not protected");toast("Report created in the Reports folder.")}}
+
+/* ---------- Data ---------- */
+function dataV(){const b=(id,t,h)=>`<section class="card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:14px"><label class="btn" for="${id}">${t}</label><input id="${id}" type="file" style="display:none"><span class="sub">${h}</span><span class="dst" id="st_${id}" style="margin-left:auto;font-weight:700;font-size:13px"></span></section>`;
+ return b("fgl","Import Zoho GL dump (.xlsx)","Columns needed: date, transaction_id, transaction_type, account_name, entity_number, debit, credit, contact_name. Can be repeated; existing vouching is kept.")+
+ b("fven","Import Vendor Master (.xlsx)","Columns: vendor_name, gstin, pan, msme, tds_section, payment_terms_days")+
+ b("fglc","Import GL list / GL Codes (.xlsx)","Columns: account name (or code), type (e.g. Capital / Expense), remarks. Used to check GL correctness and capital vs revenue.")+
+ b("fdoa","Import Delegation of Authority (.xlsx) – when available","Columns: from amount, to amount, level / approver. Until uploaded, approval level is not tested.")+
+ `<section class="card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:14px"><button class="btn" id="fexp">Export my vouching file</button><span class="sub">Saved in the company's Exports folder; copy it to another laptop.</span></section>`+
+ b("fimp","Import a vouching file (.json)","Merges work done elsewhere; the newer entry wins. Company name must match.")+`<span class="sub">Blank Excel templates are in the company's Templates folder.</span>`}
+document.addEventListener("change",async e=>{const id=e.target.id,f=e.target.files&&e.target.files[0];if(!f)return;
+  const m={fgl:["import_gl","documents read"],fven:["import_vendors","vendors read"],fimp:["import_vouching","records added or updated"],fglc:["import_glcodes","GL accounts read"],fdoa:["import_doa","bands read"]}[id];if(!m)return;
+  const r=await api(m[0],f.name,await fileB64(f));toast(r.n+" "+m[1]+".");e.target.value="";dstat()});
+async function dstat(){if(S.page!="data")return;try{const d=await api("data_status");for(const k in d){const el=document.getElementById("st_"+k);if(!el)continue;
+  el.innerHTML=d[k].n?`<span class="ok">✔ Uploaded successfully – ${d[k].n} record(s) in the tool${d[k].ts?" · last import "+esc(d[k].ts):""}</span>`:'<span class="warn">Not uploaded yet</span>'}}catch(e){}}
+document.addEventListener("click",async e=>{if(e.target.id=="fexp"){const r=await api("export_vouching");toast(r.n+" records saved to "+r.path)}});
+
+/* ---------- Admin ---------- */
+function admV(){return `<section class="card"><h2 class="h">Add user (no self sign-up)${tip("Super Admin creates every user. The user must change the temporary password at first login.")}</h2>
+ <div class="g4"><div><label class="lb">User name</label><input id="au" class="in"></div><div><label class="lb">Role</label><select id="ar" class="in">${S.st.meta.roles.map(r=>`<option>${r}</option>`).join("")}</select></div>
+ <div><label class="lb">Temporary password</label><input id="ap" class="in"></div><div style="align-self:end"><button class="btn" id="aadd">Add user</button></div></div>
+ <table><thead><tr><th>Right</th><th>Super Admin</th><th>Auditor</th><th>Assistant</th></tr></thead><tbody>${[["Vouch and save","✓","✓","✓"],["Change a completed vouching","✓","✓","✗"],["Reports","✓","✓","✓"],["Import GL / vendor / DoA","✓","✓","✓"],["Edit lists and settings","✓","✗","✗"],["Add users, reset passwords","✓","✗","✗"],["Delete company","✓","✗","✗"]].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></section>
+ <section class="card"><h2 class="h">Settings used in tests${tip("Changing these changes the rules for the whole company. Confirm e-way bill limit and TDS rates with your senior.")}</h2><div class="g4" id="setg"></div>
+ <div class="g3"><div><label class="lb">Nature-of-invoice list (one per line; blank = standard 31)</label><textarea id="s_natures" class="in" style="height:180px"></textarea></div>
+ <div><label class="lb">Departments (one per line)</label><textarea id="s_departments" class="in" style="height:180px"></textarea></div>
+ <div><label class="lb">TDS table: code | label | rate % | reference | single-payment threshold | yearly threshold</label><textarea id="s_tds_table" class="in" style="height:180px"></textarea><button class="btn2" id="tdsdef" type="button">Load standard Income-tax Act 2025 table</button></div></div>
+ <div class="g2"><div><label class="lb">E-way bill limits for movement within a state: state code | name | limit ₹ (states not listed use the inter-state limit)</label><textarea id="s_eway_states" class="in" style="height:100px"></textarea><button class="btn2" id="ewdef" type="button">Load standard (Maharashtra, West Bengal)</button></div><div></div></div>
+ <div class="row"><button class="btn" id="sset">Save settings</button></div></section>
+ <section class="card"><h2 class="h">Users</h2><div id="ul"></div></section><section class="card"><h2 class="h">Audit trail</h2><div id="al" style="overflow-x:auto"></div></section>`}
+const SETL={split_days:"Split-invoice window (days)",split_threshold:"Split threshold ₹",itc_days:"ITC days",msme_days:"MSME days",irn_threshold:"E-invoice limit ₹ (vendor billing)",rate_dev_pct:"Rate change % to flag",eway_inter:"E-way bill limit ₹ – inter-state",tesseract_path:"Tesseract program path (blank = auto-find)",advance_days:"Advance outstanding days",wage_due_day:"Wage due day of next month",pf_due_day:"PF due day",esic_due_day:"ESIC due day",pt_due_day:"Professional tax due day"};
+async function admLoad(){const s=await api("settings");
+  $("#setg").innerHTML=Object.keys(SETL).map(k=>`<div><label class="lb">${SETL[k]}</label><input class="in" data-s="${k}" value="${esc(s[k])}"></div>`).join("");
+  $("#s_natures").value=s.natures||"";$("#s_departments").value=s.departments||"";$("#s_tds_table").value=s.tds_table||"";$("#s_eway_states").value=s.eway_states||"";$("#tdsdef").onclick=async()=>{$("#s_tds_table").value=await api("tds_default")};$("#ewdef").onclick=async()=>{$("#s_eway_states").value=await api("eway_default")};
+  $("#sset").onclick=async()=>{const o={};document.querySelectorAll("[data-s]").forEach(i=>o[i.dataset.s]=i.value);o.natures=val("s_natures");o.departments=val("s_departments");o.tds_table=val("s_tds_table");o.eway_states=val("s_eway_states");await api("settings",o);S.st=await api("state");S.st.mustChange=false;toast("Settings saved.")};
+  const u=await api("users");$("#ul").innerHTML=`<table><thead><tr><th>User</th><th>Role</th><th>Locked</th><th></th></tr></thead><tbody>${u.map(x=>`<tr><td>${esc(x.username)}</td><td>${esc(x.role)}</td><td>${x.locked?'<span class="bad">Locked</span>':""}</td><td><button class="btn2" data-rs="${esc(x.username)}">Reset / unlock</button></td></tr>`).join("")}</tbody></table>`;
+  const a=await api("audit");$("#al").innerHTML=`<table><thead><tr><th>#</th><th>When</th><th>User</th><th>Action</th></tr></thead><tbody>${a.map(x=>`<tr><td>${x.id}</td><td>${esc(x.ts)}</td><td>${esc(x.user)}</td><td>${esc(x.action)} ${esc(x.detail)}</td></tr>`).join("")}</tbody></table>`;
+  $("#aadd").onclick=async()=>{await api("add_user",val("au"),val("ar"),val("ap"));toast("User added.");admLoad()};
+  document.querySelectorAll("[data-rs]").forEach(b=>b.onclick=async()=>{const p=prompt("New temporary password for "+b.dataset.rs+" (8+ chars, letters and digits):");if(p){await api("reset_user",b.dataset.rs,p);toast("Reset.");admLoad()}})}
+boot();
+</script></body></html>
