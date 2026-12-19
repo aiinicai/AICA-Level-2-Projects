@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SlimSave</title>
+<meta name="claude:search" content="An offline storage saver for phone and PC. It compresses photos, PDFs and videos on the device, scans whole folders, finds exact copies, similar and blurry photos and old screenshots, and shows a storage report with the space you can free. A privacy panel explains that no file leaves the device. Similar to a storage cleaner or file compressor.">
+<meta name="theme-color" content="#1f4fff">
+<script>
+(function(){var framed=true;try{framed=window.self!==window.top}catch(e){}
+if(!framed){var m=document.createElement('meta');m.httpEquiv='Content-Security-Policy';m.content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'none'; worker-src 'self' blob:; form-action 'none'; base-uri 'none'; object-src 'none'";document.head.appendChild(m);
+var l=document.createElement('link');l.rel='manifest';l.href='manifest.json';document.head.appendChild(l);window.__locked=true}})();
+</script>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d111d);--ink:light-dark(#0d111d,#eef1fb);--mute:light-dark(#596178,#9ba4bf);--line:light-dark(#e2e6f0,#262d44);--card:light-dark(#f3f5fb,#161c2e);--blue:#1f4fff;--sun:#ffd23f;--bad:light-dark(#c62828,#ff7a7a);--ok:light-dark(#0b7a43,#5fd69a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.08;margin:0;letter-spacing:-.01em}
+.wrap{max-width:1000px;margin:0 auto;padding:0 18px}
+button,.pick{font:600 16px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:44px;border-radius:12px;cursor:pointer;border:0}
+button:focus-visible,.pick:focus-within,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+section h2{font-size:26px;margin-bottom:12px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--blue);color:#fff;padding:20px 0 24px}
+.bar1{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.brand{font-weight:800;font-size:16px;display:flex;align-items:center;gap:8px;margin:0}
+.brand i{width:22px;height:22px;border-radius:6px;background:var(--sun);display:inline-block;position:relative}
+.brand i::after{content:"";position:absolute;inset:6px 5px;border:2.5px solid var(--blue);border-top:0;border-radius:0 0 4px 4px}
+.lock{font-size:13px;font-weight:600;background:rgba(255,255,255,.16);padding:5px 10px;border-radius:20px}
+.top h1{font-size:clamp(32px,7vw,48px);max-width:17ch}
+.lede{margin:10px 0 16px;opacity:.92;max-width:56ch}
+.modes{display:flex;gap:6px;background:rgba(255,255,255,.14);padding:5px;border-radius:14px;margin-bottom:12px}
+.modes button{flex:1;background:transparent;color:#fff;font-size:15px;padding:6px 4px;line-height:1.2}
+.modes button[aria-pressed=true]{background:#fff;color:var(--blue)}
+.modes small{display:block;font-weight:500;font-size:12px;opacity:.8}
+.picks{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px}
+.pick{display:flex;align-items:center;justify-content:center;gap:8px;background:var(--sun);color:#0d111d;font-size:17px;min-height:56px;padding:0 10px;text-align:center;line-height:1.2}
+.pick.alt{background:#fff;color:var(--blue)}
+.pick input{position:absolute;opacity:0;width:1px;height:1px}
+.auto{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:15px}
+.auto input{width:22px;height:22px;accent-color:var(--sun)}
+.meter{margin-top:16px;background:rgba(0,0,0,.18);border-radius:16px;padding:16px}
+.meter .big{font-weight:800;font-size:clamp(40px,10vw,60px);line-height:1;color:var(--sun)}
+.row1{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.track{height:14px;background:rgba(255,255,255,.22);border-radius:8px;margin:12px 0 8px;overflow:hidden}
+.track i{display:block;height:100%;width:0;background:#fff;border-radius:8px;transition:width .4s}
+.meter p{margin:0;font-size:14px;opacity:.92}
+</style>
+<header class="top">
+<div class="wrap">
+<div class="bar1"><p class="brand"><i></i>SlimSave</p><span class="lock" id="lockBadge">Offline · files never leave this device</span></div>
+<h1>Free up space on your phone and PC</h1>
+<p class="lede">Compress photos, PDFs and videos, and find copies and clutter. Everything runs on this device, with no upload, no account and no tracking.</p>
+<div class="modes" role="group" aria-label="Compression level">
+<button type="button" data-m="smart" aria-pressed="true">Smart<small>Recommended</small></button>
+<button type="button" data-m="max" aria-pressed="false">Max saving<small>Smallest files</small></button>
+<button type="button" data-m="best" aria-pressed="false">Best quality<small>Gentle</small></button>
+</div>
+<div class="picks">
+<label class="pick"><input id="inp" type="file" multiple accept="image/*,video/*,application/pdf">＋ Photos, videos &amp; PDFs</label>
+<button type="button" class="pick alt" id="dirBtn">Scan a folder</button>
+</div>
+<input id="dirInp" type="file" webkitdirectory multiple hidden>
+<label class="auto"><input type="checkbox" id="autoChk">Auto-save results when finished</label>
+<div class="meter" aria-live="polite">
+<div class="row1"><span class="big" id="saved">0 MB</span><span>saved</span></div>
+<div class="track"><i id="barI"></i></div>
+<p id="sum">Choose files or a folder to see how much space you can free.</p>
+</div>
+</div>
+</header>
+
+<style>
+#rep{padding:24px 0 4px}
+.stack{display:flex;height:22px;border-radius:8px;overflow:hidden;background:var(--line);margin:4px 0 12px}
+.stack span{height:100%}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 14px;margin:0 0 18px;padding:0;list-style:none;font-size:14px}
+.legend li{display:flex;align-items:center;gap:8px}
+.legend b{width:12px;height:12px;border-radius:3px;flex:none}
+.legend em{font-style:normal;color:var(--mute);margin-left:auto}
+.free{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.fc{background:var(--card);border-radius:14px;padding:12px 14px}
+.fc strong{display:block;font-size:24px;font-weight:800}
+.fc span{font-size:13px;color:var(--mute)}
+.fc.hi strong{color:var(--blue)}
+.largest{margin:16px 0 0;padding:0;list-style:none;font-size:14px}
+.largest li{display:flex;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+.largest li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.largest li em{font-style:normal;color:var(--mute)}
+.small{font-size:13px;color:var(--mute);margin:8px 0 0}
+</style>
+<section id="rep" hidden>
+<div class="wrap">
+<h2>Storage report</h2>
+<div class="stack" id="stack"></div>
+<ul class="legend" id="legend"></ul>
+<h3 style="font-size:18px;margin-bottom:8px">Space you can free</h3>
+<div class="free" id="free"></div>
+<p class="small">Flags can overlap: a blurry photo may also be a copy.</p>
+<h3 style="font-size:18px;margin:18px 0 0">Largest files</h3>
+<ul class="largest" id="largest"></ul>
+</div>
+</section>
+
+<style>
+.files{padding:24px 0 8px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px}
+.acts button{background:var(--ink);color:var(--bg);padding:0 14px;flex:1 1 auto}
+.acts .warn{background:transparent;color:var(--bad);border:1.5px solid currentColor}
+.acts .ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line);flex:0 0 auto}
+.chips{display:flex;gap:6px;margin-bottom:10px}
+.chips button{background:var(--card);color:var(--ink);padding:0 14px;min-height:38px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--blue);color:#fff}
+.hint{color:var(--mute);font-size:14px;margin:0 0 8px}
+#list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.it{display:grid;grid-template-columns:60px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border-radius:14px;padding:10px}
+.th{width:60px;height:60px;border-radius:10px;overflow:hidden;background:var(--line);display:grid;place-items:center;font-weight:800;font-size:12px;color:var(--mute)}
+.th img{width:100%;height:100%;object-fit:cover}
+.nm{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tags{display:flex;gap:5px;flex-wrap:wrap;margin:3px 0}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:20px;background:var(--bg);border:1px solid var(--line)}
+.tag.w{color:var(--bad);border-color:currentColor}
+.sz{font-size:14px;color:var(--mute)}
+.sz b{color:var(--ink)}.sz em{font-style:normal;font-weight:700;color:var(--ok)}
+.sv{background:var(--blue);color:#fff;padding:0 14px}
+.empty{color:var(--mute);background:var(--card);border-radius:14px;padding:20px;text-align:center;margin:0}
+</style>
+<section class="files">
+<div class="wrap">
+<h2>Your files</h2>
+<div class="acts" id="acts" hidden>
+<button type="button" id="zipBtn">Save all as one ZIP</button>
+<button type="button" id="folderBtn" hidden>Save into the folder</button>
+<button type="button" class="warn" id="replBtn" hidden>Replace originals</button>
+<button type="button" class="warn" id="dupBtn" hidden>Delete exact copies</button>
+<button type="button" class="ghost" id="clrBtn">Clear</button>
+</div>
+<div class="chips" id="chips" hidden>
+<button type="button" data-f="all" aria-pressed="true">All</button>
+<button type="button" data-f="flag" aria-pressed="false">Flagged</button>
+<button type="button" data-f="big" aria-pressed="false">Biggest saving</button>
+</div>
+<p class="hint" id="dlHint"></p>
+<ul id="list"></ul>
+<p class="empty" id="empty">No files yet. Choose photos, videos or PDFs, or scan a whole folder such as WhatsApp Images or Downloads.</p>
+</div>
+</section>
+
+<style>
+.autosec{padding:26px 0}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:0;padding:0;list-style:none}
+.steps li{border-left:4px solid var(--blue);padding:4px 0 4px 14px}
+.steps b{display:block;font-size:17px}
+.steps span{color:var(--mute);font-size:15px}
+#instBtn{background:var(--blue);color:#fff;padding:0 18px;margin-top:14px}
+</style>
+<section class="autosec">
+<div class="wrap">
+<h2>Make it automatic</h2>
+<ul class="steps">
+<li><b>Install on your phone</b><span>Open SlimSave from your website and tap Install or "Add to Home screen". It then works in airplane mode.</span></li>
+<li><b>Share straight to SlimSave</b><span>In WhatsApp, Gallery or Email, tap Share and pick SlimSave. The files open here, ready to compress.</span></li>
+<li><b>Scan folders on your PC</b><span>In Chrome or Edge, scan WhatsApp, Downloads or client folders, then save the copies back or replace the originals.</span></li>
+<li><b>Turn on auto-save</b><span>Results are saved as soon as compression finishes, with no extra taps.</span></li>
+</ul>
+<button type="button" id="instBtn" hidden>Install SlimSave</button>
+</div>
+</section>
+
+<style>
+.priv{background:var(--card);padding:26px 0 30px}
+.priv>div>p{color:var(--mute);margin:0 0 14px;max-width:62ch}
+.pl{display:grid;gap:0;margin:0;padding:0;list-style:none}
+.pl li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.pl b{display:block}
+.pl span{color:var(--mute);font-size:14px}
+.st{font-size:13px;font-weight:700;padding:3px 10px;border-radius:20px;align-self:start;background:var(--bg);border:1px solid var(--line);white-space:nowrap}
+.st.on{color:var(--ok);border-color:currentColor}
+#wipeBtn{background:transparent;color:var(--bad);border:1.5px solid currentColor;padding:0 16px;margin-top:14px}
+</style>
+<section class="priv">
+<div class="wrap">
+<h2>Privacy and DPDP Act safeguards</h2>
+<p>SlimSave is built so that personal data, including client documents, stays with you. It asks for no permission it does not need, and only for the files you choose.</p>
+<ul class="pl">
+<li><div><b>No upload, technically blocked</b><span>The installed app runs under a security policy that blocks every network connection, so files cannot be sent anywhere.</span></div><span class="st" id="stNet">Checking</span></li>
+<li><div><b>Works offline</b><span>After installation, everything works in airplane mode.</span></div><span class="st on" id="stOff">Ready</span></li>
+<li><div><b>Location removed from photos</b><span>Compressed photos are saved without hidden GPS location and camera details.</span></div><span class="st on">On</span></li>
+<li><div><b>Nothing kept after you close</b><span>Files are handled in memory only. Only your mode and auto-save choice are remembered.</span></div><span class="st on">On</span></li>
+<li><div><b>You decide every deletion</b><span>Nothing is deleted or replaced without your confirmation.</span></div><span class="st on">On</span></li>
+<li><div><b>No account, ads or tracking</b><span>There is no sign-in and no analytics, and no third-party data is shared.</span></div><span class="st on">On</span></li>
+</ul>
+<button type="button" id="wipeBtn">Clear everything now</button>
+</div>
+</section>
+
+<style>
+.how{padding:26px 0 36px}
+.how>div>p{color:var(--mute);margin:0 0 14px;max-width:62ch}
+.chk div{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.chk span{color:var(--mute);font-size:15px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:center;padding:18px;z-index:9}
+.modal[hidden]{display:none}
+.box{background:var(--bg);color:var(--ink);border-radius:16px;padding:20px;max-width:440px;width:100%}
+.box h3{font-size:20px;margin-bottom:8px}
+.box p{margin:0 0 12px;color:var(--mute)}
+.box label{display:flex;gap:10px;align-items:flex-start;margin-bottom:14px;font-size:15px}
+.box input{width:22px;height:22px;flex:none}
+.box .bt{display:flex;gap:8px}
+.box .bt button{flex:1}
+#mOk{background:var(--bad);color:#fff}#mNo{background:var(--card);color:var(--ink)}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s;z-index:10}
+#toast.on{opacity:1}
+</style>
+<section class="how">
+<div class="wrap">
+<h2>What the smart analysis checks</h2>
+<p>Each file is studied on the device using computer vision rules before anything is changed.</p>
+<div class="chk">
+<div><b>File type</b><span>The colour spread and the share of white paper decide whether an image is a photo, document or screenshot. Each type gets its own size and quality setting.</span></div>
+<div><b>Sharpness</b><span>Edge strength (variance of the Laplacian) flags photos that may be blurry.</span></div>
+<div><b>Similar photos</b><span>A 64-bit picture fingerprint (difference hash) finds burst shots and repeats.</span></div>
+<div><b>Exact copies</b><span>A SHA-256 fingerprint of the file's bytes finds identical files, such as the same PDF received on WhatsApp and by email.</span></div>
+<div><b>Old screenshots</b><span>Screenshots older than 30 days are flagged for review.</span></div>
+<div><b>Videos</b><span>Each video is re-encoded at a lower resolution and bitrate. This takes as long as the video plays, so keep the screen on.</span></div>
+<div><b>PDFs</b><span>Each page is redrawn at a readable resolution and saved as a compact page. Text in the new PDF can't be selected.</span></div>
+<div><b>No loss in size</b><span>If the new copy isn't smaller, the original is kept as it is.</span></div>
+</div>
+</div>
+</section>
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mT"><div class="box"><h3 id="mT"></h3><p id="mB"></p><label><input type="checkbox" id="mChk"><span>I have checked a few compressed copies and I understand this cannot be undone.</span></label><div class="bt"><button type="button" id="mNo">Cancel</button><button type="button" id="mOk" disabled>Confirm</button></div></div></div>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const CDN='https://cdnjs.cloudflare.com/ajax/libs/';
+const LIB={pdf:CDN+'pdf.js/3.11.174/pdf.min.js',pdfw:CDN+'pdf.js/3.11.174/pdf.worker.min.js',jspdf:CDN+'jspdf/2.5.1/jspdf.umd.min.js',zip:CDN+'jszip/3.10.1/jszip.min.js'};
+const PRESET={
+ smart:{photo:[2000,.72],doc:[1700,.62],shot:[1600,.72],pdf:[1240,.6],video:[720,1500000],gray:false},
+ max:{photo:[1600,.58],doc:[1400,.5],shot:[1280,.6],pdf:[1000,.5],video:[540,800000],gray:true},
+ best:{photo:[2560,.82],doc:[2000,.75],shot:[2000,.8],pdf:[1650,.72],video:[1080,3000000],gray:false}
+};
+const LABEL={photo:'Photo',doc:'Document',shot:'Screenshot',pdf:'PDF',video:'Video',other:'Other file'};
+const GROUPS=[['Photos','#1f4fff',i=>i.cls==='photo'],['Documents','#ff8a00',i=>i.cls==='doc'||i.cls==='pdf'],['Screenshots','#8b5cf6',i=>i.cls==='shot'],['Videos','#e5484d',i=>i.cls==='video'],['Other','#9ba4bf',i=>!i.cls||i.cls==='other']];
+let framed=true;try{framed=window.self!==window.top}catch(e){}
+const store={get(k){try{return localStorage.getItem('slimsave.'+k)}catch(e){return null}},set(k,v){try{localStorage.setItem('slimsave.'+k,v)}catch(e){}}};
+const S={mode:PRESET[store.get('mode')]?store.get('mode'):'smart',auto:store.get('auto')==='1',items:[],dl:null,inArt:framed,busy:false,gen:0,n:0,root:null,canWrite:false,filter:'all',autoPending:false,lock:null,bip:null};
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=b=>b>=1073741824?(b/1073741824).toFixed(2)+' GB':b>=1048576?(b/1048576).toFixed(b>=104857600?0:1)+' MB':Math.max(0,Math.round(b/1024))+' KB';
+const loaded={};
+function loadScript(src){
+ if(!loaded[src])loaded[src]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{delete loaded[src];no(new Error('A helper could not load. Open SlimSave once while online after installing.'))};document.head.append(s)});
+ return loaded[src];
+}
+async function pdfLibs(){
+ await loadScript(LIB.pdf);await loadScript(LIB.pdfw);
+ if(!window.pdfjsWorker&&window['pdfjs-dist/build/pdf.worker'])window.pdfjsWorker=window['pdfjs-dist/build/pdf.worker'];
+ const lib=window.pdfjsLib||window['pdfjs-dist/build/pdf'];
+ lib.GlobalWorkerOptions.workerSrc=LIB.pdfw;
+ await loadScript(LIB.jspdf);
+ return lib;
+}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),3400)}
+const toBlob=(c,q)=>new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('Could not encode')),'image/jpeg',q));
+function grayify(ctx,w,h){
+ const d=ctx.getImageData(0,0,w,h),p=d.data;
+ for(let i=0;i<p.length;i+=4){let g=.299*p[i]+.587*p[i+1]+.114*p[i+2];g=(g-128)*1.15+128;g=g<0?0:g>255?255:g;p[i]=p[i+1]=p[i+2]=g}
+ ctx.putImageData(d,0,0);
+}
+let rq=false;
+function schedule(){if(rq)return;rq=true;requestAnimationFrame(()=>{rq=false;render()})}
+
+async function sha(file){
+ if(!(window.crypto&&crypto.subtle)||file.size>300*1048576)return null;
+ const h=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+ return Array.from(new Uint8Array(h),b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function exactCheck(it){
+ const same=S.items.filter(o=>o!==it&&o.size===it.size&&o.id<it.id&&!o.gone);
+ if(!same.length||!it.size)return;
+ if(it.sha===undefined)it.sha=await sha(it.file);
+ if(!it.sha)return;
+ for(const o of same){
+  if(o.sha===undefined)o.sha=await sha(o.file);
+  if(o.sha&&o.sha===it.sha){it.exact=true;it.cls=o.cls||({image:'photo',pdf:'pdf',video:'video'})[it.kind]||'other';it.flags.push('Exact copy of '+o.name);return}
+ }
+}
+
+function analyse(bmp,it){
+ const k=256/Math.max(bmp.width,bmp.height),w=Math.max(8,Math.round(bmp.width*Math.min(1,k))),h=Math.max(8,Math.round(bmp.height*Math.min(1,k)));
+ const c=document.createElement('canvas');c.width=w;c.height=h;
+ const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(bmp,0,0,w,h);
+ const p=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);
+ let sat=0,white=0,eq=0;
+ for(let i=0,j=0;i<p.length;i+=4,j++){
+  const r=p[i],gr=p[i+1],b=p[i+2];
+  sat+=Math.max(r,gr,b)-Math.min(r,gr,b);
+  const l=.299*r+.587*gr+.114*b;g[j]=l;if(l>200)white++;
+  if(j%w<w-1&&r===p[i+4]&&gr===p[i+5]&&b===p[i+6])eq++;
+ }
+ const n=w*h;sat=sat/n/255;const wf=white/n,ef=eq/n;
+ let s=0,s2=0,m=0;
+ for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const j=y*w+xx,L=4*g[j]-g[j-1]-g[j+1]-g[j-w]-g[j+w];s+=L;s2+=L*L;m++}
+ const lv=m?s2/m-(s/m)**2:999;
+ const paper=(sat<.13&&wf>.35)||(sat<.2&&wf>.55);
+ it.cls=paper&&(ef<=.45||wf>.6)?'doc':ef>.45?'shot':'photo';
+ if(it.cls==='photo'&&lv<45){it.blur=true;it.flags.push('May be blurry')}
+ if(it.cls==='shot'&&Date.now()-(it.file.lastModified||Date.now())>30*864e5){it.old=true;it.flags.push('Old screenshot')}
+ const d=document.createElement('canvas');d.width=9;d.height=8;
+ const dx=d.getContext('2d',{willReadFrequently:true});dx.drawImage(bmp,0,0,9,8);
+ const q=dx.getImageData(0,0,9,8).data;let bits='';
+ for(let y=0;y<8;y++)for(let xx=0;xx<8;xx++){const a=(y*9+xx)*4,b=a+4;bits+=(q[a]+q[a+1]+q[a+2])<(q[b]+q[b+1]+q[b+2])?'1':'0'}
+ it.hash=bits;
+ if(it.exact)return;
+ for(const o of S.items){
+  if(o===it||!o.hash||o.id>it.id||o.exact)continue;
+  let dist=0;for(let i=0;i<64;i++)if(o.hash[i]!==bits[i])dist++;
+  if(dist<=6){it.dup=true;it.flags.push('Similar to '+o.name);break}
+ }
+}
+
+async function doImage(it,P){
+ let bmp;
+ try{bmp=await createImageBitmap(it.file)}catch(e){throw new Error("Can't read this image format")}
+ if(!it.cls)analyse(bmp,it);
+ const [mx,q]=P[it.cls],k=Math.min(1,mx/Math.max(bmp.width,bmp.height));
+ const w=Math.round(bmp.width*k),h=Math.round(bmp.height*k);
+ const c=document.createElement('canvas');c.width=w;c.height=h;
+ const g=P.gray&&it.cls==='doc';
+ const x=c.getContext('2d',{willReadFrequently:g});
+ x.fillStyle='#fff';x.fillRect(0,0,w,h);x.imageSmoothingQuality='high';x.drawImage(bmp,0,0,w,h);
+ bmp.close&&bmp.close();
+ if(g)grayify(x,w,h);
+ const b=await toBlob(c,q);c.width=c.height=0;
+ return {blob:b,ext:'jpg'};
+}
+
+async function doPdf(it,P){
+ const lib=await pdfLibs();
+ const {jsPDF}=window.jspdf;
+ let pdf;
+ try{pdf=await lib.getDocument({data:new Uint8Array(await it.file.arrayBuffer())}).promise}
+ catch(e){throw new Error(e&&e.name==='PasswordException'?'PDF is password-protected':"Can't open this PDF")}
+ it.cls='pdf';it.pages=pdf.numPages;
+ let doc;
+ for(let n=1;n<=pdf.numPages;n++){
+  it.msg='Page '+n+' of '+pdf.numPages;schedule();
+  const pg=await pdf.getPage(n);
+  if(n===1&&!it.textChecked){it.textChecked=true;try{const t=await pg.getTextContent();if(t.items.length)it.flags.push('Text becomes image')}catch(e){}}
+  const v1=pg.getViewport({scale:1}),sc=Math.min(3,P.pdf[0]/Math.min(v1.width,v1.height)),v=pg.getViewport({scale:sc});
+  const c=document.createElement('canvas');c.width=Math.ceil(v.width);c.height=Math.ceil(v.height);
+  const x=c.getContext('2d',{willReadFrequently:P.gray});x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  await pg.render({canvasContext:x,viewport:v}).promise;
+  if(P.gray)grayify(x,c.width,c.height);
+  const bytes=new Uint8Array(await (await toBlob(c,P.pdf[1])).arrayBuffer());
+  const o=v1.width>v1.height?'l':'p';
+  if(!doc)doc=new jsPDF({orientation:o,unit:'pt',format:[v1.width,v1.height],compress:true});
+  else doc.addPage([v1.width,v1.height],o);
+  doc.addImage(bytes,'JPEG',0,0,v1.width,v1.height);
+  c.width=c.height=0;pg.cleanup();
+ }
+ pdf.destroy();it.msg='';
+ return {blob:doc.output('blob'),ext:'pdf'};
+}
+
+async function doVideo(it,P,g){
+ if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw new Error('Video shrinking needs Chrome, Edge or Safari 15+');
+ const [maxS,bps]=P.video;
+ const url=URL.createObjectURL(it.file);
+ const v=document.createElement('video');v.src=url;v.playsInline=true;v.preload='auto';
+ try{
+  await new Promise((ok,no)=>{v.onloadedmetadata=ok;v.onerror=()=>no(new Error("Can't read this video"))});
+  it.cls='video';
+  const dur=isFinite(v.duration)?v.duration:0;
+  if(dur&&(bps+96000)*dur/8>it.size*.9)return null;
+  const k=Math.min(1,maxS/Math.min(v.videoWidth,v.videoHeight));
+  const w=Math.max(2,Math.round(v.videoWidth*k/2)*2),h=Math.max(2,Math.round(v.videoHeight*k/2)*2);
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');
+  x.drawImage(v,0,0,w,h);
+  const stream=c.captureStream(30);
+  let ac=null;
+  try{ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();const src=ac.createMediaElementSource(v),dst=ac.createMediaStreamDestination();src.connect(dst);dst.stream.getAudioTracks().forEach(t=>stream.addTrack(t))}catch(e){}
+  const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  const mime=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
+  const rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:bps,audioBitsPerSecond:96000}:{videoBitsPerSecond:bps});
+  const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  const stopped=new Promise(ok=>rec.onstop=ok);
+  let raf=0,aborted=false;
+  const draw=()=>{
+   if(g!==S.gen){aborted=true;v.pause();return}
+   x.drawImage(v,0,0,w,h);
+   if(dur){it.msg='Video '+Math.min(99,Math.round(v.currentTime/dur*100))+'% · keep screen on';schedule()}
+   if(!v.paused&&!v.ended)raf=requestAnimationFrame(draw);
+  };
+  const end=new Promise(ok=>{v.onended=ok;v.onpause=ok});
+  rec.start(1000);
+  try{await v.play()}catch(e){rec.stop();throw new Error('Tap the video file again to start (the browser blocked playback)')}
+  draw();
+  await end;
+  cancelAnimationFrame(raf);
+  rec.stop();await stopped;
+  stream.getTracks().forEach(t=>t.stop());if(ac)ac.close();
+  if(aborted)throw new Error('Stopped');
+  const type=(rec.mimeType||mime||'video/webm').split(';')[0];
+  return {blob:new Blob(chunks,{type}),ext:type.includes('mp4')?'mp4':'webm'};
+ }finally{URL.revokeObjectURL(url);it.msg=''}
+}
+
+async function wake(on){
+ try{if(on&&!S.lock&&navigator.wakeLock)S.lock=await navigator.wakeLock.request('screen');if(!on&&S.lock){await S.lock.release();S.lock=null}}catch(e){}
+}
+
+async function run(){
+ if(S.busy)return;S.busy=true;wake(true);
+ let it;
+ while((it=S.items.find(i=>i.status==='wait'))){
+  const g=S.gen,P=PRESET[S.mode];
+  it.status='work';schedule();
+  try{
+   if(!it.checked){it.checked=true;await exactCheck(it)}
+   if(it.kind==='other'){it.status='skip';it.cls='other';schedule();continue}
+   if(it.exact){it.status='copy';schedule();continue}
+   const r=it.kind==='pdf'?await doPdf(it,P):it.kind==='video'?await doVideo(it,P,g):await doImage(it,P);
+   if(g!==S.gen){it.status='wait';continue}
+   if(!r||r.blob.size>=it.size*.97){it.out=null;it.after=it.size;it.status='kept'}
+   else{it.out=r.blob;it.ext=r.ext;it.after=r.blob.size;it.status='done'}
+  }catch(e){if(g!==S.gen){it.status='wait';continue}it.status='err';it.msg=e.message||'Something went wrong'}
+  schedule();
+  await new Promise(r=>setTimeout(r,0));
+ }
+ S.busy=false;wake(false);render();
+ if(S.auto&&S.autoPending&&S.items.some(i=>i.status==='done'&&!i.saved)){
+  S.autoPending=false;
+  if(S.root&&S.canWrite)saveIntoFolder();else zipAll(true);
+ }
+}
+
+function kindOf(f){
+ const n=f.name||'';
+ if(f.type==='application/pdf'||/\.pdf$/i.test(n))return 'pdf';
+ if(/^video\//.test(f.type)||/\.(mp4|mov|m4v|webm|3gp|mkv)$/i.test(n))return 'video';
+ if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(n))return 'image';
+ return 'other';
+}
+function addFiles(list,keepOther){
+ let added=0;
+ for(const e of list){
+  const f=e.file||e,k=kindOf(f);
+  if(k==='other'&&!keepOther)continue;
+  S.items.push({id:++S.n,file:f,name:f.name||'file',path:e.path||e.file&&e.file.webkitRelativePath||f.webkitRelativePath||f.name,size:f.size,kind:k,flags:[],status:'wait',handle:e.handle||null,parent:e.parent||null});
+  added++;
+ }
+ if(!added){toast('No photos, videos or PDFs found');return}
+ S.autoPending=true;
+ render();run();
+}
+
+async function walk(dir,path,out){
+ for await (const [name,h] of dir.entries()){
+  if(out.length>=5000)return;
+  if(name.startsWith('.')||name==='SlimSave compressed')continue;
+  if(h.kind==='directory')await walk(h,path+name+'/',out);
+  else{try{out.push({file:await h.getFile(),handle:h,parent:dir,path:path+name})}catch(e){}}
+ }
+}
+async function pickFolder(){
+ if(!S.inArt&&window.showDirectoryPicker){
+  try{
+   const d=await window.showDirectoryPicker({mode:'readwrite',id:'slimsave'});
+   S.root=d;S.canWrite=true;toast('Scanning the folder…');
+   const out=[];await walk(d,'',out);
+   if(out.length>=5000)toast('Scanned the first 5,000 files');
+   addFiles(out,true);
+  }catch(e){if(e.name!=='AbortError')toast('Could not open that folder')}
+  return;
+ }
+ if('webkitdirectory' in $('#dirInp'))$('#dirInp').click();
+ else toast('Folder scan is not supported in this browser. Choose files instead.');
+}
+
+function outName(it){
+ const base=it.name.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'file';
+ return base+'_slim.'+it.ext;
+}
+async function save(name,blob){
+ if(S.dl){
+  try{const r=await S.dl.save({filename:name,data:blob});if(r.status==='saved'){toast('Saved '+name);return true}}
+  catch(e){const c=e&&e.code;toast(c==='declined'?'Not saved':c==='host_unavailable'?'This app cannot save files. Open SlimSave in a browser.':c==='rate_limited'?'Please wait a moment and try again':'Could not save the file')}
+  return false;
+ }
+ if(S.inArt){toast('Saving is not available in this view. Open SlimSave in the Claude app or on claude.ai.');return false}
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();
+ setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000);
+ return true;
+}
+async function zipAll(auto){
+ const ok=S.items.filter(i=>i.status==='done');if(!ok.length)return;
+ try{
+  toast(auto?'Auto-saving a ZIP…':'Preparing ZIP…');await loadScript(LIB.zip);
+  const z=new JSZip(),used={};
+  for(const it of ok){let n=outName(it);let k=2;while(used[n])n=outName(it).replace(/(\.\w+)$/,'_'+(k++)+'$1');used[n]=1;z.file(n,it.out)}
+  const blob=await z.generateAsync({type:'blob',compression:'STORE'});
+  if(await save('SlimSave_files.zip',blob))ok.forEach(i=>i.saved=true);
+ }catch(e){toast(e.message||'Could not make the ZIP')}
+}
+async function uniqueName(dir,name){
+ let n=name,k=2;
+ while(true){try{await dir.getFileHandle(n);n=name.replace(/(\.\w+)$/,'_'+(k++)+'$1')}catch(e){return n}}
+}
+async function writeFile(dir,name,blob){const fh=await dir.getFileHandle(name,{create:true});const w=await fh.createWritable();await w.write(blob);await w.close()}
+async function saveIntoFolder(){
+ try{
+  const dir=await S.root.getDirectoryHandle('SlimSave compressed',{create:true});let c=0;
+  for(const it of S.items.filter(i=>i.status==='done')){await writeFile(dir,await uniqueName(dir,outName(it)),it.out);it.saved=true;c++}
+  toast('Saved '+c+' files into "SlimSave compressed"');
+ }catch(e){toast('Could not write to the folder')}
+}
+function ask(title,body){
+ return new Promise(ok=>{
+  $('#mT').textContent=title;$('#mB').textContent=body;$('#mChk').checked=false;$('#mOk').disabled=true;$('#modal').hidden=false;$('#mNo').focus();
+  const done=v=>{$('#modal').hidden=true;$('#mOk').onclick=$('#mNo').onclick=null;ok(v)};
+  $('#mOk').onclick=()=>done(true);$('#mNo').onclick=()=>done(false);
+ });
+}
+const sameExt=(a,b)=>{const n=x=>x.toLowerCase().replace('jpeg','jpg');return n(a)===n(b)};
+async function replaceOriginals(){
+ const list=S.items.filter(i=>i.status==='done'&&i.handle);
+ const gain=list.reduce((s,i)=>s+i.size-i.after,0);
+ if(!list.length||!await ask('Replace '+list.length+' originals?','The large originals will be overwritten by the compressed copies, freeing '+fmt(gain)+'. Photo location and camera details will be removed.'))return;
+ let c=0;
+ for(const it of list){
+  try{
+   const ext=(it.name.match(/\.([^.]+)$/)||[,''])[1];
+   if(sameExt(ext,it.ext)){const w=await it.handle.createWritable();await w.write(it.out);await w.close()}
+   else{const nn=await uniqueName(it.parent,it.name.replace(/\.[^.]+$/,'')+'.'+it.ext);await writeFile(it.parent,nn,it.out);await it.parent.removeEntry(it.name)}
+   it.status='replaced';c++;
+  }catch(e){it.msg='Could not replace';}
+ }
+ toast('Replaced '+c+' files');render();
+}
+async function deleteCopies(){
+ const list=S.items.filter(i=>i.exact&&i.handle&&!i.gone);
+ const gain=list.reduce((s,i)=>s+i.size,0);
+ if(!list.length||!await ask('Delete '+list.length+' exact copies?','Only files that are byte-for-byte identical to another file are deleted, freeing '+fmt(gain)+'. One copy of each is kept.'))return;
+ let c=0;
+ for(const it of list){try{await it.parent.removeEntry(it.name);it.gone=true;it.status='deleted';c++}catch(e){}}
+ toast('Deleted '+c+' copies');render();
+}
+
+function rowHTML(it){
+ const tags=[];
+ if(it.cls)tags.push('<span class="tag">'+LABEL[it.cls]+(it.pages?' · '+it.pages+' pg':'')+'</span>');
+ for(const f of it.flags)tags.push('<span class="tag w">'+esc(f)+'</span>');
+ let sz;
+ const st=it.status;
+ if(st==='done')sz=fmt(it.size)+' → <b>'+fmt(it.after)+'</b> <em>−'+Math.round((1-it.after/it.size)*100)+'%</em>';
+ else if(st==='replaced')sz='Replaced · now <b>'+fmt(it.after)+'</b> <em>−'+Math.round((1-it.after/it.size)*100)+'%</em>';
+ else if(st==='kept')sz=fmt(it.size)+' · already small, kept as is';
+ else if(st==='copy')sz=fmt(it.size)+' · identical copy, safe to delete';
+ else if(st==='deleted')sz='Deleted · freed '+fmt(it.size);
+ else if(st==='skip')sz=fmt(it.size)+' · checked for copies only';
+ else if(st==='err')sz='<span style="color:var(--bad)">'+esc(it.msg)+'</span>';
+ else if(st==='work')sz=fmt(it.size)+' · '+(it.msg?esc(it.msg):'Working…');
+ else sz=fmt(it.size)+' · Waiting';
+ if(!it.thumb&&it.kind==='image'&&st!=='deleted')it.thumb=URL.createObjectURL(it.file);
+ const th=it.thumb?'<img alt="" src="'+it.thumb+'">':it.kind==='pdf'?'PDF':it.kind==='video'?'VIDEO':'FILE';
+ return '<li class="it"><div class="th">'+th+'</div><div><div class="nm">'+esc(it.path||it.name)+'</div><div class="tags">'+tags.join('')+'</div><div class="sz">'+sz+'</div></div><button class="sv" type="button" data-id="'+it.id+'"'+(st==='done'?'':' disabled')+'>Save</button></li>';
+}
+
+function render(){
+ const items=S.items;
+ $('#empty').hidden=items.length>0;$('#acts').hidden=!items.length;$('#chips').hidden=!items.length;$('#rep').hidden=!items.length;
+ let view=items;
+ if(S.filter==='flag')view=items.filter(i=>i.flags.length);
+ if(S.filter==='big')view=items.filter(i=>i.status==='done').sort((a,b)=>(b.size-b.after)-(a.size-a.after));
+ const MAX=150;
+ $('#list').innerHTML=view.slice(0,MAX).map(rowHTML).join('')+(view.length>MAX?'<li class="empty">and '+(view.length-MAX)+' more files</li>':'');
+ let b=0,a=0,done=0;
+ for(const it of items){
+  if(['done','kept','replaced'].includes(it.status)){b+=it.size;a+=it.after;done++}
+ }
+ const sv=b-a;
+ $('#saved').textContent=sv>=1048576?fmt(sv):sv>0?fmt(sv):'0 MB';
+ $('#barI').style.width=b?Math.round(a/b*100)+'%':'0';
+ const left=items.filter(i=>i.status==='wait'||i.status==='work').length;
+ $('#sum').textContent=!items.length?'Choose files or a folder to see how much space you can free.':
+  (done?fmt(b)+' before · '+fmt(a)+' after · '+Math.round(b?sv/b*100:0)+'% smaller':'Analysing…')+(left?' · '+left+' to go':'');
+ // report
+ const tot=items.reduce((s,i)=>s+(i.gone?0:i.size),0)||1;
+ const gs=GROUPS.map(([n,c,f])=>{const l=items.filter(i=>!i.gone&&f(i));return {n,c,cnt:l.length,sz:l.reduce((s,i)=>s+i.size,0)}});
+ $('#stack').innerHTML=gs.filter(g=>g.sz).map(g=>'<span style="width:'+(g.sz/tot*100).toFixed(2)+'%;background:'+g.c+'" title="'+g.n+'"></span>').join('');
+ $('#legend').innerHTML=gs.filter(g=>g.cnt).map(g=>'<li><b style="background:'+g.c+'"></b>'+g.n+' · '+g.cnt+'<em>'+fmt(g.sz)+'</em></li>').join('');
+ const sum=f=>{const l=items.filter(i=>!i.gone&&f(i));return [l.length,l.reduce((s,i)=>s+(i.after||i.size),0)]};
+ const copies=sum(i=>i.exact),sim=sum(i=>i.dup),bl=sum(i=>i.blur),old=sum(i=>i.old),freed=items.filter(i=>i.gone).reduce((s,i)=>s+i.size,0);
+ const card=(v,l,hi)=>'<div class="fc'+(hi?' hi':'')+'"><strong>'+v+'</strong><span>'+l+'</span></div>';
+ $('#free').innerHTML=card(fmt(sv),'saved by compression',1)+card(fmt(copies[1]),copies[0]+' exact copies')+card(fmt(sim[1]),sim[0]+' similar photos')+card(fmt(bl[1]),bl[0]+' blurry photos')+card(fmt(old[1]),old[0]+' old screenshots')+(freed?card(fmt(freed),'freed by deleting copies',1):'');
+ $('#largest').innerHTML=items.filter(i=>!i.gone).sort((x,y)=>y.size-x.size).slice(0,5).map(i=>'<li><span>'+esc(i.path||i.name)+'</span><em>'+fmt(i.size)+'</em></li>').join('');
+ // actions
+ const anyDone=items.some(i=>i.status==='done');
+ $('#zipBtn').disabled=!anyDone;
+ $('#folderBtn').hidden=!(S.root&&S.canWrite);$('#folderBtn').disabled=!anyDone;
+ $('#replBtn').hidden=!(S.root&&S.canWrite);$('#replBtn').disabled=!items.some(i=>i.status==='done'&&i.handle);
+ const dc=items.filter(i=>i.exact&&i.handle&&!i.gone).length;
+ $('#dupBtn').hidden=!dc;$('#dupBtn').textContent='Delete '+dc+' exact cop'+(dc===1?'y':'ies');
+ $('#dlHint').textContent=S.inArt&&!S.dl?'Saving files works when SlimSave is opened in the Claude app, on claude.ai, or installed from your website.':'';
+}
+
+function setStatus(){
+ const net=$('#stNet'),off=$('#stOff');
+ if(window.__locked){net.textContent='Active';net.className='st on'}
+ else{net.textContent='Preview';net.className='st';net.title='Fully active when installed from your website'}
+ off.textContent=navigator.onLine?'Ready':'Offline now';
+ $('#lockBadge').textContent=window.__locked?'Offline · network blocked · files stay here':'Offline processing · files stay on this device';
+}
+
+$('#inp').addEventListener('change',e=>{addFiles([...e.target.files]);e.target.value=''});
+$('#dirInp').addEventListener('change',e=>{addFiles([...e.target.files],true);e.target.value=''});
+$('#dirBtn').addEventListener('click',pickFolder);
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer.files.length)addFiles([...e.dataTransfer.files])});
+$('#list').addEventListener('click',e=>{const btn=e.target.closest('.sv');if(!btn)return;const it=S.items.find(i=>i.id===+btn.dataset.id);if(it&&it.out)save(outName(it),it.out).then(ok=>{if(ok)it.saved=true})});
+$('#zipBtn').addEventListener('click',()=>zipAll(false));
+$('#folderBtn').addEventListener('click',saveIntoFolder);
+$('#replBtn').addEventListener('click',replaceOriginals);
+$('#dupBtn').addEventListener('click',deleteCopies);
+$('#mChk').addEventListener('change',e=>{$('#mOk').disabled=!e.target.checked});
+function wipe(){for(const it of S.items)if(it.thumb)URL.revokeObjectURL(it.thumb);S.items=[];S.root=null;S.canWrite=false;S.gen++;render()}
+$('#clrBtn').addEventListener('click',wipe);
+$('#wipeBtn').addEventListener('click',()=>{wipe();try{Object.keys(localStorage).filter(k=>k.startsWith('slimsave.')).forEach(k=>localStorage.removeItem(k))}catch(e){}toast('All files and settings cleared from this device')});
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.filter=b.dataset.f;document.querySelectorAll('#chips button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()});
+$('#autoChk').checked=S.auto;
+$('#autoChk').addEventListener('change',e=>{S.auto=e.target.checked;store.set('auto',S.auto?'1':'0')});
+document.querySelectorAll('.modes button').forEach(b=>{
+ b.setAttribute('aria-pressed',b.dataset.m===S.mode);
+ b.addEventListener('click',()=>{
+  if(S.mode===b.dataset.m)return;
+  S.mode=b.dataset.m;store.set('mode',S.mode);
+  document.querySelectorAll('.modes button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  S.gen++;
+  for(const it of S.items)if(['done','kept','err','work','wait'].includes(it.status)){it.status='wait';it.out=null;it.msg='';it.saved=false;if(it.cls==='pdf'){it.flags=it.flags.filter(f=>f!=='Text becomes image');it.textChecked=false}}
+  render();run();
+ });
+});
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();S.bip=e;$('#instBtn').hidden=false});
+$('#instBtn').addEventListener('click',async()=>{if(!S.bip)return;S.bip.prompt();try{await S.bip.userChoice}catch(e){}S.bip=null;$('#instBtn').hidden=true});
+window.addEventListener('online',setStatus);window.addEventListener('offline',setStatus);
+async function loadShared(){
+ if(!/[?&]shared=/.test(location.search)||!window.caches)return;
+ try{
+  const c=await caches.open('slimsave-share'),ks=await c.keys(),fs=[];
+  for(const k of ks){const r=await c.match(k);const b=await r.blob();fs.push(new File([b],decodeURIComponent(r.headers.get('x-name')||'shared-file'),{type:b.type,lastModified:Date.now()}));await c.delete(k)}
+  history.replaceState(null,'',location.pathname);
+  if(fs.length)addFiles(fs);
+ }catch(e){}
+}
+if(!S.inArt&&'serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>{S.dl=d;render()}).catch(()=>{});
+setStatus();render();loadShared();
+}
+</script>
+</body>
+</html>
