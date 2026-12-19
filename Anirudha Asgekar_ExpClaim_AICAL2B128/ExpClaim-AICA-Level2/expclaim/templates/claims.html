@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% from "macros.html" import status_badge %}{% block body %}<h1>Claims - {{ cur_ym }} {{ status_badge(status) }}</h1>
+{% if earlier and show_backlog %}<p class="flash warn">Earlier month(s) still open: {% for e in earlier %}<a href="{{ url_for('claims_view', ym=e.ym) }}">{{ e.ym }}</a> ({{ e.status }}) {% endfor %}. Backlog is meant to be processed oldest first.</p>{% endif %}
+{% if pending %}<p class="flash warn">{{ pending }} line(s) in this month are still pending review and will not be included. <a href="{{ url_for('review') }}">Review</a></p>{% endif %}
+<div class="grid"><div class="card"><h2>{{ 'Addendum' if claims_ else 'Claim' }}</h2>
+{% if locked %}<p>Month locked: no fresh claim or addendum. Report Engine reports (client-wise, firm expenses, personal) remain available.</p>
+{% elif eligible %}<p>{{ eligible|length }} reviewed, unclaimed firm line(s), total {{ inr(eligible|sum(attribute='amount')) }}.</p>
+<form method="post"><input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="generate">
+<label>Less: advance received (Rs)</label><input name="advance" value="0">
+<br><button>Generate {{ 'addendum' if claims_ else 'claim' }} pack (PDF + Excel)</button></form>
+<p class="muted">Generated lines are locked against being claimed again.</p>{% else %}<p>Nothing to claim.</p>{% endif %}</div>
+<div class="card"><h2>Claims issued</h2>{% for c in claims_ %}<div>{{ c.claim_no }} - total {{ inr(c.total) }}, firm {{ inr(c.firm_cost) }}, client {{ inr(c.client_recharge) }}, net {{ inr(c.net) }} ({{ c.created_at }})</div>{% else %}<p class="muted">None.</p>{% endfor %}
+<p><a href="{{ url_for('log') }}">Open files in Report log</a></p></div>
+<div class="card"><h2>Lock month</h2>{% if locked %}<p>Locked.</p>{% else %}
+<p><b>Irreversible.</b> After locking: no fresh claim, no addendum, no edits to lines or earlier claims of {{ cur_ym }}. Report Engine reports stay available.</p>
+<form method="post"><input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="action" value="lock">
+<label>Type <code>LOCK {{ cur_ym }}</code> to confirm</label><input name="confirm" autocomplete="off"><br>
+<button class="danger" onclick="return confirm('Lock {{ cur_ym }} permanently? This cannot be undone.')">Lock {{ cur_ym }}</button></form>{% endif %}</div></div>
+{% if locked %}<h2>Unclaimed lines dated in this locked month (for your decision)</h2>
+<table><tr><th>#</th><th>Date</th><th>Payee</th><th>Amount</th><th>Tag</th><th>Decision</th></tr>{% for t in late %}
+<tr><td><a href="{{ url_for('txn', tid=t.id) }}">{{ t.id }}</a></td><td>{{ t.txn_date }}</td><td>{{ t.payee }}</td><td class="num">{{ inr(t.amount) }}</td><td>{{ t.firm_personal or 'untagged' }}</td><td>{{ t.late_decision or 'undecided' }}</td></tr>
+{% else %}<tr><td colspan="6">None.</td></tr>{% endfor %}</table>{% endif %}{% endblock %}

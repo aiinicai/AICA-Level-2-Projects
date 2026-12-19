@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block body %}<h1>UPI screenshots</h1>
+<div class="card"><form method="post" enctype="multipart/form-data"><input type="hidden" name="_csrf" value="{{ csrf }}">
+<label>Screenshot (PNG/JPG)</label><input type="file" name="file" accept="image/*" required>
+<p class="muted">OCR: {{ 'available (Tesseract). Typed values below override OCR.' if ocr else 'not installed - type the details below.' }}</p>
+<label>UPI reference (12 digits)</label><input name="upi_ref" pattern="\d{12}">
+<label>Amount (Rs)</label><input name="amount"><label>Date</label><input type="date" name="txn_date"><label>Payee</label><input name="payee">
+<br><button>Upload</button></form></div>
+<table><tr><th>File</th><th>UPI ref</th><th>Amount</th><th>Date</th><th>Payee</th><th>Matched line</th><th>Correct and re-match</th></tr>
+{% for c in caps %}<tr><td><a href="{{ url_for('att_file', aid=c.attachment_id) }}" target="_blank">{{ c.original_name }}</a></td><td>{{ c.upi_ref or '-' }}</td>
+<td class="num">{{ inr(c.amount) if c.amount is not none else '-' }}</td><td>{{ c.txn_date or '-' }}</td><td>{{ c.payee or '' }}</td>
+<td>{% if c.matched_txn_id %}<a href="{{ url_for('txn', tid=c.matched_txn_id) }}">#{{ c.matched_txn_id }}</a>{% else %}<span class="badge BLOCKED">unmatched</span>{% endif %}</td>
+<td>{% if not c.matched_txn_id %}<form method="post" action="{{ url_for('upi_edit', cid=c.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf }}">
+<input name="upi_ref" value="{{ c.upi_ref or '' }}" style="min-width:120px"><input name="amount" value="{{ '%.2f'|format(c.amount/100) if c.amount is not none }}" style="min-width:80px"><input type="date" name="txn_date" value="{{ c.txn_date or '' }}" style="min-width:0"><button>Save</button></form>{% endif %}</td></tr>
+{% if c.ocr_note %}<tr><td colspan="7" class="flash warn">{{ c.ocr_note }}</td></tr>{% endif %}
+{% if c.ocr_text %}<tr><td colspan="7" class="muted">OCR text: {{ c.ocr_text[:300] }}</td></tr>{% endif %}{% endfor %}</table>{% endblock %}

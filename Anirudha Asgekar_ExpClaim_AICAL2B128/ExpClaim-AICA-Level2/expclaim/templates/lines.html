@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block body %}<h1>{{ 'Review - pending lines' if review else 'All lines' }} - {{ cur_ym }}</h1>
+{% if locked %}<p class="flash warn">This month is locked. Lines are read-only.</p>{% endif %}
+{% if review %}<p class="muted">Every imported line must be confirmed here before it reaches any report. Suggested tags (learned from earlier confirmations) are pre-filled; tick lines whose tags are right and confirm, or open a line to edit it. Check OCR-derived values against the image.</p>{% endif %}
+<form method="post"><input type="hidden" name="_csrf" value="{{ csrf }}">
+<table><tr>{% if review %}<th><input type="checkbox" style="min-width:0" onclick="document.querySelectorAll('input[name=ids]').forEach(c=>c.checked=this.checked)"></th>{% endif %}
+<th>#</th><th>Date</th><th>Source</th><th>Payee / narration</th><th>Dr/Cr</th><th>Amount</th><th>Kind</th><th>Firm/Personal</th><th>Category</th><th>Client</th><th>Support files</th><th>Status</th></tr>
+{% for t in lines %}<tr>{% if review %}<td><input type="checkbox" name="ids" value="{{ t.id }}" style="min-width:0"></td>{% endif %}
+<td><a href="{{ url_for('txn', tid=t.id) }}">{{ t.id }}</a></td><td>{{ t.txn_date }}</td><td>{{ t.source_type }}</td>
+<td><b>{{ t.payee }}</b><div class="muted">{{ t.narration[:90] }}</div></td><td>{{ 'Dr' if t.direction=='debit' else 'Cr' }}</td>
+<td class="num">{{ inr(t.amount) }}</td><td>{{ t.kind }}</td><td>{{ t.firm_personal or '' }}</td><td>{{ t.cat_name or '' }}</td>
+<td>{{ t.client_name or '' }}{{ ' (recharge)' if t.rechargeable }}</td><td class="num">{{ t.n_att }}</td>
+<td>{{ t.claim_no or t.review_status }}{% if t.late_decision %} / {{ t.late_decision }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="13">No lines.</td></tr>{% endfor %}</table>
+{% if review and lines and not locked %}<button>Confirm ticked lines</button>{% endif %}</form>{% endblock %}
