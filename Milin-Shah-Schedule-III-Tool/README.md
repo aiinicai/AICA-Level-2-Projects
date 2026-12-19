@@ -2,7 +2,7 @@
 
 **AICA Level II capstone project** · CA Milin Shah, RDA & Associates · ICAI membership no. 175331 · Batch b128_Pune
 
-**Demo video:** [link to the unlisted YouTube or Google Drive video]
+**Demo video (16 min, Google Drive):** https://drive.google.com/file/d/1b2zd0qVqVyiEm5IapmP42UZlaBjM78ET/view?usp=sharing
 
 A Windows application and an Excel engine that turn a Tally trial balance into a complete, formula-driven set of financial statements in about a minute: Schedule III (Division I) for companies and the ICAI Guidance Note formats for LLPs, partnership firms and proprietorships, with notes, ageing, audit report, CARO, working papers, a client summary and tax and filing data.
 
@@ -68,4 +68,4 @@ Indian GAAP only (no Ind AS); Tally or a CSV trial balance only; FIFO ageing is 
 
 I declare that this project is my original work, developed with the help of the AI assistant described above. I acknowledge that on submission it becomes the property of the Institute of Chartered Accountants of India, and I consent to ICAI and AI in ICAI publishing it, in whole or in part, for knowledge sharing.
 
-CA Milin Shah, M. No. 175331, RDA & Associates · [Date of submission]
+CA Milin Shah, M. No. 175331, RDA & Associates · Submitted 19 December 2026
