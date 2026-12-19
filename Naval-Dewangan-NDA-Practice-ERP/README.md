@@ -7,6 +7,8 @@ A small practice ERP for a chartered accountancy office. Clients, statutory fili
 AICA Level 2 capstone project. Participant and sole maker: **CA Naval Dewangan**.
 Batch: **AICA L2B96, Raipur** (online 5 and 6 December 2026, offline 7 to 9 December 2026).
 
+**Video demonstration (7 minutes):** [Watch on Google Drive](https://drive.google.com/drive/folders/1FToJ41NXq1p8Fp3ofsn6OLJhFEvhyoCW?usp=sharing)
+
 All clients, staff, numbers, amounts and the office address are invented. There is no real client data in this folder.
 
 ![Dashboard](screenshots/dashboard.jpg)
