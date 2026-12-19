@@ -1,0 +1,111 @@
+{
+  "id": "auditCopilot001",
+  "name": "Capstone - Smriti Gupta",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "n1",
+      "name": "Start (manual)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "fileSelector": "C:/audit-copilot/data/journal_entries.csv",
+        "options": {}
+      },
+      "id": "n2",
+      "name": "Read journal entries file",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/analyze",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            { "parameterType": "formBinaryData", "name": "file", "inputDataFieldName": "data" },
+            { "name": "top_n", "value": "25" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n3",
+      "name": "Python: run audit tests",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "flagged",
+        "options": {}
+      },
+      "id": "n4",
+      "name": "One item per flagged entry",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [660, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/draft",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": { "timeout": 120000 }
+      },
+      "id": "n5",
+      "name": "Sarvam: draft observation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 0],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "data",
+        "options": { "fileName": "audit_working_paper.xlsx", "sheetName": "Exceptions for CA review" }
+      },
+      "id": "n6",
+      "name": "Make Excel working paper",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [1100, 0]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "C:/audit-copilot/output/audit_working_paper.xlsx",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "n7",
+      "name": "Save working paper (pending CA review)",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [1320, 0]
+    }
+  ],
+  "connections": {
+    "Start (manual)": { "main": [[{ "node": "Read journal entries file", "type": "main", "index": 0 }]] },
+    "Read journal entries file": { "main": [[{ "node": "Python: run audit tests", "type": "main", "index": 0 }]] },
+    "Python: run audit tests": { "main": [[{ "node": "One item per flagged entry", "type": "main", "index": 0 }]] },
+    "One item per flagged entry": { "main": [[{ "node": "Sarvam: draft observation", "type": "main", "index": 0 }]] },
+    "Sarvam: draft observation": { "main": [[{ "node": "Make Excel working paper", "type": "main", "index": 0 }]] },
+    "Make Excel working paper": { "main": [[{ "node": "Save working paper (pending CA review)", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}
+
+
