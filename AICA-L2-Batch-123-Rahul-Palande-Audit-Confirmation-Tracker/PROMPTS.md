@@ -5,15 +5,16 @@ the task, rules and limits, and a fixed output format.
 
 ## 1. Reading a scanned reply
 
-Used in two ways:
+Sent by the tool with the scanned image to the AI reader chosen in Settings:
 
-- **In the demo:** open Google AI Studio (aistudio.google.com), attach one of the
-  dummy `sample_reply_*.png` files, paste the prompt below and run it. Copy the
-  values into the tool and check them against the scan. Use dummy data only:
-  ICAI's rule is that no confidential, personal or client information goes into
-  an AI platform.
-- **Optional, inside the app:** the same prompt is sent with the image to an
-  offline model on the PC (Ollama), with temperature 0 and JSON output switched on.
+- **Google AI Studio (Gemini API):** used in the demo, for dummy data only.
+  The tool refuses to send a scan until the auditor confirms it holds dummy
+  data, because Google's free-tier terms say not to send sensitive,
+  confidential or personal information. The request also sets
+  `store: false`, so Google does not keep it for later retrieval; Google's
+  own terms still apply to what is sent.
+- **Offline model on the PC (Ollama):** for real client data. Sent with
+  temperature 0 and JSON output switched on.
 
 ```
 You are an audit assistant reading a scanned balance confirmation reply.
