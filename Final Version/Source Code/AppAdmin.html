@@ -1,0 +1,432 @@
+<script>
+/* File: AppAdmin.html – dashboard, reports & export, users, clients, masters/settings, audit log */
+
+var CH_COLORS = ['#1F3A5F', '#C8102E', '#2E8B57', '#E0A100', '#5B7DB1', '#8E5BA8', '#3AA0A8', '#A0522D', '#7A869A'];
+function mkChart(el, cfg) {
+  if (!window.Chart) { el.parentNode.innerHTML = '<div class="muted small">Charts could not load (offline?). Tables below show the same data.</div>'; return; }
+  var c = new Chart(el, cfg); S.charts.push(c); return c;
+}
+
+/* ================= DASHBOARD ================= */
+VIEWS.dashboard = async function (main) {
+  S.df = S.df || { from: monthStart(S.boot.today), to: S.boot.today, fy: '', service: '', client: '', partner: '' };
+  var d = await api('dashboard', S.df);
+  var k = d.kpis;
+  var h = head('Dashboard', (isA() ? 'Firm-wide' : 'Your team') + ' · ' + fd(d.period.from) + ' to ' + fd(d.period.to));
+  h += '<div class="card"><div class="filters">' +
+    '<div class="fld"><label class="f">From</label><input type="date" id="dfFrom" value="' + S.df.from + '"></div>' +
+    '<div class="fld"><label class="f">To</label><input type="date" id="dfTo" value="' + S.df.to + '"></div>' +
+    '<div class="fld"><label class="f">FY (projects)</label><select id="dfFy"><option value="">All</option>' + fyOpts().map(function (o) { return '<option value="' + o.v + '"' + (S.df.fy === o.v ? ' selected' : '') + '>' + o.v + '</option>'; }).join('') + '</select></div>' +
+    '<div class="fld"><label class="f">Service</label><select id="dfSv"><option value="">All</option>' + svcOpts().map(function (o) { return '<option value="' + o.v + '"' + (S.df.service === o.v ? ' selected' : '') + '>' + esc(o.l) + '</option>'; }).join('') + '</select></div>' +
+    (isA() ? '<div class="fld"><label class="f">Client</label><select id="dfCl"><option value="">All</option>' + clientOpts().map(function (o) { return '<option value="' + o.v + '"' + (S.df.client === o.v ? ' selected' : '') + '>' + esc(o.l) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="fld"><label class="f">Partner</label><select id="dfPt"><option value="">All</option>' + userOpts(function (u) { return u.Role === 'ADMIN'; }).map(function (o) { return '<option value="' + o.v + '"' + (S.df.partner === o.v ? ' selected' : '') + '>' + esc(o.l) + '</option>'; }).join('') + '</select></div>' : '') +
+    '<div class="fld"><button class="btn" id="dfGo">Apply</button></div>' +
+    '<div class="fld"><button class="btn ghost" data-q="week">This week</button> <button class="btn ghost" data-q="month">This month</button> <button class="btn ghost" data-q="fy">This FY</button></div></div></div>';
+  h += '<div class="kpis">' +
+    '<div class="kpi"><div class="l">Hours logged</div><div class="v">' + num(k.totalHours) + '</div><div class="s">' + k.staffCount + ' staff</div></div>' +
+    '<div class="kpi ' + (k.utilisation >= 75 ? 'green' : k.utilisation >= 60 ? 'amber' : 'red') + '"><div class="l">Utilisation</div><div class="v">' + k.utilisation + '%</div><div class="s">' + num(k.chargeableHours) + ' chargeable hours</div></div>' +
+    '<div class="kpi"><div class="l">Open projects</div><div class="v">' + k.openProjects + '</div><div class="s">' + k.overdue + ' past deadline</div></div>' +
+    '<div class="kpi amber"><div class="l">Budget ≥ ' + S.boot.settings.ALERT_AMBER_PCT + '%</div><div class="v">' + k.amber + '</div><div class="s">Amber watch</div></div>' +
+    '<div class="kpi red"><div class="l">Over budget</div><div class="v">' + k.red + '</div><div class="s">≥ ' + S.boot.settings.ALERT_RED_PCT + '% used</div></div>' +
+    '<div class="kpi"><div class="l">Pending approvals</div><div class="v">' + k.pendingApprovals + '</div><div class="s">OPE open: ' + inr(k.opePendingAmount) + '</div></div></div>';
+  if (d.projectProfit) {
+    var pt = d.profitTotals;
+    h += '<div class="card"><div class="card-head"><h3>💰 Project profitability: fixed fee vs actual cost (life-to-date)</h3><button class="btn link" id="toPP">Full report & export →</button></div>' +
+      '<div class="small muted" style="margin-bottom:10px">Actual cost = hours logged by staff × daily rate ÷ ' + (S.boot.settings.STD_HOURS_DAY || 8) + ' hours, plus non-recoverable out-of-pocket expenses. Projects with margin below ' + pt.alertPct + '% are flagged for fee renegotiation. Respects the FY, service, client and partner filters above (not the date range).</div>' +
+      '<div class="kpis">' +
+      '<div class="kpi"><div class="l">Total fees</div><div class="v">' + inr(pt.fee) + '</div><div class="s">' + d.projectProfit.rows.length + ' projects</div></div>' +
+      '<div class="kpi"><div class="l">Actual cost</div><div class="v">' + inr(pt.cost) + '</div><div class="s">' + (pt.fee ? Math.round(pt.cost / pt.fee * 100) : 0) + '% of fees</div></div>' +
+      '<div class="kpi ' + (pt.margin < 0 ? 'red' : pt.marginPct < pt.alertPct ? 'amber' : 'green') + '"><div class="l">Margin</div><div class="v">' + inr(pt.margin) + '</div><div class="s">' + pt.marginPct + '% of fees</div></div>' +
+      '<div class="kpi amber"><div class="l">Renegotiate</div><div class="v">' + pt.renegotiate + '</div><div class="s">Margin below ' + pt.alertPct + '%</div></div>' +
+      '<div class="kpi red"><div class="l">Loss-making</div><div class="v">' + pt.loss + '</div><div class="s">Cost above fee</div></div></div>' +
+      '<div class="grid g2"><div><h3>Fee vs actual cost (₹), top 15 projects</h3><div class="chart-box tall"><canvas id="chPF"></canvas></div></div>' +
+      '<div><h3>Margin by project (% of fee)</h3><div class="chart-box tall"><canvas id="chPM"></canvas></div>' +
+      '<div class="small muted"><span class="chip OK">OK</span> healthy · <span class="chip RENEGOTIATE">RENEGOTIATE</span> below ' + pt.alertPct + '% · <span class="chip LOSS">LOSS</span> cost above fee</div></div></div>' +
+      '<h3 class="mt">Project-wise budget (fee) vs actual cost</h3><div id="ppT"></div></div>';
+  }
+  h += '<div class="grid g2"><div class="card"><h3>Hours by staff (chargeable vs non-chargeable)</h3><div class="chart-box"><canvas id="chStaff"></canvas></div></div>' +
+    '<div class="card"><h3>Hours by service line</h3><div class="chart-box"><canvas id="chSvc"></canvas></div></div></div>';
+  h += '<div class="card"><div class="card-head"><h3>⚠️ Project watchlist (budget or deadline)</h3><button class="btn link" id="toProj">All projects →</button></div><div id="wl"></div></div>';
+  h += '<div class="grid ' + (d.profitByService ? 'g2' : '') + '"><div class="card"><div class="card-head"><h3>Timesheet defaulters</h3><input type="date" id="defD" value="' + d.defaulters.date + '" max="' + S.boot.today + '" style="width:160px"></div><div id="defT"></div></div>' +
+    (d.profitByService ? '<div class="card"><h3>Profitability by service line (life-to-date)</h3><div id="pf"></div></div>' : '') + '</div>';
+  h += '<div class="card"><h3>Staff-wise hours & utilisation</h3><div id="stT"></div></div>';
+  main.innerHTML = h;
+
+  var readF = function () {
+    S.df = { from: $('#dfFrom').value, to: $('#dfTo').value, fy: $('#dfFy').value, service: $('#dfSv').value, client: $('#dfCl') ? $('#dfCl').value : '', partner: $('#dfPt') ? $('#dfPt').value : '' };
+  };
+  $('#dfGo').onclick = function () { readF(); go('dashboard'); };
+  $$('[data-q]', main).forEach(function (b) {
+    b.onclick = function () {
+      readF();
+      var t = S.boot.today, q = b.getAttribute('data-q');
+      if (q === 'week') { var wd = dowOf(t); S.df.from = addDays(t, wd === 0 ? -6 : 1 - wd); }
+      if (q === 'month') S.df.from = monthStart(t);
+      if (q === 'fy') { var y = +t.slice(0, 4), m = +t.slice(5, 7); S.df.from = (m >= 4 ? y : y - 1) + '-04-01'; }
+      S.df.to = t; go('dashboard');
+    };
+  });
+  $('#toProj').onclick = function () { go('projects'); };
+  $('#defD').onchange = async function () {
+    try { var r = await api('report', { type: 'defaulters', filters: { date: this.value } }); mountTable($('#defT'), arrayCols(r), arrayRows(r), { search: false, empty: 'Everyone has filled their timesheet (or it was a Sunday/holiday).' }); } catch (e) { fail(e); }
+  };
+
+  // Charts
+  var srows = d.staff.rows.slice(0, 20);
+  mkChart($('#chStaff'), {
+    type: 'bar',
+    data: { labels: srows.map(function (r) { return r[1].replace(' (Demo)', ''); }), datasets: [{ label: 'Chargeable', data: srows.map(function (r) { return r[3]; }), backgroundColor: CH_COLORS[0] }, { label: 'Non-chargeable', data: srows.map(function (r) { return r[4]; }), backgroundColor: '#B8C4D6' }] },
+    options: { indexAxis: 'y', maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true, ticks: { autoSkip: false, font: { size: 11 } } } }, plugins: { legend: { position: 'bottom' } } }
+  });
+  mkChart($('#chSvc'), {
+    type: 'doughnut',
+    data: { labels: d.hoursByService.map(function (x) { return x.label; }), datasets: [{ data: d.hoursByService.map(function (x) { return x.hours; }), backgroundColor: CH_COLORS }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+  });
+
+  // Project profitability (admins)
+  if (d.projectProfit) {
+    var PP = d.projectProfit, pc = function (n) { return PP.columns.indexOf(n); };
+    var FEE = '#257de0', COST = '#f47230', ST = { OK: '#1E7B4D', RENEGOTIATE: '#9A6700', LOSS: '#B42318', 'NO FEE': '#7A869A' };
+    var short = function (v) { v = Number(v) || 0; var a = Math.abs(v); return '₹' + (a >= 1e7 ? (v / 1e7).toFixed(1) + ' Cr' : a >= 1e5 ? (v / 1e5).toFixed(1) + ' L' : a >= 1e3 ? Math.round(v / 1e3) + 'k' : Math.round(v)); };
+    var top = PP.rows.slice().sort(function (a, b) { return Math.max(b[pc('Fee (₹)')], b[pc('Total Cost (₹)')]) - Math.max(a[pc('Fee (₹)')], a[pc('Total Cost (₹)')]); }).slice(0, 15);
+    var labels = top.map(function (r) { return r[pc('Project ID')]; });
+    var tipAfter = function (items) { var r = top[items[0].dataIndex]; return ['Margin: ' + inr(r[pc('Margin (₹)')]) + ' (' + r[pc('Margin %')] + '%) · ' + r[pc('Flag')], 'Client: ' + r[pc('Client')]]; };
+    mkChart($('#chPF'), {
+      type: 'bar',
+      data: { labels: labels, datasets: [
+        { label: 'Agreed fee', data: top.map(function (r) { return r[pc('Fee (₹)')]; }), backgroundColor: FEE, borderRadius: 4, borderSkipped: 'start', borderColor: '#fff', borderWidth: 1 },
+        { label: 'Actual cost', data: top.map(function (r) { return r[pc('Total Cost (₹)')]; }), backgroundColor: COST, borderRadius: 4, borderSkipped: 'start', borderColor: '#fff', borderWidth: 1 }
+      ] },
+      options: { indexAxis: 'y', maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        scales: { x: { beginAtZero: true, ticks: { callback: function (v) { return short(v); } }, grid: { color: '#EEF0F3' } }, y: { ticks: { autoSkip: false, font: { size: 11 } }, grid: { display: false } } },
+        plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: function (c) { return c.dataset.label + ': ' + inr(c.parsed.x); }, afterBody: tipAfter } } } }
+    });
+    var mrows = top.filter(function (r) { return r[pc('Fee (₹)')] > 0; });
+    mkChart($('#chPM'), {
+      type: 'bar',
+      data: { labels: mrows.map(function (r) { return r[pc('Project ID')]; }), datasets: [{ label: 'Margin %', data: mrows.map(function (r) { return r[pc('Margin %')]; }),
+        backgroundColor: mrows.map(function (r) { return ST[r[pc('Flag')]] || ST.OK; }), borderRadius: 4, borderSkipped: 'start' }] },
+      options: { indexAxis: 'y', maintainAspectRatio: false,
+        scales: { x: { ticks: { callback: function (v) { return v + '%'; } }, grid: { color: function (c) { return c.tick && c.tick.value === 0 ? '#98A2B3' : '#EEF0F3'; } } }, y: { ticks: { autoSkip: false, font: { size: 11 } }, grid: { display: false } } },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (c) { var r = mrows[c.dataIndex]; return 'Margin ' + c.parsed.x + '% (' + inr(r[pc('Margin (₹)')]) + ') · ' + r[pc('Flag')]; },
+          afterLabel: function (c) { var r = mrows[c.dataIndex]; return 'Fee ' + inr(r[pc('Fee (₹)')]) + ' · Cost ' + inr(r[pc('Total Cost (₹)')]); } } } } }
+    });
+    var money = function (v) { return inr(v); };
+    var keep = ['Project ID', 'Client', 'Manager', 'Fee (₹)', 'Hours', 'Time Cost (₹)', 'Non-recoverable OPE (₹)', 'Total Cost (₹)', 'Fee Used %', 'Margin (₹)', 'Margin %', 'Flag'];
+    mountTable($('#ppT'), arrayCols(PP, {
+      'Fee (₹)': money, 'Time Cost (₹)': money, 'Non-recoverable OPE (₹)': money, 'Total Cost (₹)': money,
+      'Manager': function (v) { return esc(userName(v)); },
+      'Fee Used %': function (v) { return '<div class="small">' + v + '%</div><div class="bar ' + (v > 100 ? 'RED' : v >= 100 - pt.alertPct ? 'AMBER' : 'OK') + '"><i style="width:' + Math.min(100, v) + '%"></i></div>'; },
+      'Margin (₹)': function (v) { return '<b style="color:' + (v < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + inr(v) + '</b>'; },
+      'Margin %': function (v) { return v + '%'; }, 'Flag': function (v) { return chip(v); }
+    }).filter(function (c) { return keep.indexOf(c.l) >= 0; }).map(function (c) { if (c.l === 'Project ID' || c.l === 'Flag') c.nowrap = true; return c; }), arrayRows(PP), { empty: 'No projects for these filters.' });
+    $('#toPP').onclick = function () { S.rp = { type: 'projectProfit', filters: { fy: S.df.fy, service: S.df.service, client: S.df.client, partner: S.df.partner } }; go('reports'); };
+  }
+
+  // Watchlist
+  var wl = { columns: d.projectColumns, rows: d.watchlist };
+  var idx = function (n) { return d.projectColumns.indexOf(n); };
+  mountTable($('#wl'), [
+    { k: 'c' + idx('Project ID'), l: 'Project', f: function (r) { return '<b>' + esc(r['c' + idx('Project ID')]) + '</b><div class="small muted">' + esc(r['c' + idx('Client')]) + '</div>'; } },
+    { k: 'c' + idx('Manager'), l: 'Manager', f: function (r) { return esc(userName(r['c' + idx('Manager')])); } },
+    { k: 'c' + idx('Deadline'), l: 'Deadline', f: function (r) { var dl = r['c' + idx('Days Left')]; return r['c' + idx('Deadline')] ? fd(r['c' + idx('Deadline')]) + '<div class="small" style="' + (dl < 0 ? 'color:var(--bad);font-weight:600' : '') + '">' + (dl < 0 ? Math.abs(dl) + ' d overdue' : dl + ' d left') + '</div>' : '—'; }, nowrap: true },
+    { k: 'c' + idx('% Used'), l: 'Budget', num: true, f: function (r) { var fl = r['c' + idx('Flag')]; return '<div class="small">' + num(r['c' + idx('Actual Hrs')]) + ' / ' + num(r['c' + idx('Budget Hrs')]) + ' h</div><div class="bar ' + fl + '"><i style="width:' + Math.min(100, r['c' + idx('% Used')]) + '%"></i></div>'; } },
+    { k: 'c' + idx('Flag'), l: 'Flag', f: function (r) { return chip(r['c' + idx('Flag')]); } },
+    { k: 'c' + idx('Status'), l: 'Status', f: function (r) { return chip(r['c' + idx('Status')]); } }
+  ], arrayRows(wl), { search: false, empty: 'No projects need attention. 👍' });
+
+  mountTable($('#defT'), [{ k: 'UserID', l: 'User ID' }, { k: 'Name', l: 'Name' }, { k: 'Designation', l: 'Designation' }, { k: 'ReportsTo', l: 'Reports to', f: function (r) { return esc(userName(r.ReportsTo)); } }], d.defaulters.list, { search: false, empty: 'Everyone has filled their timesheet (or it was a Sunday/holiday).' });
+
+  var stCols = arrayCols(d.staff, { 'Utilisation %': function (v) { return '<b style="color:' + (v >= 75 ? 'var(--ok)' : v >= 60 ? 'var(--warn)' : 'var(--bad)') + '">' + v + '%</b>'; }, 'Days Missing': function (v) { return v ? '<b style="color:var(--bad)">' + v + '</b>' : '0'; } });
+  mountTable($('#stT'), stCols, arrayRows(d.staff), { empty: 'No staff in scope.' });
+  if (d.profitByService) {
+    mountTable($('#pf'), arrayCols(d.profitByService, {
+      'Fee (₹)': function (v) { return inr(v); }, 'Time Cost (₹)': function (v) { return inr(v); }, 'Margin (₹)': function (v) { return '<b style="color:' + (v < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + inr(v) + '</b>'; },
+      'Non-recoverable OPE (₹)': function (v) { return inr(v); }, 'Recoverable OPE to bill (₹)': function (v) { return inr(v); }, 'Realisation ₹/hr': function (v) { return inr(v); }, 'Margin %': function (v) { return v + '%'; }
+    }).filter(function (c) { return ['Service Line', 'Fee (₹)', 'Time Cost (₹)', 'Margin (₹)', 'Margin %'].indexOf(c.l) >= 0; }), arrayRows(d.profitByService), { search: false, empty: 'No projects.' });
+  }
+};
+
+/* ================= REPORTS ================= */
+var REPORTS = {
+  staff: { l: 'Staff-wise hours & utilisation', f: ['from', 'to', 'role', 'userId'] },
+  projects: { l: 'Project-wise budget vs actual', f: ['fy', 'service', 'client', 'partner', 'pstatus'] },
+  profitability: { l: 'Client / service profitability', f: ['groupBy', 'fy', 'service', 'client', 'partner'], admin: true },
+  projectProfit: { l: 'Project fee vs actual cost (renegotiation)', f: ['fy', 'service', 'client', 'partner', 'pstatus'], admin: true },
+  ope: { l: 'Out-of-pocket expenses', f: ['from', 'to', 'userId', 'ostatus', 'fy', 'service', 'client', 'partner'] },
+  timesheets: { l: 'Timesheet detail', f: ['from', 'to', 'userId', 'tstatus', 'fy', 'service', 'client', 'partner'] },
+  defaulters: { l: 'Timesheet defaulters (single day)', f: ['date'] }
+};
+var MONEY_COLS = ['Fee (₹)', 'Time Cost (₹)', 'Total Cost (₹)', 'Margin (₹)', 'Non-recoverable OPE (₹)', 'Recoverable OPE to bill (₹)', 'Realisation ₹/hr', 'Amount (₹)'];
+VIEWS.reports = async function (main) {
+  S.rp = S.rp || { type: 'staff', filters: { from: monthStart(S.boot.today), to: S.boot.today, groupBy: 'client' } };
+  var types = Object.keys(REPORTS).filter(function (k) { return !REPORTS[k].admin || isA(); });
+  var def = REPORTS[S.rp.type], f = S.rp.filters;
+  var sel = function (id, label, opts, val) { return '<div class="fld"><label class="f">' + label + '</label><select id="' + id + '">' + opts.map(function (o) { o = typeof o === 'object' ? o : { v: o, l: o || 'All' }; return '<option value="' + esc(o.v) + '"' + (String(val || '') === String(o.v) ? ' selected' : '') + '>' + esc(o.l) + '</option>'; }).join('') + '</select></div>'; };
+  var parts = {
+    from: '<div class="fld"><label class="f">From</label><input type="date" id="rFrom" value="' + (f.from || '') + '"></div>',
+    to: '<div class="fld"><label class="f">To</label><input type="date" id="rTo" value="' + (f.to || '') + '"></div>',
+    date: '<div class="fld"><label class="f">Date</label><input type="date" id="rDate" value="' + (f.date || S.boot.today) + '"></div>',
+    role: sel('rRole', 'Role', [{ v: '', l: 'All' }, { v: 'ARTICLE', l: 'Articles' }, { v: 'STAFF', l: 'Staff' }, { v: 'MANAGER', l: 'Managers' }, { v: 'ADMIN', l: 'Partners / Admin' }], f.role),
+    userId: sel('rUser', 'Staff', [{ v: '', l: 'All' }].concat(teamOpts()), f.userId),
+    fy: sel('rFy', 'FY', [{ v: '', l: 'All' }].concat(fyOpts()), f.fy),
+    service: sel('rSvc', 'Service', [{ v: '', l: 'All' }].concat(svcOpts()), f.service),
+    client: sel('rCl', 'Client', [{ v: '', l: 'All' }].concat(clientOpts()), f.client),
+    partner: sel('rPt', 'Partner', [{ v: '', l: 'All' }].concat(userOpts(function (u) { return u.Role === 'ADMIN'; })), f.partner),
+    groupBy: sel('rGb', 'Group by', [{ v: 'client', l: 'Client' }, { v: 'service', l: 'Service line' }, { v: 'fy', l: 'FY' }, { v: 'partner', l: 'Partner' }, { v: 'project', l: 'Project' }], f.groupBy || 'client'),
+    pstatus: sel('rPs', 'Status', [''].concat(S.boot.projectStatuses), f.status),
+    ostatus: sel('rOs', 'Status', ['', 'Claimed', 'Approved', 'Rejected', 'Reimbursed'], f.status),
+    tstatus: sel('rTs', 'Status', ['', 'Draft', 'Submitted', 'Approved', 'Rejected'], f.status)
+  };
+  var h = head('Reports & Export', 'Run a report, then download it as Excel or PDF.');
+  h += '<div class="card"><div class="filters">' + sel('rType', 'Report', types.map(function (k) { return { v: k, l: REPORTS[k].l }; }), S.rp.type) + def.f.map(function (k) { return parts[k]; }).join('') +
+    '<div class="fld"><button class="btn" id="rRun">Run report</button></div></div></div><div class="card" id="rOut"><div class="spin">Loading…</div></div>';
+  main.innerHTML = h;
+  function collect() {
+    var g = function (id) { var e = $('#' + id); return e ? e.value : ''; };
+    S.rp.filters = { from: g('rFrom'), to: g('rTo'), date: g('rDate'), userId: g('rUser'), fy: g('rFy'), service: g('rSvc'), client: g('rCl'), partner: g('rPt'), groupBy: g('rGb') || f.groupBy, role: g('rRole'), status: g('rPs') || g('rOs') || g('rTs') };
+  }
+  $('#rType').onchange = function () { collect(); S.rp.type = this.value; S.rp.filters.status = ''; go('reports'); };
+  $('#rRun').onclick = function () { collect(); run(); };
+  async function run() {
+    var out = $('#rOut');
+    out.innerHTML = '<div class="spin">Running…</div>';
+    try {
+      var rep = await api('report', S.rp);
+      var fm = {};
+      MONEY_COLS.forEach(function (c) { fm[c] = function (v) { return inr(v); }; });
+      fm['Receipt'] = function (v) { return v ? '<a href="' + esc(v) + '" target="_blank">View</a>' : ''; };
+      fm['Status'] = function (v) { return chip(v); }; fm['Flag'] = function (v) { return chip(v); };
+      ['Date', 'Deadline', 'Reimbursed On'].forEach(function (c) { fm[c] = function (v) { return '<span class="nowrap">' + fd(v) + '</span>'; }; });
+      fm['% Used'] = function (v) { return v + '%'; }; fm['Utilisation %'] = function (v) { return v + '%'; }; fm['Margin %'] = function (v) { return v + '%'; }; fm['Fee Used %'] = function (v) { return v + '%'; };
+      var foot = null;
+      if (rep.rows.length) {
+        foot = {}; var any = false;
+        rep.columns.forEach(function (c, i) {
+          if (typeof rep.rows[0][i] === 'number' && !/%|Days Left|Realisation|Projects/.test(c)) { foot['c' + i] = Math.round(rep.rows.reduce(function (s, r) { return s + (Number(r[i]) || 0); }, 0) * 100) / 100; any = true; }
+        });
+        foot.c0 = 'Total';
+        if (!any) foot = null;
+      }
+      out.innerHTML = '<div class="card-head"><div><h3>' + esc(rep.title) + '</h3>' + (rep.period ? '<div class="small muted">' + fd(rep.period.from) + ' to ' + fd(rep.period.to) + '</div>' : '') + '</div>' +
+        '<div class="inline"><button class="btn ghost sm" id="xX">⬇ Excel</button><button class="btn ghost sm" id="xP">⬇ PDF</button><button class="btn ghost sm" id="xC">⬇ CSV</button></div></div><div id="rTbl"></div>';
+      mountTable($('#rTbl'), arrayCols(rep, fm), arrayRows(rep), { empty: 'No records for these filters.', foot: foot, max: 2000 });
+      var exp = async function (fmt, btn) {
+        btn.disabled = true; var t = btn.textContent; btn.textContent = 'Preparing…';
+        try { downloadB64(await api('exportReport', { type: S.rp.type, filters: S.rp.filters, format: fmt })); toast('Download started', 'ok'); } catch (e) { fail(e); }
+        finally { btn.disabled = false; btn.textContent = t; }
+      };
+      $('#xX').onclick = function () { exp('xlsx', this); };
+      $('#xP').onclick = function () { exp('pdf', this); };
+      $('#xC').onclick = function () { downloadCsv(rep.title.replace(/[^\w]+/g, '_') + '.csv', [rep.columns].concat(rep.rows)); };
+    } catch (e) { out.innerHTML = '<div class="alert bad">' + esc(e.message) + '</div>'; }
+  }
+  run();
+};
+
+/* ================= BULK UPLOAD (Excel template or CSV) ================= */
+async function downloadTemplate(type, btn) {
+  var t = btn.textContent; btn.disabled = true; btn.textContent = 'Preparing…';
+  try { downloadB64(await api('bulkTemplate', { type: type })); toast('Template downloaded. Fill it in, then use Bulk upload.', 'ok'); } catch (e) { fail(e); }
+  finally { btn.disabled = false; btn.textContent = t; }
+}
+/** Modal: choose the filled .xlsx/.csv (or paste rows), then call the bulk action. */
+function bulkUploadModal(type, action, intro, sample, done) {
+  formModal('Bulk upload ' + type, [{ n: 'csv', l: 'Or paste rows (first row = header)', t: 'textarea', full: true }], { csv: '' }, async function (v, root) {
+    var f = $('#bkFile', root).files[0];
+    var payload;
+    if (f) {
+      if (!/\.(xlsx|xls|csv)$/i.test(f.name)) throw new Error('Please choose the .xlsx template or a .csv file.');
+      if (f.size > 5 * 1024 * 1024) throw new Error('The file is larger than 5 MB.');
+      payload = /\.csv$/i.test(f.name) ? { csv: await f.text() } : { file: await readFile(f) };
+    } else if (String(v.csv || '').trim()) payload = { csv: v.csv };
+    else throw new Error('Choose the filled template, or paste rows.');
+    var r = await api(action, payload);
+    done(r);
+  }, { wide: true, grid: false, ok: 'Upload & create',
+    intro: '<div class="alert info">' + intro + '</div>' +
+      '<div class="inline" style="margin-bottom:12px"><button type="button" class="btn ghost sm" id="bkTpl">⬇ Download Excel template</button></div>' +
+      '<div class="fld"><label class="f" for="bkFile">Filled template (.xlsx or .csv)</label><input type="file" id="bkFile" accept=".xlsx,.xls,.csv"></div>',
+    onOpen: function (root) { $('#bkTpl', root).onclick = function () { downloadTemplate(type, this); }; $('textarea', root).style.minHeight = '120px'; $('textarea', root).placeholder = sample; } });
+}
+
+/* ================= USERS ================= */
+function showPasswords(list, title) {
+  modal({
+    title: title || 'Temporary passwords', wide: true,
+    body: '<div class="alert warn">Share these login details with each person (you can download them as CSV). Everyone must change the password at first login.</div><div id="pwT"></div>',
+    buttons: [{ label: 'Download CSV', cls: 'ghost', onClick: function () { downloadCsv('temporary_passwords.csv', [['UserID', 'Name', 'TempPassword']].concat(list.map(function (x) { return [x.UserID, x.Name, x.TempPassword]; }))); return false; } }, { label: 'Done', cls: 'accent' }],
+    onOpen: function (root) { mountTable($('#pwT', root), [{ k: 'UserID', l: 'User ID' }, { k: 'Name', l: 'Name' }, { k: 'TempPassword', l: 'Temporary password', f: function (r) { return '<span class="pw-box">' + esc(r.TempPassword) + '</span>'; } }], list, { search: false }); }
+  });
+}
+function userForm(rec) {
+  var isNew = !rec;
+  rec = rec || { Role: 'STAFF', Active: 'Y', FillsTimesheet: 'Y' };
+  formModal(isNew ? 'Add user' : 'Edit ' + rec.UserID, [
+    { n: 'UserID', l: 'User ID (login)', t: 'text', req: true, ro: !isNew, ph: 'e.g. KC001', help: isNew ? 'Letters/numbers only. Cannot be changed later.' : '' },
+    { n: 'Name', l: 'Full name', t: 'text', req: true },
+    { n: 'Email', l: 'Email (for reminders)', t: 'email' },
+    { n: 'Designation', l: 'Designation', t: 'select', req: true, opts: S.boot.designations },
+    { n: 'Role', l: 'Role', t: 'select', req: true, blank: false, opts: [{ v: 'STAFF', l: 'Staff – own entries' }, { v: 'ARTICLE', l: 'Articles – own entries (reported separately)' }, { v: 'MANAGER', l: 'Manager – team & approvals' }, { v: 'ADMIN', l: 'Admin / Partner – everything' }] },
+    { n: 'ReportsTo', l: 'Reports to (approver)', t: 'select', opts: userOpts(function (u) { return u.Role !== 'STAFF' && u.Role !== 'ARTICLE' && u.UserID !== rec.UserID; }), blankLabel: '— None (top partner) —' },
+    { n: 'Active', l: 'Status', t: 'select', blank: false, opts: [{ v: 'Y', l: 'Active' }, { v: 'N', l: 'Inactive (cannot log in)' }] },
+    { n: 'FillsTimesheet', l: 'Fills timesheet?', t: 'select', blank: false, opts: [{ v: 'Y', l: 'Yes – counted in hours & cost' }, { v: 'N', l: 'No – e.g. pure admin login' }], help: 'Users who do not fill timesheets are left out of hours, utilisation, project cost and reminders.' }
+  ], rec, async function (v) {
+    v._new = isNew;
+    var r = await api('saveUser', v);
+    await refreshBoot();
+    go('users');
+    if (r.TempPassword) setTimeout(function () { showPasswords([r], 'User created'); }, 300);
+    else toast('User updated', 'ok');
+  });
+}
+VIEWS.users = async function (main) {
+  var list = await api('listUsers');
+  main.innerHTML = head('Users', list.length + ' users. New users get the standard first-login password and must change it at first login.', '<button class="btn ghost" id="uTpl">⬇ Excel template</button><button class="btn ghost" id="uBulk">⇪ Bulk upload</button><button class="btn accent" id="uAdd">+ Add user</button>') + '<div class="card"><div id="uTbl"></div></div>';
+  $('#uTpl').onclick = function () { downloadTemplate('users', this); };
+  $('#uAdd').onclick = function () { userForm(); };
+  $('#uBulk').onclick = function () {
+    bulkUploadModal('users', 'bulkUsers',
+      'Download the Excel template, fill one row per user and upload it here. Columns: <b>UserID, Name, Email, Designation, Role, ReportsTo, FillsTimesheet</b>. Role = STAFF, ARTICLE, MANAGER or ADMIN. Designation must match the rate card (' + esc(S.boot.designations.join(', ')) + '). Every new user gets the standard first-login password and must change it at first sign-in. Nothing is created if any row has an error.',
+      'UserID,Name,Email,Designation,Role,ReportsTo\nKC002,Example Associate,associate@example.com,Senior Associate,STAFF,ADMIN',
+      async function (r) { await refreshBoot(); go('users'); setTimeout(function () { showPasswords(r, r.length + ' users created'); }, 300); });
+  };
+  mountTable($('#uTbl'), [
+    { k: 'UserID', l: 'User ID', f: function (u) { return '<b>' + esc(u.UserID) + '</b>'; } }, { k: 'Name', l: 'Name' }, { k: 'Designation', l: 'Designation' },
+    { k: 'Role', l: 'Role', f: function (u) { return esc((S.boot.roleLabels || {})[u.Role] || u.Role); } }, { k: 'ReportsTo', l: 'Reports to', f: function (u) { return esc(userName(u.ReportsTo)); } }, { k: 'Email', l: 'Email' },
+    { k: 'Active', l: 'Active', f: function (u) { return chip(u.Active === 'Y' ? 'Active' : 'Inactive'); } },
+    { k: 'FillsTimesheet', l: 'Timesheet', f: function (u) { return u.FillsTimesheet === 'N' ? '<span class="small muted">Not required</span>' : '<span class="small">Yes</span>'; } }, { k: 'LastLogin', l: 'Last login', f: function (u) { return '<span class="small">' + fd(u.LastLogin) + '</span>'; } }
+  ], list, {
+    key: 'UserID', empty: 'No users.',
+    actions: function (u) { return actBtn('edit', u.UserID, 'Edit') + actBtn('reset', u.UserID, 'Reset password'); },
+    onAction: async function (a, id, u) {
+      if (a === 'edit') return userForm(u);
+      if (await confirmBox('Reset password', 'Issue a new temporary password for ' + esc(u.Name) + '? Their current password will stop working.', 'Reset')) {
+        try { var r = await api('resetPassword', { UserID: id }); showPasswords([r], 'Password reset'); } catch (e) { fail(e); }
+      }
+    }
+  });
+};
+
+/* ================= CLIENTS ================= */
+function clientForm(rec) {
+  var isNew = !rec;
+  rec = rec || { Status: 'Active' };
+  formModal(isNew ? 'Add client' : 'Edit ' + rec.ClientCode, [
+    { n: 'ClientCode', l: 'Client code', t: 'text', req: true, ro: !isNew, ph: 'e.g. ABC', help: '2–10 letters/numbers. Used in Project IDs.' },
+    { n: 'Name', l: 'Client name', t: 'text', req: true },
+    { n: 'PAN', l: 'PAN', t: 'text', ph: 'ABCDE1234F' }, { n: 'GSTIN', l: 'GSTIN', t: 'text' }, { n: 'CIN', l: 'CIN / LLPIN', t: 'text' },
+    { n: 'Partner', l: 'Assigned partner', t: 'select', opts: userOpts(function (u) { return u.Role === 'ADMIN'; }) },
+    { n: 'ContactPerson', l: 'Contact person', t: 'text' }, { n: 'Phone', l: 'Phone', t: 'text' }, { n: 'Email', l: 'Email', t: 'email' },
+    { n: 'Status', l: 'Status', t: 'select', blank: false, opts: ['Active', 'Inactive'] },
+    { n: 'Address', l: 'Address', t: 'textarea', full: true }
+  ], rec, async function (v) { v._new = isNew; await api('saveClient', v); toast('Client saved', 'ok'); await refreshBoot(); go('clients'); }, { wide: true });
+}
+VIEWS.clients = async function (main) {
+  var list = await api('listClients');
+  main.innerHTML = head('Client Master', list.length + ' clients', '<button class="btn ghost" id="cTpl">⬇ Excel template</button><button class="btn ghost" id="cBulk">⇪ Bulk upload</button><button class="btn accent" id="cAdd">+ Add client</button>') + '<div class="card"><div id="clT"></div></div>';
+  $('#cAdd').onclick = function () { clientForm(); };
+  $('#cTpl').onclick = function () { downloadTemplate('clients', this); };
+  $('#cBulk').onclick = function () {
+    bulkUploadModal('clients', 'bulkClients',
+      'Download the Excel template, fill one row per client and upload it here. Columns: <b>ClientCode, Name, PAN, GSTIN, CIN, ContactPerson, Email, Phone, Address, Partner, Status</b>. Existing client codes are never overwritten. Nothing is created if any row has an error.',
+      'ClientCode,Name,PAN,GSTIN,CIN,ContactPerson,Email,Phone,Address,Partner,Status\nXYZ,XYZ Traders Pvt Ltd,AABCX1234F,,,Mr. Rao,,9800000009,Hyderabad,PRT01,Active',
+      async function (r) { toast(r.created + ' client(s) created', 'ok'); await refreshBoot(); go('clients'); });
+  };
+  mountTable($('#clT'), [
+    { k: 'ClientCode', l: 'Code', f: function (c) { return '<b>' + esc(c.ClientCode) + '</b>'; } }, { k: 'Name', l: 'Name' }, { k: 'PAN', l: 'PAN' }, { k: 'GSTIN', l: 'GSTIN' }, { k: 'CIN', l: 'CIN' },
+    { k: 'ContactPerson', l: 'Contact', f: function (c) { return esc(c.ContactPerson) + '<div class="small muted">' + esc(c.Phone) + ' ' + esc(c.Email) + '</div>'; } },
+    { k: 'Partner', l: 'Partner', f: function (c) { return esc(userName(c.Partner)); } }, { k: 'Status', l: 'Status', f: function (c) { return chip(c.Status); } }
+  ], list, {
+    key: 'ClientCode', empty: 'No clients yet. Add your first client.',
+    actions: function (c) { return actBtn('edit', c.ClientCode, 'Edit') + (isA() ? actBtn('del', c.ClientCode, 'Delete') : ''); },
+    onAction: async function (a, id, c) {
+      if (a === 'edit') return clientForm(c);
+      if (await confirmBox('Delete client', 'Delete ' + esc(c.Name) + '? (Only possible if no projects exist.)', 'Delete')) { try { await api('deleteClient', { ClientCode: id }); toast('Deleted', 'ok'); await refreshBoot(); go('clients'); } catch (e) { fail(e); } }
+    }
+  });
+};
+
+/* ================= MASTERS & SETTINGS ================= */
+var MASTER_DEF = {
+  RateCard: { l: 'Rate card', key: 'Designation', cols: [{ k: 'Designation', l: 'Designation' }, { k: 'DailyRate', l: 'Daily cost rate (₹)', num: true, f: function (r) { return r.DailyRate ? inr(r.DailyRate) : '<span class="small muted">not set</span>'; } },
+      { k: 'HourlyRate', l: 'Cost per hour used (₹)', num: true, f: function (r) { var h = Number(S.boot.settings.STD_HOURS_DAY) || 8; return r.DailyRate ? inr(r.DailyRate / h) : inr(r.HourlyRate) + ' <span class="small muted">(old hourly rate)</span>'; } }, { k: 'SortOrder', l: 'Order', num: true }],
+    fields: [{ n: 'Designation', l: 'Designation', t: 'text', req: true, roEdit: true }, { n: 'DailyRate', l: 'Daily cost rate (₹)', t: 'number', req: true, min: 0, help: 'Cost per hour = daily rate ÷ STD_HOURS_DAY (Settings, default 8).' }, { n: 'SortOrder', l: 'Display order', t: 'number' }],
+    note: 'Daily cost per person by designation. Cost of time = hours × daily rate ÷ standard hours per day (e.g. ₹10,000 a day, 8-hour day, 5 hours = ₹6,250). Used only for profitability; staff never see these rates.' },
+  NCCodes: { l: 'Non-chargeable codes', key: 'Code', cols: [{ k: 'Code', l: 'Code' }, { k: 'Name', l: 'Name' }, { k: 'Active', l: 'Active' }],
+    fields: [{ n: 'Code', l: 'Code', t: 'text', req: true, roEdit: true, ph: 'NC-XXXX' }, { n: 'Name', l: 'Name', t: 'text', req: true }, { n: 'Active', l: 'Active', t: 'select', blank: false, opts: [{ v: 'Y', l: 'Yes' }, { v: 'N', l: 'No' }] }],
+    note: 'Codes for time that is not billable to a client (training, admin, exam leave…).' },
+  Holidays: { l: 'Holidays', key: 'Date', cols: [{ k: 'Date', l: 'Date' }, { k: 'Name', l: 'Holiday' }],
+    fields: [{ n: 'Date', l: 'Date', t: 'date', req: true, roEdit: true }, { n: 'Name', l: 'Holiday', t: 'text', req: true }],
+    note: 'Firm holidays are excluded from leave days, reminders and "missing day" counts. Add festival holidays for each year.' },
+  Settings: { l: 'Settings', key: 'Key', cols: [{ k: 'Key', l: 'Setting' }, { k: 'Value', l: 'Value' }, { k: 'Description', l: 'What it does' }],
+    fields: [{ n: 'Key', l: 'Setting', t: 'text', ro: true }, { n: 'Value', l: 'Value', t: 'text' }], note: 'Changes apply immediately.' }
+};
+VIEWS.masters = async function (main) {
+  S.mTab = S.mTab || 'RateCard';
+  main.innerHTML = head('Masters & Settings', 'Firm-wide lists and configuration.') +
+    '<div class="tabs">' + Object.keys(MASTER_DEF).map(function (k) { return '<div class="tab" data-t="' + k + '">' + MASTER_DEF[k].l + '</div>'; }).join('') + '<div class="tab" data-t="Email">Email & reminders</div></div><div id="mBody"></div>';
+  var body = $('#mBody');
+  async function tab(t) {
+    S.mTab = t;
+    $$('.tab', main).forEach(function (x) { x.classList.toggle('active', x.getAttribute('data-t') === t); });
+    body.innerHTML = '<div class="spin">Loading…</div>';
+    if (t === 'Email') {
+      var q = await api('emailQuota');
+      body.innerHTML = '<div class="card" style="max-width:720px"><h3>Email & reminders</h3>' +
+        '<p>Remaining email recipients today for this Google account: <b>' + q.remaining + '</b>. Active users: <b>' + q.users + '</b>. Current mode: <b>' + esc(q.mode) + '</b>.</p>' +
+        '<ul class="small"><li><b>AUTO</b>: individual reminders when the daily quota allows, otherwise one digest per manager.</li><li>Free Gmail accounts can email about 100 recipients a day; Google Workspace accounts about 1,500.</li>' +
+        '<li>Schedules (IST): daily reminder 7 PM on REMINDER_DAYS; partner alerts 9 AM daily; weekly team summary Monday 10 AM.</li></ul>' +
+        '<button class="btn" id="tMail">Send me a test email</button></div>';
+      $('#tMail').onclick = async function () { try { var r = await api('sendTestEmail'); toast('Sent to ' + r.sentTo, 'ok'); } catch (e) { fail(e); } };
+      return;
+    }
+    var def = MASTER_DEF[t];
+    var rows = await api('listMaster', { table: t });
+    body.innerHTML = '<div class="card"><div class="card-head"><div class="muted small">' + esc(def.note) + '</div>' + (t !== 'Settings' ? '<button class="btn accent sm" id="mAdd">+ Add</button>' : '') + '</div><div id="mT"></div></div>';
+    var form = function (rec) {
+      var isNew = !rec;
+      var fields = def.fields.map(function (f) { var c = Object.assign({}, f); if (!isNew && f.roEdit) c.ro = true; return c; });
+      if (t === 'Settings' && rec) fields.splice(1, 0, { n: 'Description', l: 'Description', t: 'html', html: '<span class="muted small">' + esc(rec.Description) + '</span>' });
+      formModal((isNew ? 'Add – ' : 'Edit – ') + def.l, fields, rec || {}, async function (v) {
+        v._new = isNew;
+        await api('saveMaster', { table: t, record: v });
+        toast('Saved', 'ok'); await refreshBoot(); tab(t);
+      }, { grid: false });
+    };
+    if ($('#mAdd')) $('#mAdd').onclick = function () { form(); };
+    var cols = def.cols.map(function (c) { var o = Object.assign({}, c); if (c.k === 'Date') o.f = function (r) { return fd(r.Date) + ' <span class="muted small">' + DOW[dowOf(r.Date)] + '</span>'; }; if (c.k === 'Active') o.f = function (r) { return chip(r.Active); }; if (c.k === 'HourlyRate' && !c.f) o.f = function (r) { return inr(r.HourlyRate); }; return o; });
+    mountTable($('#mT'), cols, rows, {
+      key: def.key, empty: 'Nothing here yet.',
+      actions: function (r) { return actBtn('edit', r[def.key], 'Edit') + (t !== 'Settings' ? actBtn('del', r[def.key], 'Delete') : ''); },
+      onAction: async function (a, id, r) {
+        if (a === 'edit') return form(r);
+        if (await confirmBox('Delete', 'Delete ' + esc(id) + '?', 'Delete')) { try { await api('deleteMaster', { table: t, key: id }); toast('Deleted', 'ok'); tab(t); } catch (e) { fail(e); } }
+      }
+    });
+  }
+  $$('.tab', main).forEach(function (x) { x.onclick = function () { tab(x.getAttribute('data-t')); }; });
+  await tab(S.mTab);
+};
+
+/* ================= AUDIT LOG ================= */
+VIEWS.audit = async function (main) {
+  S.af = S.af || { from: addDays(S.boot.today, -30), to: S.boot.today, userId: '', table: '', q: '' };
+  var rows = await api('auditLog', S.af);
+  main.innerHTML = head('Audit Log', 'Who changed what and when (read-only). Useful for SQM / peer review.') +
+    '<div class="card"><div class="filters">' +
+    '<div class="fld"><label class="f">From</label><input type="date" id="aF" value="' + S.af.from + '"></div><div class="fld"><label class="f">To</label><input type="date" id="aT" value="' + S.af.to + '"></div>' +
+    '<div class="fld"><label class="f">User</label><select id="aU"><option value="">All</option>' + userOpts().map(function (o) { return '<option value="' + esc(o.v) + '"' + (S.af.userId === o.v ? ' selected' : '') + '>' + esc(o.l) + '</option>'; }).join('') + '<option value="system"' + (S.af.userId === 'system' ? ' selected' : '') + '>system</option></select></div>' +
+    '<div class="fld"><label class="f">Table</label><select id="aTb">' + ['', 'Users', 'Clients', 'Projects', 'Timesheets', 'OPE', 'Leaves', 'RateCard', 'NCCodes', 'Holidays', 'Compliance', 'Settings', 'Reports', 'Notify', 'System'].map(function (t) { return '<option value="' + t + '"' + (S.af.table === t ? ' selected' : '') + '>' + (t || 'All') + '</option>'; }).join('') + '</select></div>' +
+    '<div class="fld"><label class="f">Contains</label><input type="text" id="aQ" value="' + esc(S.af.q) + '" placeholder="ID, value…"></div>' +
+    '<div class="fld"><button class="btn" id="aGo">Filter</button></div></div><div id="aTbl"></div></div>';
+  $('#aGo').onclick = function () { S.af = { from: $('#aF').value, to: $('#aT').value, userId: $('#aU').value, table: $('#aTb').value, q: $('#aQ').value }; go('audit'); };
+  mountTable($('#aTbl'), [
+    { k: 'Timestamp', l: 'When', f: function (r) { return '<span class="nowrap small">' + fd(r.Timestamp) + '</span>'; } }, { k: 'UserID', l: 'User' }, { k: 'Action', l: 'Action' },
+    { k: 'Table', l: 'Table' }, { k: 'RecordID', l: 'Record' }, { k: 'Field', l: 'Field' },
+    { k: 'OldValue', l: 'Old', f: function (r) { return '<span class="small" style="word-break:break-all">' + esc(String(r.OldValue).slice(0, 160)) + '</span>'; } },
+    { k: 'NewValue', l: 'New', f: function (r) { return '<span class="small" style="word-break:break-all">' + esc(String(r.NewValue).slice(0, 160)) + '</span>'; } }
+  ], rows, { empty: 'No audit entries for these filters.', search: false });
+};
+</script>
