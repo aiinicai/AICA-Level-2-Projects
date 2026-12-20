@@ -1,0 +1,1 @@
+"""MailMate AI page modules."""
