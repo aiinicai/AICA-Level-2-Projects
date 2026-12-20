@@ -1,0 +1,145 @@
+{
+  "name": "GST annual return reminder",
+  "nodes": [
+    {
+      "id": "fe09a603-af91-5058-9ebd-9555aca4dfce",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ],
+      "parameters": {
+        "width": 620,
+        "height": 180,
+        "content": "## GST annual return reminder\nEdit the list in **Client list**. Run with **Execute workflow**.\nTo e-mail: open **Email the office**, connect your Gmail, set the address, enable the node, then activate."
+      }
+    },
+    {
+      "id": "e903495c-7615-52c9-a9f6-5deee777363d",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -20
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "955f80ee-9a82-542e-a31f-0f1dc9e715bd",
+      "name": "Every day 10 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        160
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c02b2a4e-9b5c-57c0-b515-e7ace1c18844",
+      "name": "Client list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        60
+      ],
+      "parameters": {
+        "jsCode": "// DEMO LIST - fictitious clients. Replace with your own: name, status and owner only. No return figures.\nconst dueDate = '2026-12-31';   // GSTR-9 / 9C for FY 2025-26. Change if the date is extended.\nconst clients = [\n  { client: 'Demo Traders',      gstr9: 'Pending', gstr9c: 'Pending',        staff: 'Staff A' },\n  { client: 'Sample Textiles',   gstr9: 'Filed',   gstr9c: 'Pending',        staff: 'Staff B' },\n  { client: 'Example Stores',    gstr9: 'Filed',   gstr9c: 'Not applicable', staff: 'Staff A' },\n  { client: 'Trial Enterprises', gstr9: 'Pending', gstr9c: 'Not applicable', staff: 'Staff C' },\n];\nreturn clients.map(c => ({ json: { ...c, dueDate } }));"
+      }
+    },
+    {
+      "id": "db04e95b-c31e-5d9b-b607-fae69a928018",
+      "name": "Find pending",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        60
+      ],
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json);\nconst remindWithinDays = 45;\nconst today = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));\nconst pending = [];\nfor (const r of rows) {\n  const forms = [];\n  if (r.gstr9 === 'Pending') forms.push('GSTR-9');\n  if (r.gstr9c === 'Pending') forms.push('GSTR-9C');\n  if (!forms.length) continue;\n  const daysLeft = Math.round((new Date(r.dueDate) - today) / 86400000);\n  if (daysLeft > remindWithinDays) continue;\n  pending.push({ ...r, forms: forms.join(' and '), daysLeft });\n}\nif (!pending.length) return [];                       // nothing pending: no message\npending.sort((a, b) => a.daysLeft - b.daysLeft);\nconst when = d => d < 0 ? `OVERDUE by ${-d} day(s)` : d === 0 ? 'due TODAY' : `${d} day(s) left`;\nconst message = pending.map((p, n) => `${n + 1}. ${p.client} - ${p.forms} - ${when(p.daysLeft)} (${p.staff})`).join('\\n');\nreturn [{ json: { subject: `GST annual return: ${pending.length} client(s) pending`, message, count: pending.length } }];"
+      }
+    },
+    {
+      "id": "5fae6a84-4fe9-5285-9ad4-7b6624736fda",
+      "name": "Email the office",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        740,
+        60
+      ],
+      "parameters": {
+        "sendTo": "office@example.com",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.message }}",
+        "options": {}
+      },
+      "disabled": true
+    }
+  ],
+  "active": false,
+  "connections": {
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Client list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every day 10 AM": {
+      "main": [
+        [
+          {
+            "node": "Client list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Client list": {
+      "main": [
+        [
+          {
+            "node": "Find pending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find pending": {
+      "main": [
+        [
+          {
+            "node": "Email the office",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  }
+}
