@@ -22,6 +22,7 @@ import json
 import os
 import re
 import sqlite3
+import time
 import urllib.error
 import urllib.request
 import webbrowser
@@ -95,7 +96,7 @@ app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024   # 8 MB per upload
 # ----------------------------------------------------------------- database
 def db():
     if "db" not in g:
-        g.db = sqlite3.connect(DB_PATH)
+        g.db = sqlite3.connect(DB_PATH, timeout=30)
         g.db.row_factory = sqlite3.Row
     return g.db
 
@@ -128,7 +129,7 @@ CREATE TABLE IF NOT EXISTS trail (
 
 
 def init_db(reset=False):
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
     if reset:
         conn.executescript("DROP TABLE IF EXISTS parties; DROP TABLE IF EXISTS trail;")
     conn.executescript(SCHEMA)
@@ -358,16 +359,27 @@ def read_with_gemini(file_path):
     url = os.environ.get("ACT_GEMINI_URL", GEMINI_URL)
     req = urllib.request.Request(url, data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", "x-goog-api-key": key})
-    try:
-        with urllib.request.urlopen(req, timeout=90) as r:
-            resp = json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        hint = " Check the API key and model name in Settings." if exc.code in (400, 401, 403, 404) else ""
-        raise OllamaError(f"Google AI Studio returned an error ({exc.code}).{hint}")
-    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
-        raise OllamaError("Could not reach Google AI Studio. Check the internet connection.")
-    except json.JSONDecodeError:
-        raise OllamaError("Google AI Studio gave an unreadable answer.")
+    resp = None
+    for attempt in range(3):                        # Google advises retrying 429 / 5xx with backoff
+        try:
+            with urllib.request.urlopen(req, timeout=90) as r:
+                resp = json.loads(r.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code in (429, 500, 503, 504) and attempt < 2:
+                time.sleep(3 * (attempt + 1))       # wait 3 s, then 6 s
+                continue
+            if exc.code == 503:
+                raise OllamaError("Google's AI service is busy right now (503) - this is on Google's side, not the "
+                                  "tool. Wait a minute and try again.")
+            if exc.code == 429:
+                raise OllamaError("Google's free-tier limit was reached (429). Wait a minute and try again.")
+            hint = " Check the API key and model name in Settings." if exc.code in (400, 401, 403, 404) else ""
+            raise OllamaError(f"Google AI Studio returned an error ({exc.code}).{hint}")
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
+            raise OllamaError("Could not reach Google AI Studio. Check the internet connection.")
+        except json.JSONDecodeError:
+            raise OllamaError("Google AI Studio gave an unreadable answer.")
     return parse_reader_json(gemini_text(resp))
 
 
@@ -602,6 +614,7 @@ def upload_reply(pid):
         flash("Not sent to Google AI Studio: tick the box confirming the scan holds dummy data only. "
               "You can still type the details from the image.", "err")
         return redirect(url_for("party", pid=pid))
+    conn.commit()                                   # release the database before waiting for the AI
     if request.form.get("use_ai") == "1":
         try:
             data = read_reply(UPLOAD_DIR / fname)
