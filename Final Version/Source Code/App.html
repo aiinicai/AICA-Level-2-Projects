@@ -1,0 +1,803 @@
+<script>
+/* File: App.html – core client: API wrapper, UI helpers, login, navigation and staff screens */
+var S = { token: null, boot: null, view: null, charts: [], tsDate: null, editId: null };
+function $(s, r) { return (r || document).querySelector(s); }
+function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+function esc(s) { return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+function inr(n, dec) { n = Number(n) || 0; return '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: dec || 0, minimumFractionDigits: dec || 0 }); }
+function num(n) { return (Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
+var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function fd(s) { if (!s) return ''; var t = String(s), p = t.slice(0, 10).split('-'); if (p.length < 3 || p[0].length !== 4) return t; return p[2] + '-' + MON[+p[1] - 1] + '-' + p[0] + (t.length > 10 ? ' ' + t.slice(11, 16) : ''); }
+function addDays(s, n) { var d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function dowOf(s) { return new Date(s + 'T00:00:00Z').getUTCDay(); }
+function monthStart(s) { return s.slice(0, 7) + '-01'; }
+function role() { return S.boot ? S.boot.me.Role : ''; }
+function isA() { return role() === 'ADMIN'; }
+function isSenior() { return !!(S.boot && S.boot.isSenior); }
+function fillsTs() { return !!(S.boot && S.boot.fillsTimesheet); }
+function isAM() { return role() === 'ADMIN' || role() === 'MANAGER'; }
+function roleCode() { return role() === 'ADMIN' ? 'A' : role() === 'MANAGER' ? 'M' : 'S'; }
+function userName(id) { var u = (S.boot.users || []).filter(function (x) { return x.UserID === id; })[0]; return u ? u.Name : (id || ''); }
+function chip(s) { return s ? '<span class="chip ' + esc(String(s).split(' ')[0]) + '">' + esc(s) + '</span>' : ''; }
+function svcName(c) { return (S.boot.services || {})[c] || c; }
+
+var busy = 0;
+function loading(on) { busy = Math.max(0, busy + (on ? 1 : -1)); $('#loader').classList.toggle('hidden', busy === 0); }
+
+function api(action, payload) {
+  return new Promise(function (res, rej) {
+    loading(true);
+    google.script.run
+      .withSuccessHandler(function (r) {
+        loading(false);
+        if (r && r.ok) return res(r.data);
+        var m = r ? r.error : 'Unknown error';
+        if (m === 'SESSION_EXPIRED') { sessionExpired(); m = 'Your session has expired. Please sign in again.'; }
+        rej(new Error(m));
+      })
+      .withFailureHandler(function (e) { loading(false); rej(new Error((e && e.message) || String(e))); })
+      .api(action, S.token, payload || {});
+  });
+}
+
+function toast(msg, type) {
+  var t = document.createElement('div');
+  t.className = 'toast ' + (type || '');
+  t.textContent = msg;
+  $('#toasts').appendChild(t);
+  setTimeout(function () { t.remove(); }, type === 'bad' ? 7000 : 3500);
+}
+function fail(e) { toast(e && e.message ? e.message : String(e), 'bad'); }
+
+/* ---------------- Storage (session token) ---------------- */
+function store(k, v) { try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} }
+function recall(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+
+/* ---------------- Modal & forms ---------------- */
+function closeModal() { $('#modalRoot').innerHTML = ''; }
+function modal(o) {
+  var btns = (o.buttons || [{ label: 'Close', cls: 'ghost' }]);
+  $('#modalRoot').innerHTML = '<div class="modal-bg"><div class="modal ' + (o.wide ? 'wide' : '') + '">' +
+    '<div class="modal-h"><h3>' + esc(o.title) + '</h3><button class="x" data-x>×</button></div>' +
+    '<div class="modal-b"><div class="m-err"></div>' + (o.body || '') + '</div>' +
+    '<div class="modal-f">' + btns.map(function (b, i) { return '<button class="btn ' + (b.cls || '') + '" data-b="' + i + '">' + esc(b.label) + '</button>'; }).join('') + '</div></div></div>';
+  var root = $('#modalRoot');
+  $('[data-x]', root).onclick = closeModal;
+  btns.forEach(function (b, i) {
+    $('[data-b="' + i + '"]', root).onclick = async function (ev) {
+      var btn = ev.currentTarget;
+      if (!b.onClick) return closeModal();
+      btn.disabled = true;
+      $('.m-err', root).innerHTML = '';
+      try { var keep = await b.onClick(root); if (keep !== false) closeModal(); }
+      catch (e) { $('.m-err', root).innerHTML = '<div class="alert bad">' + esc(e.message || e).replace(/\n/g, '<br>') + '</div>'; $('.modal-b', root).scrollTop = 0; }
+      finally { if (document.body.contains(btn)) btn.disabled = false; }
+    };
+  });
+  if (o.onOpen) o.onOpen(root);
+  return root;
+}
+
+/** Field: {n, l, t, opts:[{v,l}]|[str], req, step, help, full, ro, ph, min, max} */
+function fieldHtml(f, val) {
+  var v = val === undefined || val === null ? (f.def !== undefined ? f.def : '') : val;
+  var id = 'f_' + f.n;
+  var h = '<div class="fld ' + (f.full ? 'full' : '') + '"><label class="f" for="' + id + '">' + esc(f.l) + (f.req ? ' *' : '') + '</label>';
+  var ro = f.ro ? ' readonly' : '';
+  var opts = (f.opts || []).map(function (o) { return typeof o === 'object' ? o : { v: o, l: o }; });
+  if (f.t === 'select') {
+    h += '<select id="' + id + '" name="' + f.n + '"' + (f.ro ? ' disabled' : '') + '>' + (f.blank !== false ? '<option value="">' + esc(f.blankLabel || '— Select —') + '</option>' : '') +
+      opts.map(function (o) { return o.group ? '<optgroup label="' + esc(o.group) + '">' + o.items.map(function (x) { return '<option value="' + esc(x.v) + '"' + (String(x.v) === String(v) ? ' selected' : '') + '>' + esc(x.l) + '</option>'; }).join('') + '</optgroup>'
+        : '<option value="' + esc(o.v) + '"' + (String(o.v) === String(v) ? ' selected' : '') + '>' + esc(o.l) + '</option>'; }).join('') + '</select>';
+  } else if (f.t === 'textarea') {
+    h += '<textarea id="' + id + '" name="' + f.n + '" placeholder="' + esc(f.ph || '') + '"' + ro + '>' + esc(v) + '</textarea>';
+  } else if (f.t === 'checklist') {
+    var sel = String(v || '').split(/[,;\s]+/).filter(String);
+    h += '<div class="checklist" data-cl="' + f.n + '"><input type="text" class="search" placeholder="Search…">' +
+      opts.map(function (o) { return '<label data-txt="' + esc((o.l + ' ' + o.v).toLowerCase()) + '"><input type="checkbox" value="' + esc(o.v) + '"' + (sel.indexOf(String(o.v)) >= 0 ? ' checked' : '') + '> ' + esc(o.l) + '</label>'; }).join('') + '</div>';
+  } else if (f.t === 'file') {
+    h += '<input type="file" id="' + id + '" name="' + f.n + '" accept="' + esc(f.accept || '') + '">';
+  } else if (f.t === 'html') {
+    h += '<div>' + (f.html || '') + '</div>';
+  } else {
+    h += '<input type="' + (f.t || 'text') + '" id="' + id + '" name="' + f.n + '" value="' + esc(v) + '"' + ro +
+      (f.step ? ' step="' + f.step + '"' : '') + (f.min !== undefined ? ' min="' + f.min + '"' : '') + (f.max !== undefined ? ' max="' + f.max + '"' : '') +
+      (f.ph ? ' placeholder="' + esc(f.ph) + '"' : '') + '>';
+  }
+  if (f.help) h += '<div class="help">' + esc(f.help) + '</div>';
+  return h + '</div>';
+}
+function fieldsHtml(fields, vals, grid) {
+  vals = vals || {};
+  return '<div class="' + (grid === false ? '' : 'form-grid') + '">' + fields.map(function (f) { return fieldHtml(f, vals[f.n]); }).join('') + '</div>';
+}
+function wireChecklists(root) {
+  $$('.checklist .search', root).forEach(function (s) {
+    s.oninput = function () { var q = s.value.toLowerCase(); $$('label', s.parentNode).forEach(function (l) { l.style.display = l.getAttribute('data-txt').indexOf(q) >= 0 ? '' : 'none'; }); };
+  });
+}
+function readFields(root, fields) {
+  var o = {};
+  fields.forEach(function (f) {
+    if (f.t === 'html') return;
+    if (f.t === 'checklist') { o[f.n] = $$('[data-cl="' + f.n + '"] input[type=checkbox]:checked', root).map(function (c) { return c.value; }).join(','); return; }
+    var el = $('[name="' + f.n + '"]', root);
+    if (!el) return;
+    if (f.t === 'file') { o[f.n] = el.files && el.files[0] ? el.files[0] : null; return; }
+    o[f.n] = f.t === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value.trim();
+    if (f.req && (o[f.n] === '' || o[f.n] === null)) throw new Error(f.l + ' is required.');
+  });
+  return o;
+}
+/** Open a form in a modal. onSubmit(values) may return a promise; errors are shown in the modal. */
+function formModal(title, fields, vals, onSubmit, opt) {
+  opt = opt || {};
+  modal({
+    title: title, wide: opt.wide, body: (opt.intro || '') + fieldsHtml(fields, vals, opt.grid),
+    buttons: [{ label: 'Cancel', cls: 'ghost' }, { label: opt.ok || 'Save', cls: opt.okCls || 'accent', onClick: async function (root) { return onSubmit(readFields(root, fields), root); } }],
+    onOpen: function (root) { wireChecklists(root); if (opt.onOpen) opt.onOpen(root); var first = $('input:not([readonly]),select,textarea', root); if (first && first.type !== 'file') first.focus(); }
+  });
+}
+function askComment(title, label) {
+  return new Promise(function (res) {
+    formModal(title, [{ n: 'c', l: label || 'Reason', t: 'textarea', req: true, full: true }], {}, function (v) { res(v.c); }, { ok: 'Confirm', okCls: 'bad', grid: false });
+  });
+}
+function confirmBox(title, msg, okLabel) {
+  return new Promise(function (res) {
+    modal({ title: title, body: '<p>' + msg + '</p>', buttons: [{ label: 'Cancel', cls: 'ghost', onClick: function () { res(false); } }, { label: okLabel || 'Confirm', cls: 'bad', onClick: function () { res(true); } }] });
+  });
+}
+
+/* ---------------- Tables ---------------- */
+/**
+ * mountTable(el, cols, rows, opt)
+ * cols: [{k, l, num, f:(row)=>html, nosort}]  opt: {search, key, select, actions:(row)=>html, onAction(act,id,row), empty, foot, max}
+ */
+function mountTable(el, cols, rows, opt) {
+  opt = opt || {};
+  var st = { q: '', sort: null, dir: 1, sel: {} };
+  function cellVal(r, c) { return typeof r[c.k] === 'number' ? r[c.k] : String(r[c.k] === undefined ? '' : r[c.k]); }
+  function render() {
+    var list = rows.filter(function (r) {
+      if (!st.q) return true;
+      return cols.some(function (c) { return String(r[c.k] === undefined ? '' : r[c.k]).toLowerCase().indexOf(st.q) >= 0; });
+    });
+    if (st.sort) {
+      var c = cols.filter(function (x) { return x.k === st.sort; })[0];
+      list = list.slice().sort(function (a, b) { var x = cellVal(a, c), y = cellVal(b, c); return (x > y ? 1 : x < y ? -1 : 0) * st.dir; });
+    }
+    var shown = opt.max ? list.slice(0, opt.max) : list;
+    var h = '';
+    if (opt.search !== false) h += '<div class="tbl-tools"><input type="text" class="tq" placeholder="Search…" value="' + esc(st.q) + '"><span class="muted small">' + list.length + ' record(s)' + (shown.length < list.length ? ', showing first ' + shown.length : '') + '</span></div>';
+    h += '<div class="tbl-wrap"><table class="t"><thead><tr>' + (opt.select ? '<th style="width:28px"><input type="checkbox" class="sa"></th>' : '') +
+      cols.map(function (c) { return '<th class="' + (c.num ? 'num' : '') + '" data-k="' + esc(c.k) + '">' + esc(c.l) + (st.sort === c.k ? (st.dir > 0 ? ' ▲' : ' ▼') : '') + '</th>'; }).join('') +
+      (opt.actions ? '<th></th>' : '') + '</tr></thead><tbody>';
+    if (!shown.length) h += '<tr><td colspan="' + (cols.length + (opt.select ? 1 : 0) + (opt.actions ? 1 : 0)) + '" class="empty">' + esc(opt.empty || 'No records.') + '</td></tr>';
+    shown.forEach(function (r) {
+      var id = opt.key ? r[opt.key] : '';
+      h += '<tr>' + (opt.select ? '<td><input type="checkbox" class="rs" value="' + esc(id) + '"' + (st.sel[id] ? ' checked' : '') + '></td>' : '') +
+        cols.map(function (c) {
+          var v = c.f ? c.f(r) : (c.num ? num(r[c.k]) : esc(r[c.k]));
+          return '<td class="' + (c.num ? 'num' : '') + (c.nowrap ? ' nowrap' : '') + '">' + v + '</td>';
+        }).join('') + (opt.actions ? '<td class="nowrap right">' + opt.actions(r) + '</td>' : '') + '</tr>';
+    });
+    h += '</tbody>' + (opt.foot ? '<tfoot><tr>' + (opt.select ? '<td></td>' : '') + cols.map(function (c) { var v = opt.foot[c.k]; return '<td class="' + (c.num ? 'num' : '') + '">' + (v === undefined ? '' : typeof v === 'number' ? (c.f ? c.f(opt.foot) : num(v)) : esc(v)) + '</td>'; }).join('') + (opt.actions ? '<td></td>' : '') + '</tr></tfoot>' : '') + '</table></div>';
+    el.innerHTML = h;
+    var q = $('.tq', el);
+    if (q) q.oninput = function () { st.q = q.value.toLowerCase(); var pos = q.selectionStart; render(); var q2 = $('.tq', el); q2.focus(); q2.setSelectionRange(pos, pos); };
+    $$('th[data-k]', el).forEach(function (th) { th.onclick = function () { var k = th.getAttribute('data-k'); if (st.sort === k) st.dir = -st.dir; else { st.sort = k; st.dir = 1; } render(); }; });
+    $$('.rs', el).forEach(function (cb) { cb.onchange = function () { st.sel[cb.value] = cb.checked; }; });
+    var sa = $('.sa', el);
+    if (sa) sa.onchange = function () { shown.forEach(function (r) { st.sel[r[opt.key]] = sa.checked; }); render(); };
+    $$('[data-act]', el).forEach(function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-id');
+        var row = rows.filter(function (r) { return String(r[opt.key]) === id; })[0];
+        opt.onAction && opt.onAction(b.getAttribute('data-act'), id, row);
+      };
+    });
+  }
+  render();
+  return { selected: function () { return Object.keys(st.sel).filter(function (k) { return st.sel[k]; }); }, clear: function () { st.sel = {}; render(); } };
+}
+function actBtn(act, id, label, cls) { return '<button class="btn ' + (cls || 'link') + ' sm" data-act="' + act + '" data-id="' + esc(id) + '">' + esc(label) + '</button>'; }
+
+/** Generic array-table (columns: [names], rows: [[...]]) used by reports */
+function arrayRows(rep) {
+  return rep.rows.map(function (r) { var o = {}; rep.columns.forEach(function (c, i) { o['c' + i] = r[i]; }); return o; });
+}
+function arrayCols(rep, fmts) {
+  var sample = rep.rows[0] || [];
+  return rep.columns.map(function (c, i) {
+    var isNum = typeof sample[i] === 'number';
+    var fm = fmts && fmts[c];
+    return { k: 'c' + i, l: c, num: isNum, f: fm ? function (r) { return fm(r['c' + i], r); } : null };
+  });
+}
+
+/* ---------------- Login / session ---------------- */
+function showLogin(msg, type) {
+  $('#app').classList.add('hidden');
+  $('#login').classList.remove('hidden');
+  $('#loginMsg').innerHTML = msg ? '<div class="alert ' + (type || 'bad') + '">' + esc(msg) + '</div>' : '';
+  $('#lgPwd').value = '';
+  setTimeout(function () { $('#lgUser').focus(); }, 50);
+}
+function sessionExpired() { S.token = null; store('tt_token', null); closeModal(); showLogin('Your session has expired. Please sign in again.', 'warn'); }
+
+async function doLogin(ev) {
+  ev.preventDefault();
+  var btn = $('#lgBtn');
+  btn.disabled = true; btn.textContent = 'Signing in…';
+  try {
+    var r = await api('login', { userId: $('#lgUser').value, password: $('#lgPwd').value });
+    S.token = r.token; store('tt_token', r.token);
+    await startApp();
+  } catch (e) { showLogin(e.message); }
+  finally { btn.disabled = false; btn.textContent = 'Sign in'; }
+}
+
+async function startApp() {
+  S.boot = await api('bootstrap');
+  $('#login').classList.add('hidden');
+  $('#app').classList.remove('hidden');
+  $('#brandName').textContent = S.boot.firmName;
+  $('#whoName').textContent = S.boot.me.Name;
+  $('#whoRole').textContent = S.boot.me.UserID + ' · ' + S.boot.me.Designation + ' · ' + ((S.boot.roleLabels || {})[role()] || role());
+  S.tsDate = S.boot.today;
+  buildNav();
+  go(S.boot.mustReset ? 'password' : (recall('tt_view') || 'home'));
+}
+
+async function refreshBoot() { try { S.boot = await api('bootstrap'); buildNav(); } catch (e) {} }
+
+async function logout() {
+  try { await api('logout'); } catch (e) {}
+  S.token = null; S.boot = null; store('tt_token', null); store('tt_view', null);
+  showLogin('You have signed out.', 'info');
+}
+
+/* ---------------- Navigation ---------------- */
+var NAV = [
+  { g: 'My work' },
+  { id: 'home', l: 'Home', i: '🏠', r: 'AMS' },
+  { id: 'timesheet', l: 'My Timesheet', i: '⏱️', r: 'AMS', ts: true },
+  { id: 'ope', l: 'Out-of-Pocket Expenses', i: '🧾', r: 'AMS' },
+  { id: 'leave', l: 'Leave', i: '🌴', r: 'AMS' },
+  { id: 'attendance', l: 'Attendance', i: '📅', r: 'AMS' },
+  { id: 'compliance', l: 'Compliance Calendar', i: '⚖️', r: 'AMS' },
+  { id: 'projects', l: 'Projects', i: '📁', r: 'AMS' },
+  { g: 'Team', r: 'AM' },
+  { id: 'approvals', l: 'Approvals', i: '✅', r: 'AM', badge: true },
+  { id: 'dashboard', l: 'Dashboard', i: '📊', r: 'AM' },
+  { id: 'reports', l: 'Reports & Export', i: '📑', r: 'AM' },
+  { id: 'clients', l: 'Clients', i: '🏢', r: 'AM', senior: true },
+  { g: 'Administration', r: 'A' },
+  { id: 'users', l: 'Users', i: '👥', r: 'A' },
+  { id: 'masters', l: 'Masters & Settings', i: '⚙️', r: 'A' },
+  { id: 'audit', l: 'Audit Log', i: '🔍', r: 'A' },
+  { g: 'Account' },
+  { id: 'password', l: 'Change Password', i: '🔑', r: 'AMS' }
+];
+/** Extra per-item gates: senior-only items and the timesheet for users who don't fill one. */
+function navAllowed(n) {
+  if (n.r && n.r.indexOf(roleCode()) < 0) return false;
+  if (n.senior && !isSenior()) return false;
+  if (n.ts && !fillsTs()) return false;
+  return true;
+}
+function buildNav() {
+  var h = '';
+  NAV.forEach(function (n) {
+    if (!navAllowed(n)) return;
+    if (S.boot.mustReset && n.id && n.id !== 'password') return;
+    if (n.g) { h += '<div class="nav-group">' + esc(n.g) + '</div>'; return; }
+    h += '<div class="nav-item' + (S.view === n.id ? ' active' : '') + '" data-v="' + n.id + '"><span class="ico">' + n.i + '</span>' + esc(n.l) +
+      (n.badge && S.boot.pendingCount ? '<span class="badge">' + S.boot.pendingCount + '</span>' : '') + '</div>';
+  });
+  $('#sidebar').innerHTML = h;
+  $$('.nav-item', $('#sidebar')).forEach(function (el) { el.onclick = function () { go(el.getAttribute('data-v')); $('#sidebar').classList.remove('open'); }; });
+}
+async function go(view) {
+  var def = NAV.filter(function (n) { return n.id === view; })[0];
+  if (!def || !navAllowed(def)) view = 'home';
+  if (S.boot.mustReset) view = 'password';
+  S.view = view; store('tt_view', view);
+  S.charts.forEach(function (c) { try { c.destroy(); } catch (e) {} }); S.charts = [];
+  $$('.nav-item').forEach(function (el) { el.classList.toggle('active', el.getAttribute('data-v') === view); });
+  var main = $('#main');
+  main.innerHTML = '<div class="spin">Loading…</div>';
+  try { await VIEWS[view](main); }
+  catch (e) { main.innerHTML = '<div class="alert bad">' + esc(e.message) + '</div>'; }
+  window.scrollTo(0, 0);
+}
+function head(title, sub, actions) {
+  return '<div class="page-head"><div><h2>' + esc(title) + '</h2>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div><div class="inline">' + (actions || '') + '</div></div>';
+}
+function userOpts(filter) {
+  return (S.boot.users || []).filter(function (u) { return u.Active === 'Y' && (!filter || filter(u)); })
+    .map(function (u) { return { v: u.UserID, l: u.Name + ' (' + u.UserID + ')' }; });
+}
+function teamOpts() {
+  return (S.boot.users || []).filter(function (u) { return S.boot.teamIds.indexOf(u.UserID) >= 0; }).map(function (u) { return { v: u.UserID, l: u.Name + ' (' + u.UserID + ')' }; });
+}
+function projectOpts(includeNC, extra) {
+  var proj = S.boot.bookable.map(function (p) { return { v: p.ProjectID, l: p.ProjectID + ' · ' + (p.Description || svcName(p.Service)) }; });
+  if (extra && !proj.some(function (p) { return p.v === extra; }) && extra.indexOf('NC-') !== 0) proj.push({ v: extra, l: extra + ' (not open / not assigned)' });
+  var out = [{ group: 'My projects', items: proj }];
+  if (includeNC) out.push({ group: 'Non-chargeable', items: S.boot.ncCodes.map(function (c) { return { v: c.Code, l: c.Code + ' · ' + c.Name }; }) });
+  return out;
+}
+function fyOpts() {
+  var y = Number(S.boot.fy.slice(2)), out = [];
+  for (var i = y - 2; i <= y + 1; i++) out.push({ v: 'FY' + i, l: 'FY' + i + ' (20' + (i - 1) + '-' + i + ')' });
+  return out;
+}
+function svcOpts() { return Object.keys(S.boot.services).map(function (k) { return { v: k, l: S.boot.services[k] }; }); }
+function clientOpts() { return S.boot.clients.map(function (c) { return { v: c.ClientCode, l: c.ClientCode + ' – ' + c.Name }; }); }
+function readFile(file) {
+  return new Promise(function (res, rej) {
+    var r = new FileReader();
+    r.onload = function () { res({ name: file.name, mimeType: file.type || 'application/octet-stream', data: String(r.result).split(',')[1] }); };
+    r.onerror = function () { rej(new Error('Could not read the file.')); };
+    r.readAsDataURL(file);
+  });
+}
+function downloadB64(o) {
+  var bin = atob(o.data), arr = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  var url = URL.createObjectURL(new Blob([arr], { type: o.mimeType }));
+  var a = document.createElement('a');
+  a.href = url; a.download = o.filename; document.body.appendChild(a); a.click();
+  setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 2000);
+}
+function downloadCsv(name, rows) {
+  var csv = rows.map(function (r) { return r.map(function (v) { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\r\n');
+  var url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
+  var a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 2000);
+}
+
+var VIEWS = {};
+
+/* ================= HOME ================= */
+VIEWS.home = async function (main) {
+  var today = S.boot.today;
+  var r = await Promise.all([api('getDay', { date: today }), api('myEntries', { from: addDays(today, -6), to: today }), api('compliance', {}), api('listClaims', { mine: true })]);
+  var day = r[0], hist = r[1], comp = r[2], claims = r[3];
+  var week = hist.days.reduce(function (s, d) { return s + d.hours; }, 0);
+  var drafts = hist.rows.filter(function (x) { return x.Status === 'Draft'; }).length;
+  var rejected = hist.rows.filter(function (x) { return x.Status === 'Rejected'; }).length;
+  var openClaims = claims.filter(function (c) { return c.Status === 'Claimed' || c.Status === 'Approved'; });
+  var h = head('Welcome, ' + S.boot.me.Name.split(' ')[0], fd(today) + ' · ' + DOW[dowOf(today)] + ' · ' + S.boot.fy);
+  if (rejected && fillsTs()) h += '<div class="alert bad">' + rejected + ' timesheet entr' + (rejected > 1 ? 'ies were' : 'y was') + ' rejected in the last 7 days. Open My Timesheet to correct and resubmit.</div>';
+  if (isAM() && S.boot.pendingCount) h += '<div class="alert warn">You have ' + S.boot.pendingCount + ' item(s) awaiting your approval. <button class="btn link" data-go="approvals">Review now →</button></div>';
+  if (fillsTs()) h += '<div class="kpis">' +
+    '<div class="kpi ' + (day.total ? 'green' : 'amber') + '"><div class="l">Today</div><div class="v">' + num(day.total) + ' h</div><div class="s">' + (day.holiday ? 'Holiday: ' + esc(day.holiday) : day.leave ? 'On leave' : day.entries.length + ' entr' + (day.entries.length === 1 ? 'y' : 'ies')) + '</div></div>' +
+    '<div class="kpi"><div class="l">Last 7 days</div><div class="v">' + num(week) + ' h</div><div class="s">' + hist.days.filter(function (d) { return d.hours > 0; }).length + ' day(s) filled</div></div>' +
+    '<div class="kpi ' + (drafts ? 'amber' : '') + '"><div class="l">Drafts not submitted</div><div class="v">' + drafts + '</div><div class="s">Submit them for approval</div></div>' +
+    '<div class="kpi"><div class="l">My open OPE claims</div><div class="v">' + inr(openClaims.reduce(function (s, c) { return s + c.Amount; }, 0)) + '</div><div class="s">' + openClaims.length + ' claim(s)</div></div>' +
+    '</div>';
+  h += '<div class="grid g2"><div class="card"><div class="card-head"><h3>Quick actions</h3></div><div class="inline">' +
+    (fillsTs() ? '<button class="btn accent" data-go="timesheet">⏱️ Fill today\'s timesheet</button>' : '') + '<button class="btn ghost" data-go="ope">🧾 New expense claim</button><button class="btn ghost" data-go="leave">🌴 Apply for leave</button></div>' +
+    '<h3 class="mt">My projects</h3><div id="hProj"></div></div>' +
+    '<div class="card"><div class="card-head"><h3>Due in the next few days</h3><button class="btn link" data-go="compliance">Calendar →</button></div><div id="hComp"></div></div></div>';
+  main.innerHTML = h;
+  $$('[data-go]', main).forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-go')); }; });
+  mountTable($('#hProj'), [{ k: 'ProjectID', l: 'Project' }, { k: 'Description', l: 'Description' }], S.boot.bookable, { search: false, empty: 'No projects assigned to you yet.', max: 8 });
+  var up = comp.upcoming.map(function (c) { return { a: c.Title, b: c.Category, d: c.DueDate }; })
+    .concat(comp.projectDeadlines.filter(function (p) { return p.Deadline >= today && p.Deadline <= addDays(today, 10); }).map(function (p) { return { a: p.ProjectID + ' deadline', b: 'Project', d: p.Deadline }; }))
+    .sort(function (x, y) { return x.d < y.d ? -1 : 1; });
+  mountTable($('#hComp'), [{ k: 'd', l: 'Due', f: function (r) { return '<b>' + fd(r.d) + '</b>'; }, nowrap: true }, { k: 'a', l: 'Item' }, { k: 'b', l: 'Category' }], up, { search: false, empty: 'Nothing due in the next few days.' });
+};
+
+/* ================= TIMESHEET ================= */
+VIEWS.timesheet = async function (main) {
+  var date = S.tsDate || S.boot.today, today = S.boot.today;
+  var wd = dowOf(date), monday = addDays(date, wd === 0 ? -6 : 1 - wd);
+  var r = await Promise.all([api('getDay', { date: date }), api('myEntries', { from: monday, to: addDays(monday, 6) })]);
+  var day = r[0], week = r[1];
+  var st = S.boot.settings;
+  var canAdd = day.editable && !(day.leave && day.leave.Status === 'Approved');
+  var editable = function (e) { return e.Status === 'Draft' || e.Status === 'Rejected'; };
+  var pendingSubmit = day.entries.filter(editable).length;
+
+  var h = head('My Timesheet', 'Enter hours (in steps of 0.25) with a short task note, then submit the day for approval.',
+    '<div class="day-nav"><button class="btn ghost sm" id="dPrev">◀</button><input type="date" id="dPick" value="' + date + '" max="' + today + '" style="width:160px"><button class="btn ghost sm" id="dNext"' + (date >= today ? ' disabled' : '') + '>▶</button><button class="btn ghost sm" id="dToday">Today</button></div>');
+  h += '<div class="card"><div class="day-strip">' + week.days.map(function (d) {
+    var future = d.date > today, off = dowOf(d.date) === 0 || d.holiday || d.leave;
+    var stt = Object.keys(d.statuses);
+    var stTxt = d.leave ? 'Leave' : d.holiday ? 'Holiday' : stt.length ? stt.join(', ') : (future ? '' : (dowOf(d.date) === 0 ? 'Sunday' : 'Not filled'));
+    return '<div class="day-cell' + (d.date === date ? ' sel' : '') + (off ? ' off' : '') + '" data-d="' + d.date + '"' + (future ? ' style="opacity:.45"' : '') + '><div class="d">' + DOW[dowOf(d.date)] + ' ' + d.date.slice(8) + ' ' + MON[+d.date.slice(5, 7) - 1] + '</div><div class="h">' + num(d.hours) + '</div><div class="st muted">' + esc(stTxt) + '</div></div>';
+  }).join('') + '</div></div>';
+
+  h += '<div class="card"><div class="card-head"><h3>' + DOW[dowOf(date)] + ', ' + fd(date) + '</h3><span class="total-pill ' + (day.total > st.WARN_HOURS_DAY ? 'warn' : '') + '">Total: ' + num(day.total) + ' h</span></div>';
+  if (day.holiday) h += '<div class="alert info">Firm holiday: ' + esc(day.holiday) + '. You can still log time if you worked.</div>';
+  if (day.isSunday) h += '<div class="alert info">Sunday. Log time only if you worked today.</div>';
+  if (day.leave) h += '<div class="alert ' + (day.leave.Status === 'Approved' ? 'warn' : 'info') + '">Leave (' + esc(day.leave.Type) + ') – ' + esc(day.leave.Status) + '.</div>';
+  if (!day.editable) h += '<div class="alert warn">' + (date > today ? 'Future dates cannot be filled.' : 'This date is outside the ' + st.BACKDATE_DAYS + '-day entry window. Only rejected entries can be corrected.') + '</div>';
+  if (day.total > st.WARN_HOURS_DAY) h += '<div class="alert warn">More than ' + st.WARN_HOURS_DAY + ' hours logged today. Please double-check.</div>';
+  day.entries.filter(function (e) { return e.Status === 'Rejected'; }).forEach(function (e) { h += '<div class="alert bad">Rejected by ' + esc(userName(e.ApprovedBy)) + ': "' + esc(e.Comment) + '" – edit the entry and submit again.</div>'; });
+  h += '<div id="tsTable"></div>';
+  var editing = S.editId ? day.entries.filter(function (e) { return e.EntryID === S.editId; })[0] : null;
+  if (canAdd || editing) {
+    h += '<div class="card mt" style="background:#FAFBFD;margin-bottom:0"><h3>' + (editing ? 'Edit entry ' + esc(editing.EntryID) : 'Add entry') + '</h3><form id="tsForm" class="inline" style="align-items:flex-start">' +
+      '<div class="fld" style="flex:2;min-width:240px">' + '<label class="f">Project / code *</label><select name="ProjectID" required><option value="">— Select —</option>' +
+      projectOpts(true, editing && editing.ProjectID).map(function (g) { return '<optgroup label="' + esc(g.group) + '">' + g.items.map(function (o) { return '<option value="' + esc(o.v) + '"' + (editing && editing.ProjectID === o.v ? ' selected' : '') + '>' + esc(o.l) + '</option>'; }).join('') + '</optgroup>'; }).join('') + '</select></div>' +
+      '<div class="fld" style="width:100px"><label class="f">Hours *</label><input type="number" name="Hours" step="0.25" min="0.25" max="' + st.MAX_HOURS_DAY + '" value="' + (editing ? editing.Hours : '') + '" required></div>' +
+      '<div class="fld" style="flex:3;min-width:240px"><label class="f">Task note *</label><input type="text" name="Task" maxlength="500" placeholder="e.g. Vouching – purchases Q2" value="' + esc(editing ? editing.Task : '') + '" required></div>' +
+      '<div class="fld" style="padding-top:20px"><button class="btn accent" type="submit">' + (editing ? 'Update' : 'Add') + '</button>' + (editing ? ' <button class="btn ghost" type="button" id="tsCancel">Cancel</button>' : '') + '</div></form>' +
+      (S.boot.bookable.length ? '' : '<div class="alert warn mt mb0">You are not assigned to any open project yet. Ask your manager/admin to add you to the project team. Non-chargeable codes are available.</div>') + '</div>';
+  }
+  h += '<div class="inline mt" style="justify-content:flex-end">' + (pendingSubmit ? '<span class="muted small">' + pendingSubmit + ' entr' + (pendingSubmit > 1 ? 'ies' : 'y') + ' not yet submitted</span><button class="btn ok" id="tsSubmit">Submit day for approval</button>' : '<span class="muted small">' + (day.entries.length ? 'All entries submitted.' : '') + '</span>') + '</div></div>';
+  main.innerHTML = h;
+
+  mountTable($('#tsTable'), [
+    { k: 'ProjectID', l: 'Project / Code', f: function (e) { return '<b>' + esc(e.ProjectID) + '</b><div class="muted small">' + esc(e.Label) + '</div>'; } },
+    { k: 'Task', l: 'Task' },
+    { k: 'Hours', l: 'Hours', num: true },
+    { k: 'Status', l: 'Status', f: function (e) { return chip(e.Status); } }
+  ], day.entries, {
+    search: false, key: 'EntryID', empty: 'No time logged for this date yet.',
+    actions: function (e) { return editable(e) ? actBtn('edit', e.EntryID, 'Edit') + actBtn('del', e.EntryID, 'Delete') : ''; },
+    onAction: async function (act, id) {
+      if (act === 'edit') { S.editId = id; return go('timesheet'); }
+      if (act === 'del' && await confirmBox('Delete entry', 'Delete this time entry?', 'Delete')) {
+        try { await api('deleteEntry', { EntryID: id }); toast('Entry deleted', 'ok'); go('timesheet'); } catch (e) { fail(e); }
+      }
+    }
+  });
+  var setDate = function (d) { S.tsDate = d; S.editId = null; go('timesheet'); };
+  $('#dPrev').onclick = function () { setDate(addDays(date, -1)); };
+  $('#dNext').onclick = function () { if (date < today) setDate(addDays(date, 1)); };
+  $('#dToday').onclick = function () { setDate(today); };
+  $('#dPick').onchange = function () { if (this.value) setDate(this.value > today ? today : this.value); };
+  $$('.day-cell', main).forEach(function (c) { c.onclick = function () { var d = c.getAttribute('data-d'); if (d <= today) setDate(d); }; });
+  var form = $('#tsForm');
+  if (form) {
+    form.onsubmit = async function (ev) {
+      ev.preventDefault();
+      var fdta = { ProjectID: form.ProjectID.value, Hours: form.Hours.value, Task: form.Task.value, Date: date, EntryID: S.editId || '' };
+      try {
+        var res = await api('saveEntry', fdta);
+        toast(S.editId ? 'Entry updated' : 'Entry added (' + num(res.dayTotal) + ' h today)', 'ok');
+        S.editId = null; go('timesheet');
+      } catch (e) { fail(e); }
+    };
+    var cancel = $('#tsCancel');
+    if (cancel) cancel.onclick = function () { S.editId = null; go('timesheet'); };
+  }
+  var sub = $('#tsSubmit');
+  if (sub) sub.onclick = async function () {
+    try { var res = await api('submitDay', { date: date }); toast(res.count + ' entr' + (res.count > 1 ? 'ies' : 'y') + ' ' + res.status.toLowerCase(), 'ok'); go('timesheet'); } catch (e) { fail(e); }
+  };
+};
+
+/* ================= APPROVALS ================= */
+VIEWS.approvals = async function (main) {
+  var p = await api('pending');
+  S.apTab = S.apTab || 'ts';
+  var h = head('Approvals', 'Approve or reject the timesheets, expense claims and leave of your team.');
+  h += '<div class="tabs"><div class="tab" data-t="ts">Timesheets (' + p.timesheets.length + ')</div><div class="tab" data-t="ope">Expense claims (' + p.claims.length + ')</div><div class="tab" data-t="lv">Leave (' + p.leaves.length + ')</div></div><div id="apBody"></div>';
+  main.innerHTML = h;
+  var body = $('#apBody');
+  var reload = async function () { await refreshBoot(); go('approvals'); };
+  function tab(t) {
+    S.apTab = t;
+    $$('.tab', main).forEach(function (x) { x.classList.toggle('active', x.getAttribute('data-t') === t); });
+    if (t === 'ts') {
+      if (!p.timesheets.length) { body.innerHTML = '<div class="card empty">No timesheets awaiting approval. 🎉</div>'; return; }
+      body.innerHTML = '<div class="card"><div class="tbl-tools"><label class="small"><input type="checkbox" id="tsAll"> Select all</label><div class="inline"><button class="btn ok sm" id="tsOk">Approve selected</button><button class="btn bad sm" id="tsNo">Reject selected</button></div></div>' +
+        p.timesheets.map(function (g, i) {
+          return '<div style="border:1px solid var(--line);border-radius:6px;margin-bottom:8px"><div style="display:flex;gap:10px;align-items:center;padding:8px 10px;background:#F8FAFC">' +
+            '<input type="checkbox" class="gsel" value="' + i + '"><b>' + esc(g.Name) + '</b><span class="muted">' + esc(g.UserID) + '</span><span>' + DOW[dowOf(g.Date)] + ' ' + fd(g.Date) + '</span>' +
+            '<span class="total-pill" style="margin-left:auto;font-size:13px;padding:3px 10px">' + num(g.hours) + ' h</span></div>' +
+            '<table class="t">' + g.entries.map(function (e) { return '<tr><td style="width:34%"><b>' + esc(e.ProjectID) + '</b><div class="muted small">' + esc(e.Label) + '</div></td><td>' + esc(e.Task) + '</td><td class="num" style="width:70px">' + num(e.Hours) + '</td></tr>'; }).join('') + '</table></div>';
+        }).join('') + '</div>';
+      $('#tsAll').onchange = function () { var c = this.checked; $$('.gsel', body).forEach(function (x) { x.checked = c; }); };
+      var ids = function () { var out = []; $$('.gsel:checked', body).forEach(function (x) { p.timesheets[+x.value].entries.forEach(function (e) { out.push(e.EntryID); }); }); return out; };
+      $('#tsOk').onclick = async function () { var l = ids(); if (!l.length) return toast('Select at least one timesheet.'); try { var r = await api('decideEntries', { entryIds: l, action: 'Approve' }); toast(r.count + ' entries approved', 'ok'); reload(); } catch (e) { fail(e); } };
+      $('#tsNo').onclick = async function () { var l = ids(); if (!l.length) return toast('Select at least one timesheet.'); var c = await askComment('Reject timesheet(s)', 'Reason (sent back to the staff member)'); try { var r = await api('decideEntries', { entryIds: l, action: 'Reject', comment: c }); toast(r.count + ' entries rejected', 'ok'); reload(); } catch (e) { fail(e); } };
+    } else if (t === 'ope') {
+      body.innerHTML = '<div class="card"><div class="tbl-tools"><span></span><div class="inline"><button class="btn ok sm" id="cOk">Approve selected</button><button class="btn bad sm" id="cNo">Reject selected</button></div></div><div id="cTbl"></div></div>';
+      var tb = mountTable($('#cTbl'), [
+        { k: 'Date', l: 'Date', f: function (r) { return fd(r.Date); }, nowrap: true }, { k: 'Name', l: 'Staff' }, { k: 'ProjectID', l: 'Project' }, { k: 'Category', l: 'Category' },
+        { k: 'Description', l: 'Description' }, { k: 'Amount', l: 'Amount', num: true, f: function (r) { return inr(r.Amount, 2); } },
+        { k: 'Recoverable', l: 'Recoverable', f: function (r) { return chip(r.Recoverable); } },
+        { k: 'ReceiptURL', l: 'Bill', f: function (r) { return r.ReceiptURL ? '<a href="' + esc(r.ReceiptURL) + '" target="_blank">View</a>' : '<span class="muted">—</span>'; } }
+      ], p.claims, { key: 'ClaimID', select: true, search: false, empty: 'No expense claims awaiting approval.' });
+      $('#cOk').onclick = async function () { var l = tb.selected(); if (!l.length) return toast('Select claims first.'); try { var r = await api('decideClaims', { ids: l, action: 'Approve' }); toast(r.count + ' claim(s) approved', 'ok'); reload(); } catch (e) { fail(e); } };
+      $('#cNo').onclick = async function () { var l = tb.selected(); if (!l.length) return toast('Select claims first.'); var c = await askComment('Reject claim(s)'); try { var r = await api('decideClaims', { ids: l, action: 'Reject', comment: c }); toast(r.count + ' claim(s) rejected', 'ok'); reload(); } catch (e) { fail(e); } };
+    } else {
+      body.innerHTML = '<div class="card"><div class="tbl-tools"><span></span><div class="inline"><button class="btn ok sm" id="lOk">Approve selected</button><button class="btn bad sm" id="lNo">Reject selected</button></div></div><div id="lTbl"></div></div>';
+      var tl = mountTable($('#lTbl'), [
+        { k: 'Name', l: 'Staff' }, { k: 'Type', l: 'Type' }, { k: 'FromDate', l: 'From', f: function (r) { return fd(r.FromDate); } }, { k: 'ToDate', l: 'To', f: function (r) { return fd(r.ToDate); } },
+        { k: 'Days', l: 'Working days', num: true }, { k: 'Reason', l: 'Reason' }
+      ], p.leaves, { key: 'LeaveID', select: true, search: false, empty: 'No leave requests awaiting approval.' });
+      $('#lOk').onclick = async function () { var l = tl.selected(); if (!l.length) return toast('Select requests first.'); try { var r = await api('decideLeaves', { ids: l, action: 'Approve' }); toast(r.count + ' leave request(s) approved', 'ok'); reload(); } catch (e) { fail(e); } };
+      $('#lNo').onclick = async function () { var l = tl.selected(); if (!l.length) return toast('Select requests first.'); var c = await askComment('Reject leave'); try { var r = await api('decideLeaves', { ids: l, action: 'Reject', comment: c }); toast(r.count + ' rejected', 'ok'); reload(); } catch (e) { fail(e); } };
+    }
+  }
+  $$('.tab', main).forEach(function (x) { x.onclick = function () { tab(x.getAttribute('data-t')); }; });
+  tab(S.apTab);
+};
+
+/* ================= OPE ================= */
+function claimForm(rec) {
+  rec = rec || { Date: S.boot.today, Recoverable: 'Y' };
+  var mb = S.boot.settings.MAX_RECEIPT_MB;
+  var fields = [
+    { n: 'Date', l: 'Expense date', t: 'date', req: true, max: S.boot.today },
+    { n: 'ProjectID', l: 'Project', t: 'select', req: true, opts: projectOpts(false, rec.ProjectID) },
+    { n: 'Category', l: 'Category', t: 'select', req: true, opts: S.boot.opeCategories },
+    { n: 'Amount', l: 'Amount (₹)', t: 'number', step: '0.01', min: 0, req: true },
+    { n: 'Recoverable', l: 'Recoverable from client?', t: 'select', blank: false, opts: [{ v: 'Y', l: 'Yes – bill to client' }, { v: 'N', l: 'No – firm cost' }] },
+    { n: 'file', l: 'Bill / receipt (PDF or image, max ' + mb + ' MB)', t: 'file', accept: 'application/pdf,image/*', help: rec.ReceiptURL ? 'A receipt is already attached. Choose a new file only to replace it.' : '' },
+    { n: 'Description', l: 'Description', t: 'textarea', req: true, full: true, ph: 'e.g. Cab from office to client site for stock count' }
+  ];
+  formModal(rec.ClaimID ? 'Edit claim ' + rec.ClaimID : 'New expense claim', fields, rec, async function (v) {
+    var payload = { ClaimID: rec.ClaimID || '', Date: v.Date, ProjectID: v.ProjectID, Category: v.Category, Amount: v.Amount, Recoverable: v.Recoverable, Description: v.Description };
+    if (v.file) {
+      if (v.file.size > mb * 1024 * 1024) throw new Error('File is larger than ' + mb + ' MB.');
+      payload.file = await readFile(v.file);
+    }
+    await api('saveClaim', payload);
+    toast('Claim saved', 'ok');
+    go('ope');
+  });
+}
+VIEWS.ope = async function (main) {
+  S.opeTab = S.opeTab || 'mine';
+  if (!isAM()) S.opeTab = 'mine';
+  var h = head('Out-of-Pocket Expenses', 'Claim expenses against a Project ID. Claimed → Approved (manager) → Reimbursed (admin).', '<button class="btn accent" id="newClaim">+ New claim</button>');
+  if (isAM()) h += '<div class="tabs"><div class="tab" data-t="mine">My claims</div><div class="tab" data-t="team">' + (isA() ? 'All claims' : 'Team claims') + '</div></div>';
+  h += '<div id="opeBody"></div>';
+  main.innerHTML = h;
+  $('#newClaim').onclick = function () { if (!S.boot.bookable.length) return toast('You are not assigned to any open project.', 'bad'); claimForm(); };
+  var body = $('#opeBody');
+  async function tab(t) {
+    S.opeTab = t;
+    $$('.tab', main).forEach(function (x) { x.classList.toggle('active', x.getAttribute('data-t') === t); });
+    body.innerHTML = '<div class="spin">Loading…</div>';
+    if (t === 'mine') {
+      var list = await api('listClaims', { mine: true });
+      body.innerHTML = '<div class="card"><div id="oTbl"></div></div>';
+      mountTable($('#oTbl'), [
+        { k: 'ClaimID', l: 'Claim', nowrap: true }, { k: 'Date', l: 'Date', f: function (r) { return fd(r.Date); }, nowrap: true }, { k: 'ProjectID', l: 'Project' }, { k: 'Category', l: 'Category' },
+        { k: 'Description', l: 'Description' }, { k: 'Amount', l: 'Amount', num: true, f: function (r) { return inr(r.Amount, 2); } },
+        { k: 'Status', l: 'Status', f: function (r) { return chip(r.Status) + (r.Comment ? '<div class="small muted">' + esc(r.Comment) + '</div>' : '') + (r.ReimbursedOn ? '<div class="small muted">Paid ' + fd(r.ReimbursedOn) + ' ' + esc(r.ReimbRef) + '</div>' : ''); } },
+        { k: 'ReceiptURL', l: 'Bill', f: function (r) { return r.ReceiptURL ? '<a href="' + esc(r.ReceiptURL) + '" target="_blank">View</a>' : '<span class="muted">—</span>'; } }
+      ], list, {
+        key: 'ClaimID', empty: 'No claims yet.',
+        actions: function (r) { return (r.Status === 'Claimed' || r.Status === 'Rejected') ? actBtn('edit', r.ClaimID, 'Edit') + actBtn('del', r.ClaimID, 'Delete') : ''; },
+        onAction: async function (act, id, row) {
+          if (act === 'edit') return claimForm(row);
+          if (await confirmBox('Delete claim', 'Delete claim ' + esc(id) + '?', 'Delete')) { try { await api('deleteClaim', { ClaimID: id }); toast('Claim deleted', 'ok'); go('ope'); } catch (e) { fail(e); } }
+        }
+      });
+    } else {
+      S.opeStatus = S.opeStatus === undefined ? (isA() ? 'Approved' : 'Claimed') : S.opeStatus;
+      var all = await api('listClaims', { status: S.opeStatus });
+      var total = all.reduce(function (s, c) { return s + c.Amount; }, 0);
+      body.innerHTML = '<div class="card"><div class="filters"><div class="fld"><label class="f">Status</label><select id="oSt">' + ['', 'Claimed', 'Approved', 'Rejected', 'Reimbursed'].map(function (s) { return '<option value="' + s + '"' + (s === S.opeStatus ? ' selected' : '') + '>' + (s || 'All') + '</option>'; }).join('') + '</select></div>' +
+        '<div class="muted" style="padding-bottom:8px">Total: <b>' + inr(total, 2) + '</b></div>' + (isA() ? '<div style="margin-left:auto"><button class="btn ok" id="oPay">Mark selected as reimbursed</button></div>' : '') + '</div><div id="oTbl"></div></div>';
+      $('#oSt').onchange = function () { S.opeStatus = this.value; tab('team'); };
+      var tb = mountTable($('#oTbl'), [
+        { k: 'ClaimID', l: 'Claim', nowrap: true }, { k: 'Date', l: 'Date', f: function (r) { return fd(r.Date); }, nowrap: true }, { k: 'Name', l: 'Staff' }, { k: 'ProjectID', l: 'Project' },
+        { k: 'Category', l: 'Category' }, { k: 'Description', l: 'Description' }, { k: 'Amount', l: 'Amount', num: true, f: function (r) { return inr(r.Amount, 2); } },
+        { k: 'Recoverable', l: 'Recov.', f: function (r) { return chip(r.Recoverable); } }, { k: 'Status', l: 'Status', f: function (r) { return chip(r.Status); } },
+        { k: 'ReceiptURL', l: 'Bill', f: function (r) { return r.ReceiptURL ? '<a href="' + esc(r.ReceiptURL) + '" target="_blank">View</a>' : '—'; } }
+      ], all, { key: 'ClaimID', select: isA(), empty: 'No claims.' });
+      var pay = $('#oPay');
+      if (pay) pay.onclick = function () {
+        var ids = tb.selected();
+        if (!ids.length) return toast('Select approved claims first.');
+        formModal('Mark ' + ids.length + ' claim(s) as reimbursed', [{ n: 'date', l: 'Payment date', t: 'date', req: true }, { n: 'ref', l: 'Payment reference (UTR / cheque no.)', t: 'text' }], { date: S.boot.today }, async function (v) {
+          var r = await api('reimburseClaims', { ids: ids, date: v.date, ref: v.ref }); toast(r.count + ' claim(s) marked reimbursed', 'ok'); tab('team');
+        });
+      };
+    }
+  }
+  $$('.tab', main).forEach(function (x) { x.onclick = function () { tab(x.getAttribute('data-t')); }; });
+  await tab(S.opeTab);
+};
+
+/* ================= LEAVE ================= */
+VIEWS.leave = async function (main) {
+  S.lvTab = isAM() ? (S.lvTab || 'mine') : 'mine';
+  var h = head('Leave', 'Working days exclude Sundays and firm holidays.', '<button class="btn accent" id="applyLv">+ Apply for leave</button>');
+  if (isAM()) h += '<div class="tabs"><div class="tab" data-t="mine">My leave</div><div class="tab" data-t="team">Team leave</div></div>';
+  h += '<div class="card"><div id="lvTbl"></div></div>';
+  main.innerHTML = h;
+  $('#applyLv').onclick = function () {
+    formModal('Apply for leave', [
+      { n: 'Type', l: 'Leave type', t: 'select', req: true, opts: S.boot.leaveTypes },
+      { n: 'FromDate', l: 'From', t: 'date', req: true }, { n: 'ToDate', l: 'To', t: 'date', req: true },
+      { n: 'Reason', l: 'Reason', t: 'textarea', req: true, full: true }
+    ], { FromDate: S.boot.today, ToDate: S.boot.today }, async function (v) { var r = await api('applyLeave', v); toast('Leave ' + r.LeaveID + ' (' + r.Days + ' day(s)) – ' + r.Status, 'ok'); go('leave'); });
+  };
+  async function tab(t) {
+    S.lvTab = t;
+    $$('.tab', main).forEach(function (x) { x.classList.toggle('active', x.getAttribute('data-t') === t); });
+    var list = await api('listLeaves', { mine: t === 'mine' });
+    mountTable($('#lvTbl'), [
+      { k: 'LeaveID', l: 'ID' }, { k: 'Name', l: 'Staff' }, { k: 'Type', l: 'Type' }, { k: 'FromDate', l: 'From', f: function (r) { return fd(r.FromDate); }, nowrap: true },
+      { k: 'ToDate', l: 'To', f: function (r) { return fd(r.ToDate); }, nowrap: true }, { k: 'Days', l: 'Days', num: true }, { k: 'Reason', l: 'Reason' },
+      { k: 'Status', l: 'Status', f: function (r) { return chip(r.Status) + (r.Comment ? '<div class="small muted">' + esc(r.Comment) + '</div>' : ''); } }
+    ], list, {
+      key: 'LeaveID', empty: 'No leave records.',
+      actions: function (r) { return (r.Status === 'Pending' || (r.Status === 'Approved' && (r.FromDate > S.boot.today || isA()))) && (r.UserID === S.boot.me.UserID || isA()) ? actBtn('cancel', r.LeaveID, 'Cancel') : ''; },
+      onAction: async function (a, id) { if (await confirmBox('Cancel leave', 'Cancel leave ' + esc(id) + '?', 'Cancel leave')) { try { await api('cancelLeave', { LeaveID: id }); toast('Leave cancelled', 'ok'); tab(t); } catch (e) { fail(e); } } }
+    });
+  }
+  $$('.tab', main).forEach(function (x) { x.onclick = function () { tab(x.getAttribute('data-t')); }; });
+  await tab(S.lvTab);
+};
+
+/* ================= ATTENDANCE ================= */
+VIEWS.attendance = async function (main) {
+  S.attMonth = S.attMonth || S.boot.today.slice(0, 7);
+  var data = await api('attendance', { month: S.attMonth, userId: S.attUser || '' });
+  var h = head('Attendance', 'Built from timesheets, approved leave and the holiday calendar.',
+    '<input type="month" id="attM" value="' + S.attMonth + '" style="width:170px">' + (isAM() ? '<select id="attU" style="width:220px"><option value="">Whole team</option>' + teamOpts().map(function (o) { return '<option value="' + esc(o.v) + '"' + (o.v === S.attUser ? ' selected' : '') + '>' + esc(o.l) + '</option>'; }).join('') + '</select>' : ''));
+  h += '<div class="card"><div class="tbl-wrap"><table class="t att"><thead><tr><th class="name">Staff</th>' + data.days.map(function (d) { return '<th title="' + fd(d) + '">' + d.slice(8) + '<br><span class="muted">' + DOW[dowOf(d)].charAt(0) + '</span></th>'; }).join('') +
+    '<th>Days</th><th>Leave</th><th>Missing</th><th>Hours</th></tr></thead><tbody>';
+  data.rows.forEach(function (r) {
+    h += '<tr><td class="name"><b>' + esc(r.Name) + '</b><div class="muted small">' + esc(r.UserID) + '</div></td>' + r.cells.map(function (c, i) {
+      var d = data.days[i];
+      if (typeof c === 'number') return '<td class="c-n" title="' + fd(d) + ': ' + c + ' h">' + c + '</td>';
+      if (String(c).indexOf('L:') === 0) return '<td class="c-l" title="' + esc(c.slice(2)) + '">L</td>';
+      if (c === 'H') return '<td class="c-h" title="' + esc(data.holidays[d] || 'Holiday') + '">H</td>';
+      if (c === 'S') return '<td class="c-s">S</td>';
+      if (c === 'X') return '<td class="c-x" title="No timesheet">✕</td>';
+      return '<td></td>';
+    }).join('') + '<td class="num">' + r.present + '</td><td class="num">' + r.leave + '</td><td class="num">' + r.missing + '</td><td class="num"><b>' + num(r.hours) + '</b></td></tr>';
+  });
+  if (!data.rows.length) h += '<tr><td class="empty" colspan="40">No users.</td></tr>';
+  h += '</tbody></table></div><div class="legend"><span><i style="background:var(--ok-bg)"></i>Hours logged</span><span><i style="background:var(--info-bg)"></i>L = approved leave</span><span><i style="background:#EEF0F3"></i>H = holiday</span><span><i style="background:#F6F7F9"></i>S = Sunday</span><span><i style="background:var(--bad-bg)"></i>✕ = no timesheet</span></div></div>';
+  main.innerHTML = h;
+  $('#attM').onchange = function () { if (this.value) { S.attMonth = this.value; go('attendance'); } };
+  var u = $('#attU'); if (u) u.onchange = function () { S.attUser = this.value; go('attendance'); };
+};
+
+/* ================= COMPLIANCE ================= */
+function complianceForm(rec) {
+  formModal(rec && rec.DueID ? 'Edit due date' : 'Add due date', [
+    { n: 'Title', l: 'Compliance', t: 'text', req: true, full: true, ph: 'e.g. GSTR-3B – March' },
+    { n: 'Category', l: 'Category', t: 'select', opts: ['GST', 'TDS', 'Income Tax', 'ROC', 'Payroll', 'Audit', 'Other'] },
+    { n: 'DueDate', l: 'Due date', t: 'date', req: true },
+    { n: 'ProjectID', l: 'Linked Project ID (optional)', t: 'text', ph: 'e.g. ABC-GST-FY27-01' },
+    { n: 'Notes', l: 'Notes', t: 'textarea', full: true }
+  ], rec || {}, async function (v) {
+    v.DueID = rec && rec.DueID ? rec.DueID : '';
+    await api('saveMaster', { table: 'Compliance', record: v });
+    toast('Saved', 'ok'); go('compliance');
+  });
+}
+VIEWS.compliance = async function (main) {
+  S.compMonth = S.compMonth || S.boot.today.slice(0, 7);
+  var data = await api('compliance', { month: S.compMonth });
+  var h = head('Compliance Calendar', 'Statutory due dates (verify extensions) and project deadlines.',
+    '<input type="month" id="cM" value="' + S.compMonth + '" style="width:170px">' + (isA() ? '<button class="btn accent" id="cAdd">+ Add due date</button>' : ''));
+  h += '<div class="card"><h3>⏰ Due in the next few days</h3><div id="cUp"></div></div>';
+  h += '<div class="grid g2"><div class="card"><h3>Statutory due dates – ' + MON[+S.compMonth.slice(5) - 1] + ' ' + S.compMonth.slice(0, 4) + '</h3><div id="cMon"></div></div><div class="card"><h3>Project deadlines this month</h3><div id="cProj"></div></div></div>';
+  main.innerHTML = h;
+  $('#cM').onchange = function () { if (this.value) { S.compMonth = this.value; go('compliance'); } };
+  if ($('#cAdd')) $('#cAdd').onclick = function () { complianceForm(); };
+  var cols = [{ k: 'DueDate', l: 'Due', f: function (r) { return '<b>' + fd(r.DueDate) + '</b>'; }, nowrap: true }, { k: 'Title', l: 'Compliance' }, { k: 'Category', l: 'Category' }, { k: 'ProjectID', l: 'Project' }, { k: 'Notes', l: 'Notes', f: function (r) { return '<span class="small muted">' + esc(r.Notes) + '</span>'; } }];
+  mountTable($('#cUp'), cols, data.upcoming, { search: false, empty: 'Nothing due in the alert window.' });
+  mountTable($('#cMon'), cols, data.items, {
+    key: 'DueID', search: false, empty: 'No due dates this month.',
+    actions: isA() ? function (r) { return actBtn('edit', r.DueID, 'Edit') + actBtn('del', r.DueID, 'Delete'); } : null,
+    onAction: async function (a, id, row) {
+      if (a === 'edit') return complianceForm(row);
+      if (await confirmBox('Delete', 'Delete "' + esc(row.Title) + '"?', 'Delete')) { try { await api('deleteMaster', { table: 'Compliance', key: id }); go('compliance'); } catch (e) { fail(e); } }
+    }
+  });
+  mountTable($('#cProj'), [{ k: 'Deadline', l: 'Deadline', f: function (r) { return '<b>' + fd(r.Deadline) + '</b>'; }, nowrap: true }, { k: 'ProjectID', l: 'Project' }, { k: 'Description', l: 'Description' }, { k: 'Status', l: 'Status', f: function (r) { return chip(r.Status); } }], data.projectDeadlines, { search: false, empty: 'No project deadlines this month.' });
+};
+
+/* ================= PROJECTS ================= */
+function projectForm(rec) {
+  var isNew = !rec;
+  rec = rec || { FY: S.boot.fy, Status: 'Open', StartDate: S.boot.today };
+  var fields = [
+    { n: 'ClientCode', l: 'Client', t: 'select', req: true, opts: clientOpts(), ro: !isNew },
+    { n: 'Service', l: 'Service line', t: 'select', req: true, opts: svcOpts(), ro: !isNew },
+    { n: 'FY', l: 'Financial year', t: 'select', req: true, opts: fyOpts(), ro: !isNew, blank: false },
+    { n: 'Status', l: 'Status', t: 'select', blank: false, opts: S.boot.projectStatuses },
+    { n: 'Description', l: 'Description', t: 'text', full: true, ph: 'e.g. Statutory audit FY 2025-26' },
+    { n: 'DeskFileRef', l: "Auditor's desk file reference", t: 'text', ph: 'e.g. SA/ABC/FY27/DF-01' },
+    { n: 'Partner', l: 'Responsible partner', t: 'select', req: true, opts: userOpts(function (u) { return u.Role === 'ADMIN'; }) },
+    { n: 'Manager', l: 'Manager', t: 'select', opts: userOpts(function (u) { return u.Role !== 'STAFF' && u.Role !== 'ARTICLE'; }) },
+    { n: 'StartDate', l: 'Start date', t: 'date' },
+    { n: 'Deadline', l: 'Deadline', t: 'date' },
+    { n: 'BudgetHours', l: 'Budgeted hours', t: 'number', step: '0.5', min: 0 },
+    { n: 'Fee', l: 'Agreed fixed fee (₹, excl. GST)', t: 'number', step: '1', min: 0, help: 'Fixed fee agreed with the client. Profitability compares this with actual staff cost.' },
+    { n: 'AssignedStaff', l: 'Assigned team (can book time & OPE)', t: 'checklist', full: true, opts: userOpts() }
+  ];
+  // Only admins, partners, directors and senior managers may set the fee.
+  if (!isSenior()) fields = fields.filter(function (f) { return f.n !== 'Fee'; });
+  formModal(isNew ? 'New project' : 'Edit ' + rec.ProjectID, fields, rec, async function (v) {
+    if (!isNew) { v.ProjectID = rec.ProjectID; v.ClientCode = rec.ClientCode; v.Service = rec.Service; v.FY = rec.FY; }
+    v._new = isNew;
+    var r = await api('saveProject', v);
+    toast((isNew ? 'Created ' : 'Updated ') + r.ProjectID, 'ok');
+    await refreshBoot(); go('projects');
+  }, { wide: true, intro: isNew ? '<div class="alert info">Project ID is generated as CLIENT-SERVICE-FY-NN, e.g. ABC-SA-' + S.boot.fy + '-01.</div>' : '' });
+}
+VIEWS.projects = async function (main) {
+  S.pf = S.pf || { status: '', fy: '' };
+  var list = await api('listProjects', S.pf);
+  var h = head('Projects', isSenior() ? 'Create assignments, set budgets and fees, and assign the team.' : isAM() ? 'Create projects, set budget hours and assign the team. A partner or senior manager adds the fee.' : 'Projects you are part of.', isAM() ? '<button class="btn accent" id="pNew">+ New project</button>' : '');
+  h += '<div class="card"><div class="filters">' +
+    '<div class="fld"><label class="f">Status</label><select id="pfS"><option value="">All</option>' + S.boot.projectStatuses.map(function (s) { return '<option' + (S.pf.status === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></div>' +
+    '<div class="fld"><label class="f">FY</label><select id="pfF"><option value="">All</option>' + fyOpts().map(function (o) { return '<option value="' + o.v + '"' + (S.pf.fy === o.v ? ' selected' : '') + '>' + o.l + '</option>'; }).join('') + '</select></div>' +
+    '<div class="fld"><label class="f">Service</label><select id="pfV"><option value="">All</option>' + svcOpts().map(function (o) { return '<option value="' + o.v + '"' + (S.pf.service === o.v ? ' selected' : '') + '>' + esc(o.l) + '</option>'; }).join('') + '</select></div>' +
+    '</div><div id="pTbl"></div></div>';
+  main.innerHTML = h;
+  var setF = function () { S.pf = { status: $('#pfS').value, fy: $('#pfF').value, service: $('#pfV').value }; go('projects'); };
+  ['#pfS', '#pfF', '#pfV'].forEach(function (s) { $(s).onchange = setF; });
+  if ($('#pNew')) $('#pNew').onclick = function () { if (!S.boot.clients.length) return toast('Add a client first (Clients menu, or ask a partner / senior manager).', 'bad'); projectForm(); };
+  var cols = [
+    { k: 'ProjectID', l: 'Project ID', f: function (p) { return '<b>' + esc(p.ProjectID) + '</b><div class="small muted">' + esc(p.ClientName) + '</div>'; } },
+    { k: 'Description', l: 'Description', f: function (p) { return esc(p.Description) + '<div class="small muted">' + esc(svcName(p.Service)) + (p.DeskFileRef ? ' · Desk file ' + esc(p.DeskFileRef) : '') + '</div>'; } },
+    { k: 'Partner', l: 'Partner / Manager', f: function (p) { return esc(userName(p.Partner)) + '<div class="small muted">' + esc(userName(p.Manager)) + '</div>'; } },
+    { k: 'Deadline', l: 'Deadline', nowrap: true, f: function (p) { return p.Deadline ? fd(p.Deadline) + '<div class="small ' + (p.DaysLeft < 0 && p.Status !== 'Closed' ? '' : 'muted') + '" style="' + (p.DaysLeft < 0 && p.Status !== 'Closed' ? 'color:var(--bad);font-weight:600' : '') + '">' + (p.Status === 'Closed' ? '' : p.DaysLeft < 0 ? Math.abs(p.DaysLeft) + ' d overdue' : p.DaysLeft + ' d left') + '</div>' : '—'; } },
+    { k: 'BudgetPct', l: 'Budget vs actual', f: function (p) { return p.BudgetHours ? '<div class="small">' + num(p.ActualHours) + ' / ' + num(p.BudgetHours) + ' h (' + p.BudgetPct + '%)</div><div class="bar ' + p.Flag + '"><i style="width:' + Math.min(100, p.BudgetPct) + '%"></i></div>' : '<span class="small muted">' + num(p.ActualHours) + ' h · no budget</span>'; } }
+  ];
+  if (isSenior()) cols.push({ k: 'Fee', l: 'Fee', num: true, f: function (p) { return inr(p.Fee); } });
+  cols.push({ k: 'Status', l: 'Status', f: function (p) { return chip(p.Status); } });
+  mountTable($('#pTbl'), cols, list, {
+    key: 'ProjectID', empty: 'No projects found.',
+    actions: function (p) {
+      if (isA() || (isAM() && isSenior())) return actBtn('edit', p.ProjectID, 'Edit') + actBtn('team', p.ProjectID, 'Team');
+      if (p.Manager === S.boot.me.UserID) return actBtn('edit', p.ProjectID, 'Edit') + actBtn('status', p.ProjectID, 'Change status') + actBtn('team', p.ProjectID, 'Team');
+      return actBtn('team', p.ProjectID, 'Team');
+    },
+    onAction: function (a, id, p) {
+      if (a === 'edit') return projectForm(p);
+      if (a === 'team') return modal({ title: 'Team – ' + id, body: '<p><b>Partner:</b> ' + esc(userName(p.Partner)) + '<br><b>Manager:</b> ' + esc(userName(p.Manager)) + '</p><p><b>Assigned:</b><br>' + (p.AssignedStaff ? p.AssignedStaff.split(',').map(function (x) { return esc(userName(x)) + ' (' + esc(x) + ')'; }).join('<br>') : 'None') + '</p>' + (p.DeskFileRef ? '<p><b>Desk file:</b> ' + esc(p.DeskFileRef) + '</p>' : '') });
+      if (a === 'status') formModal('Change status – ' + id, [{ n: 'Status', l: 'Status', t: 'select', blank: false, opts: S.boot.projectStatuses }], p, async function (v) { await api('setProjectStatus', { ProjectID: id, Status: v.Status }); toast('Status updated', 'ok'); go('projects'); }, { grid: false });
+    }
+  });
+};
+
+/* ================= PASSWORD ================= */
+VIEWS.password = async function (main) {
+  var forced = S.boot.mustReset;
+  main.innerHTML = head('Change Password', forced ? 'You are using a temporary password. Please set your own password to continue.' : 'Use at least 8 characters with letters and numbers.') +
+    '<div class="card" style="max-width:460px">' + (forced ? '<div class="alert warn">First login: set a new password before using the app.</div>' : '') +
+    '<form id="pwForm">' + fieldsHtml([
+      { n: 'oldPassword', l: forced ? 'Temporary password' : 'Current password', t: 'password', req: true },
+      { n: 'newPassword', l: 'New password', t: 'password', req: true, help: 'Minimum 8 characters, letters and numbers.' },
+      { n: 'confirm', l: 'Confirm new password', t: 'password', req: true }
+    ], {}, false) + '<button class="btn accent" type="submit">Update password</button></form></div>';
+  $('#pwForm').onsubmit = async function (ev) {
+    ev.preventDefault();
+    var f = ev.target;
+    if (f.newPassword.value !== f.confirm.value) return toast('New passwords do not match.', 'bad');
+    try {
+      await api('changePassword', { oldPassword: f.oldPassword.value, newPassword: f.newPassword.value });
+      toast('Password updated', 'ok');
+      S.boot = await api('bootstrap'); buildNav(); go('home');
+    } catch (e) { fail(e); }
+  };
+};
+
+/* ---------------- Init ---------------- */
+window.addEventListener('load', async function () {
+  $('#loginForm').onsubmit = doLogin;
+  $('#logoutBtn').onclick = logout;
+  $('#menuBtn').onclick = function () { $('#sidebar').classList.toggle('open'); };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
+  var t = recall('tt_token');
+  if (t) {
+    S.token = t;
+    try { await startApp(); return; } catch (e) { S.token = null; store('tt_token', null); }
+  }
+  showLogin();
+});
+</script>
