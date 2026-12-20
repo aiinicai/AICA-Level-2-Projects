@@ -3,9 +3,17 @@
 Each prompt follows the structure taught in the course: a role, the context,
 the task, rules and limits, and a fixed output format.
 
-## 1. Reading a scanned reply (offline vision model)
+## 1. Reading a scanned reply
 
-Sent with the image, with temperature 0 and JSON output switched on.
+Used in two ways:
+
+- **In the demo:** open Google AI Studio (aistudio.google.com), attach one of the
+  dummy `sample_reply_*.png` files, paste the prompt below and run it. Copy the
+  values into the tool and check them against the scan. Use dummy data only:
+  ICAI's rule is that no confidential, personal or client information goes into
+  an AI platform.
+- **Optional, inside the app:** the same prompt is sent with the image to an
+  offline model on the PC (Ollama), with temperature 0 and JSON output switched on.
 
 ```
 You are an audit assistant reading a scanned balance confirmation reply.
@@ -22,7 +30,7 @@ Why it is written this way:
 - **Role and context** tell the model what kind of document it is looking at.
 - **Fixed keys** let Python read the answer without guesswork.
 - **"Never guess"** and empty values reduce made-up numbers.
-- The answer only pre-fills a form. A person confirms it against the scan.
+- The answer only fills a form. A person confirms it against the scan.
 
 ## 2. Polishing a letter (offline text model)
 

@@ -60,6 +60,7 @@ STATUS_STYLE = {            # (css class, chart colour)
 DEFAULT_SETTINGS = {
     "client_name": "Demo Manufacturing Ltd (fictional)",
     "firm_name": "ABC & Associates, Chartered Accountants (fictional)",
+    "reply_to": "confirmations@abc-associates.example",
     "as_at": "31 March 2026",
     "overdue_days": "14",
     "tolerance": "1",
@@ -314,7 +315,8 @@ def build_letter(p):
     firm, client, as_at = setting("firm_name"), setting("client_name"), setting("as_at")
     amount = inr(p["book_balance"])
     side = {"Debtor": "due FROM you to the company", "Creditor": "due TO you from the company",
-            "Bank": "held with / owed to you"}.get(p["ptype"], "as per the company's books")
+            "Bank": "in the company's account with you"}.get(p["ptype"], "as per the company's books")
+    reply_to = setting("reply_to")
     if p["status"] == ST_NOT_SENT:
         subject = f"Balance confirmation as at {as_at} - {client}"
         opening = (f"We are the statutory auditors of {client}. As part of our audit, we request you to "
@@ -326,11 +328,15 @@ def build_letter(p):
                    f"We have not yet received your reply and request you to respond at the earliest.")
     body = (f"To,\n{p['name']}\n\nDear Sir / Madam,\n\n{opening}\n\n"
             f"Balance as per the books of {client} as at {as_at}: Rs. {amount} ({side}).\n\n"
-            "Please reply DIRECTLY to us (the auditors), and not to the company:\n"
+            f"Please send your reply DIRECTLY to us, the auditors, at {reply_to} - not to the company:\n"
             "  1. If the balance agrees with your records, please confirm it.\n"
             "  2. If it does not agree, please state the balance as per your records with details of the difference.\n\n"
+            f"{client} has authorised you to give this information to us (see the authorisation below). "
             "Your reply will be used only for audit purposes.\n\n"
-            f"Thank you,\n{firm}")
+            f"Thank you,\n{firm}\n\n"
+            "-----\n"
+            f"Authorisation by {client}: we authorise you to confirm the above balance directly to our auditors.\n"
+            f"For {client}\nAuthorised signatory: ____________________")
     return subject, body
 
 
@@ -442,13 +448,24 @@ def confirm_reply(pid):
     if amount is None:
         flash("Enter the confirmed balance as a number.", "err")
         return redirect(url_for("party", pid=pid))
+    reply_from = (request.form.get("reply_from") or "").strip()
+    reply_date_text = (request.form.get("balance_date") or "").strip()
+    remarks_in = (request.form.get("remarks") or "").strip()
+    if reply_from and not names_match(reply_from, p["name"]) and request.form.get("override") != "1":
+        db().execute("UPDATE parties SET ai_name=?, ai_balance=?, ai_date=?, ai_remarks=? WHERE id=?",
+                     (reply_from, request.form.get("confirmed_balance") or "", reply_date_text, remarks_in, pid))
+        log(pid, "Name check stopped the reply", f"Reply from: {reply_from}")
+        db().commit()
+        flash("Not recorded: the reply seems to come from a different party. Check it, then tick the box "
+              "if it really belongs to this party.", "err")
+        return redirect(url_for("party", pid=pid))
     diff = round(p["book_balance"] - amount, 2)
     status = ST_AGREES if abs(diff) <= setting_num("tolerance", 1) else ST_DIFF
-    remarks = (request.form.get("remarks") or "").strip()
+    remarks = remarks_in
     db().execute("UPDATE parties SET status=?, confirmed_balance=?, difference=?, diff_resolved=0,"
                  " reply_date=?, note=?, ai_pending=0 WHERE id=?",
                  (status, amount, diff, today().isoformat(), remarks, pid))
-    log(pid, "Reply confirmed by auditor", f"Confirmed Rs. {inr(amount)} | Difference Rs. {inr(diff)} | {status}")
+    log(pid, "Reply confirmed by auditor", f"From: {reply_from or '-'} | Confirmed Rs. {inr(amount)} | Difference Rs. {inr(diff)} | {status}")
     db().commit()
     flash("Recorded: " + ("the reply agrees with the books." if status == ST_AGREES
                           else f"difference of Rs. {inr(diff)} - investigate and note the reason."), "ok")
@@ -460,12 +477,12 @@ def resolve_difference(pid):
     p = get_party(pid)
     reason = (request.form.get("reason") or "").strip()
     if p["status"] != ST_DIFF or not reason:
-        flash("Write how the difference was explained before closing it.", "err")
+        flash("Record the result of your investigation before closing it.", "err")
         return redirect(url_for("party", pid=pid))
     db().execute("UPDATE parties SET diff_resolved=1, note=? WHERE id=?", (reason, pid))
-    log(pid, "Difference explained", reason)
+    log(pid, "Difference investigated", reason)
     db().commit()
-    flash("Difference marked as explained.", "ok")
+    flash("Investigation result recorded.", "ok")
     return redirect(url_for("party", pid=pid))
 
 
@@ -540,13 +557,13 @@ def export_csv():
     w = csv.writer(buf)
     w.writerow(["Client", setting("client_name"), "As at", setting("as_at")])
     w.writerow(["Party", "Type", "Book balance", "Status", "Request sent", "Reminders", "Reply date",
-                "Confirmed balance", "Difference", "Difference explained", "Auditor note"])
+                "Confirmed balance", "Difference", "Difference investigated", "Auditor note"])
     for r in rows:
         w.writerow([r["name"], r["ptype"], r["book_balance"], r["status"], r["sent_date"] or "",
                     r["reminders"] or 0, r["reply_date"] or "",
                     "" if r["confirmed_balance"] is None else r["confirmed_balance"],
                     "" if r["difference"] is None else r["difference"],
-                    "Yes" if r["diff_resolved"] else ("No" if r["status"] == ST_DIFF else ""), r["note"] or ""])
+                    "Yes" if r["diff_resolved"] else ("No" if r["status"] == ST_DIFF else ""), r["note"] or ""])  # investigated
     return Response("﻿" + buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=confirmation_control_sheet.csv"})
 
@@ -681,14 +698,14 @@ TEMPLATES = {
  <div class="card"><h3>Value covered, by type</h3>
   {% for t in n.by_type %}<div style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;font-size:14px"><span><b>{{ t.type }}</b> ({{ t.count }})</span><span>{{ t.pct }}% of Rs. {{ t.total|inr }}</span></div>
   <div class="bar"><i style="width:{{ t.pct }}%"></i></div></div>{% endfor %}
-  <p class="mute" style="margin:0">Covered = reply agrees, difference explained, or alternative procedures done.</p></div>
+  <p class="mute" style="margin:0">Covered = reply agrees, difference investigated, or alternative procedures done.</p></div>
 </div>
 <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h3 style="margin:0">Confirmation control sheet</h3>
  <a class="btn ghost small" href="{{ url_for('export_csv') }}">Download as CSV</a></div>
 <table><tr><th>Party</th><th>Type</th><th class="num">Book balance (Rs.)</th><th>Status</th><th class="num">Confirmed (Rs.)</th><th class="num">Difference (Rs.)</th><th></th></tr>
 {% for r in rows %}<tr><td><a href="{{ url_for('party', pid=r.id) }}"><b>{{ r.name }}</b></a></td><td>{{ r.ptype }}</td><td class="num">{{ r.book_balance|inr }}</td>
 <td><span class="pill {{ style[r.status][0] }}">{{ r.status }}</span>{% if is_overdue(r) %}<span class="pill late">{{ days_out(r) }} days - remind</span>{% endif %}
-{% if r.status == ST.diff and r.diff_resolved %}<span class="mute"> explained</span>{% endif %}</td>
+{% if r.status == ST.diff and r.diff_resolved %}<span class="mute"> investigated</span>{% endif %}</td>
 <td class="num">{{ r.confirmed_balance|inr }}</td><td class="num">{% if r.difference %}{{ r.difference|inr }}{% else %}-{% endif %}</td>
 <td><a class="btn ghost small" href="{{ url_for('party', pid=r.id) }}">Open</a></td></tr>{% endfor %}</table></div>
 {% endblock %}""",
@@ -701,7 +718,7 @@ TEMPLATES = {
  <div><span>Request sent</span><b>{{ p.sent_date|nice_date }}</b></div><div><span>Reminders sent</span><b>{{ p.reminders or 0 }}{% if p.last_reminder %} (last {{ p.last_reminder|nice_date }}){% endif %}</b></div>
  {% if p.confirmed_balance is not none %}<div><span>Confirmed balance</span><b>Rs. {{ p.confirmed_balance|inr }}</b></div>
  <div><span>Difference</span><b>Rs. {{ p.difference|inr }}</b></div><div><span>Reply recorded</span><b>{{ p.reply_date|nice_date }}</b></div>
- <div><span>Difference explained</span><b>{% if p.status == ST.diff %}{{ 'Yes' if p.diff_resolved else 'Not yet' }}{% else %}-{% endif %}</b></div>{% endif %}
+ <div><span>Difference investigated</span><b>{% if p.status == ST.diff %}{{ 'Yes' if p.diff_resolved else 'Not yet' }}{% else %}-{% endif %}</b></div>{% endif %}
 </div>{% if p.note %}<p style="margin:14px 0 0"><b>Auditor note:</b> {{ p.note }}</p>{% endif %}</div>
 
 {% if p.status in (ST.not_sent, ST.sent) %}
@@ -712,30 +729,31 @@ TEMPLATES = {
  <div class="card"><h3>2. Record the reply</h3>
   {% if p.status == ST.sent %}<form method="post" action="{{ url_for('upload_reply', pid=p.id) }}" enctype="multipart/form-data">
    <label for="reply">Scanned reply (PNG or JPG)</label><input type="file" id="reply" name="reply" accept=".png,.jpg,.jpeg,.webp" required>
-   <label style="font-weight:400;margin-top:10px"><input type="checkbox" name="use_ai" value="1" checked> Let the offline model read it for me (stays on this PC)</label>
+   <label style="font-weight:400;margin-top:10px"><input type="checkbox" name="use_ai" value="1"> Let an offline model on this PC read it (optional - needs Ollama, see README)</label>
    <p style="margin:12px 0 0"><button class="btn" type="submit">Upload reply</button></p></form>
   {% else %}<p class="mute">Send the request first.</p>{% endif %}</div>
 </div>{% endif %}
 
 {% if p.ai_pending and p.reply_file %}
 <div class="card"><h3>Check the reply before it is recorded</h3>
- <div class="infobox">The fields were filled by the offline model. A person must check each one against the image. Nothing is recorded until you confirm.</div>
+ <div class="infobox">{% if p.ai_balance or p.ai_name %}Check each field against the image before recording.{% else %}Type the details from the scan, or paste what an AI tool read from it (see PROMPTS.md). Then check each field against the image.{% endif %} Nothing is recorded until you confirm.</div>
  {% if name_warning %}<div class="warnbox">Name check: the reply appears to be from "{{ p.ai_name }}", but this request was sent to "{{ p.name }}". Make sure the reply belongs to this party.</div>{% endif %}
  <div class="grid2"><div><img class="reply-img" src="{{ url_for('uploaded', fname=p.reply_file) }}" alt="Scanned reply"></div>
  <form method="post" action="{{ url_for('confirm_reply', pid=p.id) }}">
-  <label>Reply received from</label><input type="text" value="{{ p.ai_name }}" readonly>
+  <label for="rf">Reply received from (party name on the letter)</label><input type="text" id="rf" name="reply_from" value="{{ p.ai_name }}">
   <label for="cb">Balance confirmed by the party (Rs.)</label><input type="text" id="cb" name="confirmed_balance" value="{{ p.ai_balance }}" required>
-  <label>Balance date in the reply</label><input type="text" value="{{ p.ai_date }}" readonly>
+  <label for="bd">Balance date in the reply</label><input type="text" id="bd" name="balance_date" value="{{ p.ai_date }}">
   <label for="rm">Remarks from the party / auditor note</label><textarea id="rm" name="remarks">{{ p.ai_remarks }}</textarea>
   <p class="mute">Book balance: Rs. {{ p.book_balance|inr }}. A difference above Rs. {{ tolerance|inr }} is flagged.</p>
+  {% if name_warning %}<label style="font-weight:400"><input type="checkbox" name="override" value="1"> I have confirmed this reply belongs to {{ p.name }}</label>{% endif %}
   <button class="btn" type="submit">I have checked - record this reply</button></form></div></div>
 {% endif %}
 
 {% if p.status == ST.diff and not p.diff_resolved %}
 <div class="card"><h3>Investigate the difference of Rs. {{ p.difference|inr }}</h3>
- <p class="mute">A difference may point to a misstatement, or to a timing item such as cash or goods in transit. Record what you found.</p>
- <form method="post" action="{{ url_for('resolve_difference', pid=p.id) }}"><label for="reason">How was the difference explained, and what evidence was seen?</label>
- <textarea id="reason" name="reason" required>{{ p.note }}</textarea><p style="margin:12px 0 0"><button class="btn" type="submit">Mark difference as explained</button></p></form></div>
+ <p class="mute">Investigate whether the difference indicates a misstatement, or is a timing or clerical item such as cash or goods in transit (SA 505, para 14).</p>
+ <form method="post" action="{{ url_for('resolve_difference', pid=p.id) }}"><label for="reason">Result: cause of the difference, evidence seen, and whether it indicates a misstatement</label>
+ <textarea id="reason" name="reason" required>{{ p.note }}</textarea><p style="margin:12px 0 0"><button class="btn" type="submit">Record investigation result</button></p></form></div>
 {% endif %}
 
 {% if p.status == ST.sent %}
@@ -770,7 +788,7 @@ TEMPLATES = {
 <tr><td>Requests sent</td><td class="num">{{ n.sent }}</td></tr>
 <tr><td>Replies received (response rate)</td><td class="num">{{ n.replied }} ({{ n.response_rate }}%)</td></tr>
 <tr><td>Replies that agree with the books</td><td class="num">{{ n.by_status[ST.agrees] }}</td></tr>
-<tr><td>Replies with a difference (still open)</td><td class="num">{{ n.by_status[ST.diff] }} ({{ n.open_diffs }})</td></tr>
+<tr><td>Replies with a difference (investigation still open)</td><td class="num">{{ n.by_status[ST.diff] }} ({{ n.open_diffs }})</td></tr>
 <tr><td>Non-responses covered by alternative procedures</td><td class="num">{{ n.by_status[ST.alt] }}</td></tr>
 <tr><td>Still awaiting reply (reminders due)</td><td class="num">{{ n.by_status[ST.sent] }} ({{ n.overdue }})</td></tr>
 <tr><td>Value selected (Rs.)</td><td class="num">{{ n.book_total|inr }}</td></tr>
@@ -790,6 +808,7 @@ TEMPLATES = {
 <div class="card"><h3>Engagement</h3>
  <label>Client name</label><input type="text" name="client_name" value="{{ s.client_name }}">
  <label>Audit firm name (shown on letters)</label><input type="text" name="firm_name" value="{{ s.firm_name }}">
+ <label>Auditor's address for replies (shown on letters)</label><input type="text" name="reply_to" value="{{ s.reply_to }}">
  <label>Balances as at</label><input type="text" name="as_at" value="{{ s.as_at }}">
  <label>Remind after how many days without a reply</label><input type="text" name="overdue_days" value="{{ s.overdue_days }}">
  <label>Ignore differences up to (Rs.)</label><input type="text" name="tolerance" value="{{ s.tolerance }}">
