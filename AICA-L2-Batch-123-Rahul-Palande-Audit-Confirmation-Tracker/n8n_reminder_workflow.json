@@ -1,0 +1,64 @@
+{
+  "name": "Audit confirmation reminders (demo)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a1f0c001-0000-4000-8000-000000000001",
+      "name": "Run now (demo)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": { "rule": { "interval": [ { "field": "days", "triggerAtHour": 10 } ] } },
+      "id": "a1f0c001-0000-4000-8000-000000000002",
+      "name": "Every day at 10 am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 200]
+    },
+    {
+      "parameters": { "url": "http://127.0.0.1:5000/api/pending", "options": {} },
+      "id": "a1f0c001-0000-4000-8000-000000000003",
+      "name": "Get overdue confirmations",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 100]
+    },
+    {
+      "parameters": {
+        "fromEmail": "YOUR_TEST_EMAIL@example.com",
+        "toEmail": "YOUR_TEST_EMAIL@example.com",
+        "subject": "={{ $json.subject }} [demo - would go to {{ $json.email }}]",
+        "emailFormat": "text",
+        "text": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "a1f0c001-0000-4000-8000-000000000004",
+      "name": "Send reminder email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [520, 100]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://127.0.0.1:5000/api/mark_reminded/{{ $('Get overdue confirmations').item.json.id }}",
+        "options": {}
+      },
+      "id": "a1f0c001-0000-4000-8000-000000000005",
+      "name": "Mark reminder as sent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, 100]
+    }
+  ],
+  "connections": {
+    "Run now (demo)": { "main": [ [ { "node": "Get overdue confirmations", "type": "main", "index": 0 } ] ] },
+    "Every day at 10 am": { "main": [ [ { "node": "Get overdue confirmations", "type": "main", "index": 0 } ] ] },
+    "Get overdue confirmations": { "main": [ [ { "node": "Send reminder email", "type": "main", "index": 0 } ] ] },
+    "Send reminder email": { "main": [ [ { "node": "Mark reminder as sent", "type": "main", "index": 0 } ] ] }
+  },
+  "active": false,
+  "settings": {}
+}
