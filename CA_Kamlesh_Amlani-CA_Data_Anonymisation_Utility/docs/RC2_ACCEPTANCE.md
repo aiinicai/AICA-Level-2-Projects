@@ -1,0 +1,7 @@
+# RC2 — synthetic testing only
+
+New: strict review folder allowlist, symlink rejection, recheck of recorded output hashes, clear old mapping/manual literals when selecting a new batch. Hash records are not authenticated and do not protect against concurrent hostile filesystem changes. Use a restricted local directory; do not upload review folders or vaults. No production approval.
+
+Windows development PC: install Python 3.11, then create a virtual environment if desired (scripts use py -3.11, so install into that interpreter for these scripts). Run `py -3.11 -m pip install -r requirements-rc2-runtime.txt` and `py -3.11 -m pip install pytest pikepdf pypdf reportlab pyinstaller`. Runtime pins reflect actual Linux tests, not Windows validation. Original Claude dependency specifications retained separately; reconcile with plugin owner before production. Install Tesseract and English data separately. Run check_windows.bat; any skipped tests are unacceptable for acceptance. Run start_test.bat and exercise RC1 checklist plus Check approval after changing an output and after adding an unexpected file. Return synthetic diagnostics only. Resolve licensing before applicable distribution; build_windows.bat remains an untested Windows build script. Copy entire onedir distribution to a test node without Python, not just the EXE. Tesseract is not bundled.
+
+Open gates: Windows GUI/build, pikepdf tests, official tax schemas, financial confidentiality, access controls, licensing, independent security testing. No real client data.

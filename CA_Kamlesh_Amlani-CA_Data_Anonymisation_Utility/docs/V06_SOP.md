@@ -1,0 +1,2 @@
+# Synthetic testing only — v0.6
+Select synthetic files, open Mapping review, inspect candidates and apply. For PDF visual, select original and optionally output PDF, enter page number and Show page. Drag over original selectable text and confirm addition. Process to local review folder, inspect outputs in native viewers and record local review. Do not upload vaults or originals. Do not use real client data. Windows build: run existing build_windows.bat with validated dependencies installed; no EXE supplied.

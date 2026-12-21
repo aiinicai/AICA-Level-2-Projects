@@ -1,0 +1,9 @@
+# Plugin contract v1.0
+Python 3.11 baseline, Windows 10/11. PDF plugin owns only plugins/pdf_engine.py and PDF-specific tests/docs. No GUI, network, telemetry or credential persistence.
+
+Public entry points:
+```python
+def inspect_pdf(source: Path, *, password: str | None = None) -> dict: ...
+def anonymise_pdf(source: Path, destination: Path, *, replacements: dict[str,str], password: str | None = None) -> dict: ...
+```
+Import Path from pathlib. inspect_pdf returns {"pages": int, "text": str, "warnings": list[str], "blocked": bool}. Text is sensitive, memory-only, never logged. anonymise_pdf returns {"status": "review_required" or "blocked", "warnings": list[str], "counts": dict[str,int], "verification": dict}. Counts use non-sensitive category labels, not original values. Raise exceptions with sanitized messages only. Never overwrite source or existing destination; stage output in destination directory and publish only after verification. Caller supplies complete literal replacement mapping, including amount representations, from shared batch mapping; no independent identity generation. Longest matches first, non-cascading replacements, report missed/ambiguous matches and block unsafe outputs. Caller handles discovery, review and approval. No automatic external release. Password is memory-only. No persistent original text or mapping. Scanned/image-only pages, unhandled embedded content, unsupported layout and failed verification must block output rather than silently pass. PDF engine must not claim anonymity. Preserve text extractability and page layout where feasible; do not use full-page rasterization as a substitute for parser-compatible text. Remove original text using genuine redaction, rebuild/sanitize output, remove metadata, attachments, forms, scripts and hidden layers or block unsupported cases. Verify reopened output; document limits of residual scans. Synthetic fixtures only. No network at runtime.
