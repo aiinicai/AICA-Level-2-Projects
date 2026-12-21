@@ -1,0 +1,63 @@
+{% extends "base.html" %}{% load ca_format %}{% block content %}
+<div class="d-flex justify-content-between mb-2"><h5 class="mb-0">Verify: {{ doc.original_name }}</h5>
+<div><a class="btn btn-sm btn-outline-secondary" href="{% url 'intake_inbox' %}">Back to inbox</a>
+{% if 'download_documents' in caps and doc.staging_path %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'intake_original' p.pk %}?inline=1" target="_blank">Open original</a>{% endif %}</div></div>
+<p class="small text-muted mb-2">Status: <strong>{{ p.get_status_display }}</strong>{% if p.classification == 'UNCERTAIN' %} · <span class="text-warning">may not be a notice</span>{% endif %}
+ · {{ doc.page_count|default:"?" }} page(s){% if doc.is_scanned %} · scanned (OCR){% endif %}{% if p.category %} · type: {{ p.category|title }}{% endif %}
+ · received {% for r in receipts %}{{ r.received_at|date:"d-m-Y H:i" }} via {{ r.source }}{% if not forloop.last %}; {% endif %}{% endfor %}</p>
+{% if add_url %}<div class="alert alert-info py-2 small d-flex justify-content-between align-items-center">
+<span>This client is not in your assessee list{% if p.alternatives %} (or pick one of the possible matches below){% endif %}. You can add them from this notice; name and PAN are filled in for you to check.</span>
+<a class="btn btn-sm btn-primary" href="{{ add_url }}">+ Add as new assessee</a></div>{% endif %}
+{% for w in p.warnings %}<div class="alert alert-warning py-1 mb-1 small">{{ w }}</div>{% endfor %}
+{% if p.related_notices %}<div class="alert alert-info py-1 small">Related notices on record:
+{% for r in p.related_notices %}{% if r.restricted %}a notice in a restricted case{% else %}<a href="{% url 'notice_detail' r.id %}">notice #{{ r.id }}</a>{% endif %} ({{ r.why }}){% if not forloop.last %}; {% endif %}{% endfor %}.
+A revised notice, corrigendum or adjournment is saved as a new notice linked to the earlier one.</div>{% endif %}
+{% if password_form %}<form method="post" action="{% url 'intake_password' p.pk %}" class="row g-2 mb-2 align-items-end">{% csrf_token %}
+<div class="col-auto"><label class="form-label small mb-0">PDF password</label>{{ password_form.password|bs }}</div>
+<div class="col-auto"><button class="btn btn-outline-primary">Open file</button></div><div class="col-12 form-text">{{ password_form.password.help_text }}</div></form>{% endif %}
+<div class="row g-3">
+<div class="col-lg-6"><div class="preview-pane border bg-white" style="max-height:80vh;overflow:auto">
+{% for n in pages %}<img src="{% url 'intake_preview' p.pk n %}" alt="Page {{ n }}" class="img-fluid border-bottom" loading="lazy">{% empty %}
+<p class="p-3 text-muted">No preview.{% if doc.staging_path and 'download_documents' in caps %} Use "Open original".{% endif %}</p>{% endfor %}
+</div>
+<h6 class="mt-2">What was found</h6>
+<table class="table table-sm small bg-white"><thead><tr><th>Field</th><th>Rules</th>{% if p.ai_extraction %}<th>AI suggestion</th>{% endif %}<th>Page</th><th>Text near it</th></tr></thead><tbody>
+{% for k, f, a, ff in fields %}<tr><td>{{ k|field_label }}</td><td class="nowrap">{% if f %}{{ f.value }}{% else %}<span class="text-muted">-</span>{% endif %}</td>
+{% if p.ai_extraction %}<td class="nowrap">{% if a %}<span class="{% if f and a.value|stringformat:'s' != f.value|stringformat:'s' %}text-danger fw-semibold{% endif %}">{{ a.value }}</span> <span class="text-muted">({{ a.confidence|floatformat:2 }})</span>
+{% if ff and p.status in 'PENDING DEFERRED UNCLASSIFIED' %} <button type="button" class="btn btn-link btn-sm p-0 ai-use" data-field="id_{{ ff }}" data-value="{{ a.value }}">use</button>{% endif %}{% endif %}</td>{% endif %}
+<td>{% if f %}{{ f.page|default:"" }}{% else %}{{ a.page|default:"" }}{% endif %}</td><td class="text-muted">{% if f %}{{ f.text|truncatechars:90 }}{% else %}{{ a.text|truncatechars:90 }}{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="text-muted">Nothing found. Type the details from the document.</td></tr>{% endfor %}</tbody></table>
+{% if p.ai_status or ai_on %}<div class="border rounded bg-white p-2 small mb-2"><div class="d-flex justify-content-between"><strong>AI suggestions</strong>
+{% if ai_on and p.status in 'PENDING DEFERRED UNCLASSIFIED' and p.classification == 'NOTICE' %}<form method="post" action="{% url 'intake_ai_rerun' p.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary py-0">Ask AI again</button></form>{% endif %}</div>
+<div class="text-muted">{{ p.ai_status|default:"Waiting for the AI." }}{% if p.ai_at %} · {{ p.ai_at|date:"d-m-Y H:i" }}{% endif %}. AI values are suggestions only; red ones differ from the rules. Nothing is applied unless you click "use" or type it.</div>
+{% with s=p.ai_extraction.summary.value %}{% if s %}<p class="mb-1 mt-1"><em>Summary:</em> {{ s }}</p>{% endif %}{% endwith %}
+{% with s=p.ai_extraction.suggested_proceeding.value %}{% if s %}<p class="mb-1"><em>Proceeding (AI):</em> {{ s }}</p>{% endif %}{% endwith %}
+{% with s=p.ai_extraction.documents_requested.value %}{% if s %}<p class="mb-1"><em>Documents asked for:</em></p><ul class="mb-1">{% for x in s %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}{% endwith %}
+{% with s=p.ai_extraction.suggested_tasks.value %}{% if s %}<p class="mb-1"><em>Suggested tasks:</em> {{ s|join:"; " }}</p>{% endif %}{% endwith %}
+</div>{% endif %}
+{% if p.alternatives %}<p class="small">Possible assessees: {% for a in p.alternatives %}{{ a.name }} ({{ a.pan }}, match {{ a.score }}){% if p.status in 'PENDING DEFERRED UNCLASSIFIED' %} <a href="?assessee={{ a.id }}">use this</a>{% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+{% if corrections %}<p class="small">Corrected by verifier: {% for k, v in corrections.items %}{{ k|field_label }} {{ v.0 }} → {{ v.1 }}{% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+</div>
+<div class="col-lg-6">
+{% if p.status in 'PENDING DEFERRED UNCLASSIFIED' %}
+<form method="post">{% csrf_token %}
+<div class="small text-muted mb-1">Suggested folder: {{ p.suggested_folder|default:"(choose assessee)" }}</div>
+{% include "includes/form.html" %}
+<p class="form-text">Nothing is filed and no task is created until you approve. Deadlines here are suggestions; a partner confirms limitation dates on the task.</p>
+<button class="btn btn-success">Approve and file</button>
+<button class="btn btn-outline-success" name="next" value="1">Approve and open next</button>
+</form>
+<hr>
+<form method="post" class="mb-2">{% csrf_token %}<div class="row g-2">
+<div class="col-12">{{ decision.reason|bs }}</div>
+<div class="col-auto">{{ decision.defer_until|bs }}</div>
+<div class="col-auto"><button class="btn btn-outline-secondary" formaction="{% url 'intake_decide' p.pk 'defer' %}">Defer</button></div>
+<div class="col-auto"><button class="btn btn-outline-secondary" formaction="{% url 'intake_decide' p.pk 'unclassify' %}">Send to Unclassified</button></div>
+<div class="col-auto"><button class="btn btn-outline-warning" formaction="{% url 'intake_decide' p.pk 'reclassify' %}" title="Deletes the extracted text">Not a notice</button></div>
+<div class="col-auto"><button class="btn btn-outline-danger" formaction="{% url 'intake_decide' p.pk 'reject' %}">Reject</button></div>
+</div><div class="form-text">Reason is needed to reject or mark "Not a notice".</div></form>
+{% else %}
+<div class="alert alert-secondary">{{ p.get_status_display }} by {{ p.decided_by }} on {{ p.decided_at|date:"d-m-Y H:i" }}.{% if p.reason %} Reason: {{ p.reason }}{% endif %}
+{% if p.notice %} <a href="{% url 'notice_detail' p.notice.pk %}">Open the notice</a>.{% endif %}</div>
+{% endif %}
+</div></div>{% endblock %}{% block scripts %}{% load static %}<script src="{% static 'js/verify.js' %}"></script>{% endblock %}

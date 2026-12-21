@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% load static %}{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-2"><h4 class="mb-0">Dashboard</h4>
+<ul class="nav nav-pills">
+{% if user.role == 'PARTNER' %}<li class="nav-item"><a class="nav-link {% if scope == 'office' %}active{% endif %}" href="?scope=office">Office</a></li>
+<li class="nav-item"><a class="nav-link {% if scope == 'partner' %}active{% endif %}" href="?scope=partner">My partner view</a></li>{% else %}
+<li class="nav-item"><a class="nav-link {% if scope == 'office' %}active{% endif %}" href="?scope=office">All I can see</a></li>{% endif %}
+<li class="nav-item"><a class="nav-link {% if scope == 'mine' %}active{% endif %}" href="?scope=mine">My tasks</a></li></ul></div>
+<form class="row g-2 mb-3"><input type="hidden" name="scope" value="{{ scope }}">
+<div class="col-auto"><select class="form-select form-select-sm filter-narrow" name="group"><option value="">All groups</option>{% for g in groups %}<option value="{{ g.pk }}" {% if request.GET.group == g.pk|stringformat:"s" %}selected{% endif %}>{{ g.name }}</option>{% endfor %}</select></div>
+<div class="col-auto"><select class="form-select form-select-sm" name="partner"><option value="">All partners</option>{% for p in partners %}<option value="{{ p.pk }}" {% if request.GET.partner == p.pk|stringformat:"s" %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
+<div class="col-auto"><select class="form-select form-select-sm" name="staff"><option value="">All staff</option>{% for p in staff %}<option value="{{ p.pk }}" {% if request.GET.staff == p.pk|stringformat:"s" %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
+<div class="col-auto"><select class="form-select form-select-sm filter-wide" name="proceeding"><option value="">All proceedings</option>{% for p in proceedings %}<option value="{{ p.pk }}" {% if request.GET.proceeding == p.pk|stringformat:"s" %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
+<div class="col-auto"><input class="form-control form-control-sm" name="ay" value="{{ request.GET.ay }}" placeholder="AY" size="8"></div>
+<div class="col-auto"><button class="btn btn-sm btn-outline-secondary">Apply</button></div></form>
+<div class="row">{% for tile in tiles %}<div class="col-6 col-md-4 col-xl mb-3">
+<a class="tile card border-{{ tile.colour }} h-100" href="{% url 'task_list' %}?{{ query }}&tile={{ tile.key }}"><div class="card-body">
+<div class="count text-{{ tile.colour }}">{{ tile.count }}</div><div class="small text-body">{{ tile.label }}</div></div></a></div>{% endfor %}</div>
+<div class="row">
+<div class="col-lg-4 mb-3"><div class="card"><div class="card-body"><h6>Open tasks by status</h6><div class="chart-box"><canvas id="chart-status"></canvas></div></div></div></div>
+<div class="col-lg-4 mb-3"><div class="card"><div class="card-body"><h6>Open tasks by partner</h6><div class="chart-box"><canvas id="chart-partner"></canvas></div></div></div></div>
+<div class="col-lg-4 mb-3"><div class="card"><div class="card-body"><h6>Overdue trend (8 weeks)</h6><div class="chart-box"><canvas id="chart-trend"></canvas></div></div></div></div>
+</div>
+<h6>Next deadlines</h6>{% include "tasks/_table.html" with tasks=upcoming %}
+{{ chart|json_script:"chart-data" }}
+{% endblock %}
+{% block scripts %}<script src="{% static 'vendor/chartjs/chart.umd.js' %}"></script><script src="{% static 'js/app.js' %}"></script>{% endblock %}

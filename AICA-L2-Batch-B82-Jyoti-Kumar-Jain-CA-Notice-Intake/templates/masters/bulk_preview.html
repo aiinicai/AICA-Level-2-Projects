@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block content %}
+<h4>Preview – {{ spec.title }} <small class="text-muted">{{ up.file_name }}</small></h4>
+<p>
+<span class="badge text-bg-success">Valid: {{ up.summary.VALID }}</span>
+<span class="badge text-bg-warning">Valid with notes: {{ up.summary.WARN }}</span>
+<span class="badge text-bg-warning">Duplicates (skipped): {{ up.summary.DUPLICATE }}</span>
+<span class="badge text-bg-danger">Errors (not imported): {{ up.summary.ERROR }}</span>
+{% if up.status != 'PREVIEW' %}<span class="badge text-bg-dark">{{ up.status }}{% if up.summary.created is not None %}: {{ up.summary.created }} created{% endif %}</span>{% endif %}
+</p>
+<div class="mb-3">
+{% if up.status == 'PREVIEW' %}<form method="post" action="{% url 'bulk_commit' up.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-primary" {% if not up.summary.VALID and not up.summary.WARN %}disabled{% endif %}>Import valid rows</button></form>
+<form method="post" action="{% url 'bulk_cancel' up.pk %}" class="d-inline">{% csrf_token %}<button class="btn btn-outline-secondary">Cancel</button></form>{% endif %}
+<a class="btn btn-outline-danger" href="{% url 'bulk_errors' up.pk %}">Download error report</a></div>
+<table class="table table-sm bg-white small"><thead><tr><th>Row</th>{% for h in headers %}<th>{{ h }}</th>{% endfor %}<th>Status</th><th>Notes</th></tr></thead><tbody>
+{% for r in up.rows %}<tr class="preview-{{ r.status }}"><td>{{ r.row }}</td>{% for h in headers %}<td>{% for k, v in r.raw.items %}{% if k == h %}{{ v }}{% endif %}{% endfor %}</td>{% endfor %}<td>{{ r.status }}</td><td>{{ r.messages|join:"; " }}</td></tr>{% endfor %}
+</tbody></table>{% endblock %}

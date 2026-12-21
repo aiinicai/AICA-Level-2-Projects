@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% load ca_format %}{% block content %}
+<h4>{% if obj.pk %}Edit {{ obj }}{% else %}New user{% endif %}</h4>
+<form method="post">{% csrf_token %}
+<div class="row"><div class="col-md-5">
+{% for field in form %}{% if not field.name|slice:":4" == "cap_" %}
+  {% if field|is_checkbox %}<div class="form-check mb-2">{{ field|bs }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{% for e in field.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+  {% else %}<div class="mb-2"><label class="form-label">{{ field.label }}</label>{{ field|bs }}{% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}{% for e in field.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}</div>{% endif %}
+{% endif %}{% endfor %}
+</div>
+<div class="col-md-7"><h6>Powers for this user</h6>
+<p class="small text-muted">Ticked boxes start from the role's defaults{% if not obj.pk %} (saved on first save; reopen to fine-tune){% endif %}. Changes are recorded in the audit log.</p>
+<div class="row">{% for field in form.cap_fields %}<div class="col-md-6"><div class="form-check">{{ field|bs }} <label class="form-check-label small" for="{{ field.id_for_label }}">{{ field.label }}</label></div></div>{% endfor %}</div>
+</div></div>
+<button class="btn btn-primary mt-3">Save</button> <a class="btn btn-link mt-3" href="{% url 'user_list' %}">Back</a>
+</form>
+{% if obj.pk %}<hr><h6>Group / assessee visibility</h6>
+<table class="table table-sm bg-white w-auto">{% for g in grants %}<tr><td>{{ g.group|default:g.assessee }}</td><td><form method="post" action="{% url 'grant_remove' obj.pk g.pk %}">{% csrf_token %}<button class="btn btn-sm btn-link text-danger">Remove</button></form></td></tr>{% empty %}<tr><td class="text-muted">No grants{% if obj.all_groups_visibility %} (sees all groups){% endif %}</td></tr>{% endfor %}</table>
+<form method="post" action="{% url 'grant_add' obj.pk %}" class="row g-2 align-items-end">{% csrf_token %}
+<div class="col-auto">{{ grant_form.group.label_tag }}{{ grant_form.group|bs }}</div><div class="col-auto">{{ grant_form.assessee.label_tag }}{{ grant_form.assessee|bs }}</div>
+<div class="col-auto"><button class="btn btn-outline-primary">Grant</button></div></form>{% endif %}
+{% endblock %}
