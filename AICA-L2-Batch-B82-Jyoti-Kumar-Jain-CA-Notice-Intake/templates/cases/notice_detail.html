@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% load ca_format %}{% block content %}
+<div class="d-flex justify-content-between"><h4>Notice {{ n }} – <a href="{% url 'case_detail' n.case.pk %}">{{ n.case.case_code }}</a></h4>
+{% if 'manage_cases' in caps %}<div><a class="btn btn-outline-primary" href="{% url 'notice_edit' n.case.pk n.pk %}">Edit</a>
+<a class="btn btn-outline-primary" href="{% url 'task_new' n.case.pk %}?notice={{ n.pk }}">Add task</a>{% if 'allot_tasks' in caps %}
+<a class="btn btn-primary" href="{% url 'notice_allot' n.pk %}">Allot tasks</a>{% endif %}</div>{% endif %}</div>
+<dl class="row bg-white p-2">
+<dt class="col-sm-3">Act / Section</dt><dd class="col-sm-9">{{ n.get_act_display }} / {{ n.section|default:"–" }}</dd>
+<dt class="col-sm-3">DIN</dt><dd class="col-sm-9">{{ n.din|default:"–" }}</dd>
+<dt class="col-sm-3">Notice / service / receipt</dt><dd class="col-sm-9">{{ n.notice_date|date:"d-m-Y"|default:"–" }} / {{ n.service_date|date:"d-m-Y"|default:"–" }} / {{ n.receipt_date|date:"d-m-Y"|default:"–" }}</dd>
+<dt class="col-sm-3">Stated deadline</dt><dd class="col-sm-9">{{ n.stated_deadline|date:"d-m-Y"|default:"–" }} <span class="small text-muted">(suggestion; partner confirms limitation)</span></dd>
+<dt class="col-sm-3">Hearing</dt><dd class="col-sm-9">{{ n.hearing_at|date:"d-m-Y H:i"|default:"–" }}</dd>
+<dt class="col-sm-3">Authority</dt><dd class="col-sm-9">{{ n.authority|default:"–" }}</dd>
+<dt class="col-sm-3">Demand / penalty</dt><dd class="col-sm-9">{{ n.demand_amount|inr|default:"–" }} / {{ n.penalty_amount|inr|default:"–" }}</dd>
+<dt class="col-sm-3">Source</dt><dd class="col-sm-9">{{ n.get_source_display }}</dd>
+<dt class="col-sm-3">Document</dt><dd class="col-sm-9">{% if n.document %}{{ n.document.file_name }}{% if 'download_documents' in caps %} · <a href="{% url 'vault_open' n.document.pk %}?inline=1" target="_blank">View</a> · <a href="{% url 'vault_open' n.document.pk %}">Download</a>{% endif %}{% else %}–{% endif %}</dd>
+<dt class="col-sm-3">Linked notices</dt><dd class="col-sm-9">{% for l in links_out %}{{ l.get_relation_display }} <a href="{% url 'notice_detail' l.to_notice.pk %}">{{ l.to_notice }}</a><br>{% endfor %}{% for l in links_in %}<a href="{% url 'notice_detail' l.from_notice.pk %}">{{ l.from_notice }}</a> {{ l.get_relation_display|lower }} this<br>{% endfor %}</dd>
+</dl>
+{% if n.description %}<p>{{ n.description|linebreaksbr }}</p>{% endif %}
+<h6>Tasks</h6>{% include "tasks/_table.html" with tasks=tasks %}
+<h6 class="mt-3" id="questions">Questionnaire {% if questions %}<span class="small text-muted">({{ questions|length }} item(s); open: {% for q in questions %}{% if q.status == 'OPEN' or q.status == 'IN_PROGRESS' %}{{ q.number }} {% endif %}{% endfor %})</span>{% endif %}</h6>
+<table class="table table-sm bg-white align-middle small"><thead><tr><th>No.</th><th style="width:40%">Question (as in the notice)</th><th>Status</th><th>Task</th><th>Reply note</th><th>Updated</th><th></th></tr></thead><tbody>
+{% for q in questions %}<tr><td>{{ q.number }}</td><td>{{ q.text|linebreaksbr }}{% if q.page %} <span class="text-muted">(p. {{ q.page }})</span>{% endif %}</td>
+<td colspan="3"><form method="post" action="{% url 'notice_questions' n.pk %}" class="row g-1">{% csrf_token %}<input type="hidden" name="q" value="{{ q.pk }}"><input type="hidden" name="action" value="update">
+<div class="col-3"><select name="status" class="form-select form-select-sm">{% for v, l in q_statuses %}<option value="{{ v }}"{% if v == q.status %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+<div class="col-3"><select name="task" class="form-select form-select-sm"><option value="">–</option>{% for t in q_tasks %}<option value="{{ t.pk }}"{% if t.pk == q.task_id %} selected{% endif %}>#{{ t.pk }} {{ t.title|truncatechars:30 }}</option>{% endfor %}</select></div>
+<div class="col-4"><input name="note" class="form-control form-control-sm" value="{{ q.response_note }}" placeholder="Where answered / remarks"></div>
+<div class="col-2"><button class="btn btn-sm btn-outline-primary">Save</button></div></form></td>
+<td class="text-muted">{{ q.updated_at|date:"d-m-Y" }}{% if q.updated_by %} · {{ q.updated_by }}{% endif %}</td>
+<td>{% if 'manage_cases' in caps %}<form method="post" action="{% url 'notice_questions' n.pk %}">{% csrf_token %}<input type="hidden" name="q" value="{{ q.pk }}"><button class="btn btn-link btn-sm text-danger p-0" name="action" value="delete">Remove</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7" class="text-muted">No questionnaire items.</td></tr>{% endfor %}</tbody></table>
+{% if 'manage_cases' in caps %}<form method="post" action="{% url 'notice_questions' n.pk %}" class="row g-2 mb-4">{% csrf_token %}<input type="hidden" name="action" value="add">
+<div class="col-1"><input name="number" class="form-control form-control-sm" placeholder="No."></div>
+<div class="col-8"><input name="text" class="form-control form-control-sm" placeholder="Question text, as in the notice"></div>
+<div class="col-2"><button class="btn btn-sm btn-outline-primary">Add item</button></div></form>{% endif %}
+{% endblock %}

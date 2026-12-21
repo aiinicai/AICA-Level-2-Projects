@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block content %}
+<h4>Intake status</h4>
+<div class="alert {% if stale %}alert-danger{% else %}alert-success{% endif %} py-2">
+{% if hb %}Background worker last active {{ hb.at|date:"d-m-Y H:i:s" }}{% if hb.note %} ({{ hb.note }}){% endif %}.{% else %}The background worker has not run yet.{% endif %}
+{% if stale %} It is not running: start it (see README, "Background worker").{% endif %}</div>
+<div class="row"><div class="col-md-6"><h6>Folders</h6><table class="table table-sm bg-white"><tbody>
+{% for s in sources %}<tr><td>{{ s.name }}</td><td>{{ s.last_ok_at|date:"d-m-Y H:i"|default:"never" }}</td><td class="text-danger small">{{ s.last_error }}{% if s.consecutive_failures > 1 %} ({{ s.consecutive_failures }} times){% endif %}</td></tr>
+{% empty %}<tr><td class="text-muted">No Incoming folder set up.</td></tr>{% endfor %}</tbody></table>
+<h6>Gmail IDs</h6><table class="table table-sm bg-white"><tbody>
+{% for a in accounts %}<tr><td>{{ a.address }}{% if not a.enabled %} (off){% endif %}</td><td>{{ a.last_ok_at|date:"d-m-Y H:i"|default:"never" }}</td><td class="text-danger small">{{ a.last_error }}</td></tr>
+{% empty %}<tr><td class="text-muted">No Gmail ID set up.</td></tr>{% endfor %}</tbody></table>
+<h6>Files by stage</h6><table class="table table-sm bg-white"><tbody>{% for s in stages %}<tr><td>{{ s.stage|title }}</td><td>{{ s.n }}</td></tr>{% endfor %}</tbody></table></div>
+<div class="col-md-6"><h6>Jobs</h6><p>{% for k, v in jobs.items %}{{ k|title }}: {{ v }}{% if not forloop.last %} · {% endif %}{% empty %}None{% endfor %}</p>
+{% if failed %}<table class="table table-sm small bg-white"><tbody>{% for j in failed %}<tr><td>{{ j.created_at|date:"d-m-Y H:i" }}</td><td>{{ j.kind }}</td><td>{{ j.last_error }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+{% if 'manage_settings' in caps %}<form method="post" class="d-flex gap-2">{% csrf_token %}
+<button class="btn btn-outline-primary" name="action" value="poll">Check folders now</button>
+<button class="btn btn-outline-secondary" name="action" value="retry">Retry failed jobs</button></form>{% endif %}</div></div>
+{% endblock %}

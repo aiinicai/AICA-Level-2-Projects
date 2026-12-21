@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% load ca_format %}{% block content %}
+<h4>AI suggestions</h4>
+<p class="small text-muted">Optional. When on, the AI reads an incoming <strong>notice or order</strong> and suggests the details (PAN, AY, section, DIN, dates,
+amounts, hearing), the numbered questions, documents asked for, a short summary and tasks. Its values appear <strong>beside</strong> the rule values on the
+verification page; nothing is filled in, approved, filed or assigned by the AI. It never computes limitation or adds legal provisions.
+Seized material, panchnamas, statements, working papers and client records are never sent.</p>
+<ul class="small text-muted"><li><strong>Off</strong>: rules only.</li>
+<li><strong>Local</strong>: an Ollama model on this office network; the text stays in the office.</li>
+<li><strong>Cloud</strong>: Gemini (or OpenAI). PAN, bank account and IFSC, Aadhaar-like numbers, phone numbers, email IDs and address lines are masked before sending.</li></ul>
+<form method="post" class="bg-white border p-3">{% csrf_token %}
+{% if form.non_field_errors %}<div class="alert alert-danger py-1">{{ form.non_field_errors }}</div>{% endif %}
+<div class="row g-4"><div class="col-lg-6">
+<h6>Which notices</h6>
+{% for f in mode_fields %}<div class="row mb-1 align-items-center"><label class="col-6 col-form-label col-form-label-sm" for="{{ f.id_for_label }}">{{ f.label }}</label><div class="col-6">{{ f|bs }}</div></div>{% endfor %}
+<p class="form-text">"Other" covers notices whose section is not in the usual lists.</p>
+</div><div class="col-lg-6">
+<h6>Cloud</h6>
+{% for name in "cloud_provider cloud_model api_key"|split %}{% with f=form|getfield:name %}<div class="mb-2"><label class="form-label small mb-0" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f|bs }}{% if f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}{{ f.errors }}</div>{% endwith %}{% endfor %}
+<p class="small">Key saved: {% if cfg.cloud_api_key %}<strong>yes</strong>{% else %}no{% endif %}. Get a Gemini key at Google AI Studio (aistudio.google.com) under "Get API key".</p>
+<h6>Local</h6>
+{% for name in "local_url local_model"|split %}{% with f=form|getfield:name %}<div class="mb-2"><label class="form-label small mb-0" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f|bs }}{% if f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}{{ f.errors }}</div>{% endwith %}{% endfor %}
+<h6>Limits</h6>
+{% for name in "timeout_seconds max_pages"|split %}{% with f=form|getfield:name %}<div class="mb-2"><label class="form-label small mb-0" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f|bs }}{% if f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}{{ f.errors }}</div>{% endwith %}{% endfor %}
+</div></div>
+<button class="btn btn-primary">Save</button>
+<button class="btn btn-outline-primary" name="test" value="CLOUD">Save and test Cloud</button>
+<button class="btn btn-outline-primary" name="test" value="LOCAL">Save and test Local</button>
+<p class="form-text mt-1">The test sends a small made-up notice, not client data.</p>
+</form>{% endblock %}

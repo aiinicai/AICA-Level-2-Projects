@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% load ca_format %}{% block content %}
+<div class="d-flex justify-content-between"><h4>{{ case.case_code }} – {{ case.assessee.name }} <small class="text-muted">{{ case.assessee.pan }}</small>
+{% if case.is_restricted %}<span class="badge text-bg-danger">Restricted</span>{% endif %}</h4>
+<div>{% if 'manage_cases' in caps %}<a class="btn btn-outline-primary" href="{% url 'case_edit' case.pk %}">Edit case</a>
+<a class="btn btn-primary" href="{% url 'notice_new' case.pk %}">Add notice</a>{% endif %}
+{% if 'upload_documents' in caps %}<a class="btn btn-outline-primary" href="{% url 'intake_add' %}?case={{ case.pk }}">Upload notice file</a>{% endif %}
+{% if 'create_tasks' in caps %}<a class="btn btn-outline-primary" href="{% url 'task_new' case.pk %}">Add task</a>{% endif %}
+<a class="btn btn-outline-secondary" href="{% url 'assessee_detail' case.assessee.pk %}">Assessee details</a>
+{% if 'edit_masters_basic' in caps %}<a class="btn btn-outline-success" href="{% url 'master_new' 'assessee' %}?next={% url 'case_new' %}">+ New assessee</a>{% endif %}</div></div>
+{% url 'case_edit' case.pk as edit_url %}
+<p>{{ case.proceeding_type }} · Period: {% if case.period %}{{ case.period }}{% elif 'manage_cases' in caps %}<a class="btn btn-sm quick-missing-btn" href="{{ edit_url }}">+ Add period</a>{% else %}–{% endif %}
+· Group: {% if case.group %}{{ case.group }}{% elif 'manage_cases' in caps %}<a class="btn btn-sm quick-missing-btn" href="{{ edit_url }}">+ Add group</a>{% else %}–{% endif %}
+· Authority: {% if case.authority %}{{ case.authority }}{% elif 'manage_cases' in caps %}<a class="btn btn-sm quick-missing-btn" href="{{ edit_url }}">+ Add authority</a>{% else %}–{% endif %}
+· Accountable partner: {{ case.accountable_partner }} · {{ case.get_status_display }}</p>
+{% if not notices and 'manage_cases' in caps %}<div class="alert alert-warning py-2 small">No notice recorded for this case yet. <a href="{% url 'notice_new' case.pk %}">+ Add notice</a></div>{% endif %}
+{% if not tasks and 'create_tasks' in caps %}<div class="alert alert-warning py-2 small">No task for this case yet. <a href="{% url 'task_new' case.pk %}">+ Add task</a></div>{% endif %}
+{% if case.description %}<p class="text-muted">{{ case.description|linebreaksbr }}</p>{% endif %}
+<h6>Notices</h6>
+<table class="table table-sm bg-white"><thead><tr><th>Notice</th><th>DIN</th><th>Received</th><th>Stated deadline</th><th>Hearing</th><th>Demand</th><th>Links</th></tr></thead><tbody>
+{% for n in notices %}<tr><td><a href="{% url 'notice_detail' n.pk %}">{{ n }}</a></td><td>{{ n.din }}</td><td>{{ n.receipt_date|date:"d-m-Y" }}</td><td>{{ n.stated_deadline|date:"d-m-Y" }}</td><td>{{ n.hearing_at|date:"d-m-Y H:i" }}</td><td>{{ n.demand_amount|inr }}</td>
+<td>{% for l in n.links_out.all %}{{ l.get_relation_display }} {{ l.to_notice }}<br>{% endfor %}</td></tr>{% empty %}<tr><td colspan="7" class="text-muted">No notices.</td></tr>{% endfor %}</tbody></table>
+<h6>Documents</h6>
+<table class="table table-sm bg-white"><tbody>{% for v in documents %}<tr><td>{{ v.file_name }}</td><td class="small text-muted">{{ v.folder.category }}</td><td>{{ v.filed_at|date:"d-m-Y" }}</td>
+<td>{% if 'download_documents' in caps %}<a href="{% url 'vault_open' v.pk %}?inline=1" target="_blank">View</a> · <a href="{% url 'vault_open' v.pk %}">Download</a>{% endif %}</td></tr>{% empty %}<tr><td class="text-muted">No filed documents.</td></tr>{% endfor %}</tbody></table>
+<h6>Tasks</h6>{% include "tasks/_table.html" with tasks=tasks %}
+{% if 'view_case_audit' in caps or 'view_all_audit' in caps %}<a class="small" href="{% url 'audit_list' %}?object_type=cases.case&object_id={{ case.pk }}">Case history</a>{% endif %}
+{% endblock %}

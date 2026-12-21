@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% load ca_format %}{% block content %}
+<div class="d-flex justify-content-between mb-2"><h4>Verification Inbox</h4>
+<div>{% if 'upload_documents' in caps %}<a class="btn btn-primary" href="{% url 'intake_add' %}">Add notice</a>{% endif %}
+<a class="btn btn-outline-secondary" href="{% url 'intake_status' %}">Intake status</a></div></div>
+{% if pending_jobs %}<div class="alert alert-info py-1">{{ pending_jobs }} file(s) are still being read.</div>{% endif %}
+<ul class="nav nav-tabs mb-2">{% for key, label in tabs %}<li class="nav-item"><a class="nav-link{% if tab == key %} active{% endif %}" href="?tab={{ key }}">{{ label }}{% for k, n in counts.items %}{% if k == key and n %} <span class="badge text-bg-secondary">{{ n }}</span>{% endif %}{% endfor %}</a></li>{% endfor %}</ul>
+{% if receipts is not None %}
+<p class="small text-muted">Files that were not turned into a proposal. Nothing here was filed. Files that are not notices have no text kept.</p>
+<table class="table table-sm bg-white"><thead><tr><th>Received</th><th>File</th><th>Source</th><th>Result</th><th>Note</th><th></th></tr></thead><tbody>
+{% for r in receipts %}<tr><td class="nowrap">{{ r.received_at|date:"d-m-Y H:i" }}</td><td>{{ r.original_name }}</td><td>{{ r.source }}</td>
+<td>{{ r.get_stage_display }}{% if r.gate_result != 'PASSED' %} <span class="badge text-bg-light">{{ r.get_gate_result_display }}</span>{% endif %}</td><td class="small">{{ r.note }}</td>
+<td>{% if r.stage == 'STOPPED' and r.gate_result == 'NOT_A_NOTICE' %}<form method="post" action="{% url 'intake_receipt_action' r.pk 'process' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" title="Only if this really is a notice or order">It is a notice</button></form>
+{% elif r.stage == 'FAILED' %}<form method="post" action="{% url 'intake_receipt_action' r.pk 'retry' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Retry</button></form>
+{% elif r.stage == 'DUPLICATE' and r.document.proposal %}<a href="{% url 'intake_verify' r.document.proposal.pk %}">Earlier copy</a>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="6" class="text-muted">Nothing here.</td></tr>{% endfor %}</tbody></table>
+{% else %}
+<table class="table table-sm table-hover bg-white"><thead><tr><th>Received</th><th>File</th><th>Suggested assessee</th><th>Section</th><th>Period</th><th>Stated deadline</th><th>Case</th><th>Warnings</th><th>Status</th></tr></thead><tbody>
+{% for p, hidden in items %}<tr>
+{% if hidden %}<td>{{ p.created_at|date:"d-m-Y H:i" }}</td><td colspan="8" class="text-muted">Restricted case item – visible only to its partner and named users.</td>
+{% else %}<td class="nowrap">{{ p.created_at|date:"d-m-Y H:i" }}</td><td><a href="{% url 'intake_verify' p.pk %}">{{ p.document.original_name|truncatechars:40 }}</a></td>
+<td>{% if p.suggested_assessee %}{{ p.suggested_assessee.name }} <span class="small text-muted">{{ p.suggested_assessee.pan }}</span>{% else %}<span class="text-danger">Not matched</span>{% endif %}</td>
+<td>{{ p|pval:"section" }}</td><td>{% with ay=p|pval:"assessment_year" %}{% if ay %}{{ ay }}{% else %}{{ p|pval:"tax_year" }}{% endif %}{% endwith %}</td>
+<td>{{ p|pval:"stated_deadline"|isodate|date:"d-m-Y" }}</td><td>{{ p.suggested_case.case_code|default:"New" }}</td>
+<td>{% if p.warnings %}<span class="badge text-bg-warning" title="{{ p.warnings|join:' | ' }}">{{ p.warnings|length }}</span>{% endif %}</td>
+<td>{{ p.get_status_display }}{% if p.defer_until %} till {{ p.defer_until|date:"d-m-Y" }}{% endif %}</td>{% endif %}</tr>
+{% empty %}<tr><td colspan="9" class="text-muted">Nothing here.</td></tr>{% endfor %}</tbody></table>{% endif %}
+{% endblock %}

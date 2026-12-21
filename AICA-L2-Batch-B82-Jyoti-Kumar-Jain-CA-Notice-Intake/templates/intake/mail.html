@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block content %}
+<div class="d-flex justify-content-between mb-2"><h4>Gmail intake</h4><a class="btn btn-outline-secondary" href="{% url 'intake_mail_log' %}">Mail log</a></div>
+<p class="small text-muted">The app reads these Gmail IDs <strong>read-only</strong>: it never marks mail as read, labels, moves or deletes anything.
+Each ID needs 2-Step Verification and a Google <em>App Password</em> (Google Account &gt; Security &gt; App passwords).
+Mail is opened only if the sender is allowed; attachments then go to the Verification Inbox like any other notice.</p>
+<h6>Gmail IDs <span class="text-muted small">(up to {{ max_accounts }})</span></h6>
+<table class="table table-sm bg-white align-middle"><thead><tr><th>Gmail ID</th><th>On</th><th>Folder / label</th><th>Every</th><th>Last checked</th><th>Problem</th><th></th></tr></thead><tbody>
+{% for a in accounts %}<tr><td>{{ a.address }}{% if not a.has_password %} <span class="badge text-bg-secondary">no password</span>{% endif %}</td>
+<td>{{ a.enabled|yesno:"Yes,No" }}</td><td class="small">{{ a.mailbox }}{% if a.label_filter %} · label {{ a.label_filter }}{% endif %}{% if a.no_read_labels %}<br><span class="text-muted">No-Read: {{ a.no_read_labels }}</span>{% endif %}</td>
+<td>{{ a.interval_minutes }} min</td><td class="small">{{ a.last_sync_at|date:"d-m-Y H:i"|default:"never" }}</td>
+<td class="small text-danger">{{ a.last_error }}{% if a.consecutive_failures > 1 %} ({{ a.consecutive_failures }} times){% endif %}</td>
+<td class="nowrap"><a class="btn btn-sm btn-outline-secondary" href="{% url 'intake_mail_edit' a.pk %}">Edit</a>
+{% if a.has_password %}<form method="post" action="{% url 'intake_mail_action' a.pk 'test' %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-primary">Test connection</button></form>
+<form method="post" action="{% url 'intake_mail_action' a.pk 'sync' %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-primary">Check now</button></form>
+<form method="post" action="{% url 'intake_mail_action' a.pk 'disconnect' %}" class="d-inline">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" title="Deletes the saved App Password and turns the ID off">Disconnect</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7" class="text-muted">No Gmail ID yet.</td></tr>{% endfor %}</tbody></table>
+{% if accounts|length < max_accounts %}<a class="btn btn-sm btn-primary mb-4" href="{% url 'intake_mail_new' %}">+ Add Gmail ID</a>{% endif %}
+<div class="row g-4"><div class="col-lg-6">
+<h6>Sender allow-list</h6>
+<p class="small text-muted">Mail from these addresses or domains is opened. "@domain" also covers its sub-domains. Check the defaults against the senders your office really gets.</p>
+<table class="table table-sm bg-white"><tbody>{% for s in senders %}<tr><td><code>{{ s.pattern }}</code></td><td class="small text-muted">{{ s.note }}</td>
+<td><form method="post" action="{% url 'intake_sender_delete' s.pk %}">{% csrf_token %}<button class="btn btn-link btn-sm text-danger p-0">Remove</button></form></td></tr>{% empty %}<tr><td class="text-muted">None.</td></tr>{% endfor %}</tbody></table>
+<form method="post" class="row g-2">{% csrf_token %}<input type="hidden" name="form" value="sender">
+<div class="col-5">{{ rform.pattern.errors }}<input class="form-control form-control-sm" name="r-pattern" placeholder="@domain.gov.in or name@domain"></div>
+<div class="col-5"><input class="form-control form-control-sm" name="r-note" placeholder="Note"></div>
+<div class="col-2"><button class="btn btn-sm btn-outline-primary">Add</button></div></form>
+</div><div class="col-lg-6">
+<h6>Other rules</h6>
+<form method="post" class="bg-white border p-3">{% csrf_token %}<input type="hidden" name="form" value="settings">
+{% with form=sform %}{% include "includes/form.html" %}{% endwith %}<button class="btn btn-sm btn-primary">Save</button></form>
+<p class="small text-muted mt-2">Gmail labels that must never be opened can be set per ID (Edit) or for all IDs under
+<a href="{% url 'intake_settings' %}">No-Read Zones</a> (type "Gmail label").</p>
+</div></div>
+{% endblock %}

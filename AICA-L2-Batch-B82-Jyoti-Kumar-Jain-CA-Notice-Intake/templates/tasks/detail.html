@@ -1,0 +1,71 @@
+{% extends "base.html" %}{% load ca_format %}{% block content %}
+<div class="d-flex justify-content-between align-items-start">
+<div><h4>{{ t.title }} {% state_badge t.state %}{% if t.is_closed %} <span class="badge text-bg-light">{{ t.get_closure_kind_display }}</span>{% endif %}</h4>
+<p class="mb-1"><a href="{% url 'case_detail' t.case.pk %}">{{ t.case.case_code }}</a> · {{ t.case.assessee.name }} ({{ t.case.assessee.pan }}) · {{ t.task_type }}{% if t.task_type.is_compliance %} <span class="badge text-bg-light">compliance</span>{% endif %}
+{% if t.notice %} · Notice <a href="{% url 'notice_detail' t.notice.pk %}">{{ t.notice }}</a>{% endif %}{% if t.parent %} · Subtask of <a href="{% url 'task_detail' t.parent.pk %}">{{ t.parent.title }}</a>{% endif %}</p>
+{% if t.blocked_by %}<p class="mb-1">Blocked by: <a href="{% url 'task_detail' t.blocked_by.pk %}">{{ t.blocked_by.title }}</a> {% state_badge t.blocked_by.state %}</p>{% endif %}
+</div>
+<div>{% if 'create_tasks' in caps %}<a class="btn btn-sm btn-outline-primary" href="{% url 'task_edit' t.pk %}">Edit</a>{% endif %}
+{% if 'create_tasks' in caps or 'create_subtasks' in caps %}<a class="btn btn-sm btn-outline-primary" href="{% url 'subtask_new' t.pk %}">Add subtask</a>{% endif %}</div></div>
+{% if t.closure_reason %}<div class="alert alert-secondary">Closure reason: {{ t.closure_reason }}</div>{% endif %}
+
+<div class="row mt-2">
+<div class="col-lg-8">
+<div class="card mb-3" id="next-steps"><div class="card-body"><h6>Next steps</h6>
+{% for tr in transitions %}
+<form method="post" action="{% url 'task_transition' t.pk %}" class="d-inline-block me-2 mb-2">{% csrf_token %}<input type="hidden" name="transition" value="{{ tr.pk }}">
+{% if tr.needs_reason %}<div class="input-group input-group-sm"><input class="form-control" name="reason" placeholder="Reason (required)" required><button class="btn btn-outline-primary">{{ tr.label }}</button></div>
+{% else %}<button class="btn btn-sm btn-outline-primary">{{ tr.label }} → {{ tr.to_state.label }}</button>{% endif %}</form>
+{% empty %}<span class="text-muted small">No status changes available to you.</span>{% endfor %}
+{% if 'authorise_closure' in caps and not t.is_closed %}<hr><form method="post" action="{% url 'task_partner_close' t.pk %}" class="row g-2">{% csrf_token %}
+<div class="col"><input class="form-control form-control-sm" name="reason" placeholder="Reason for partner-authorised closure (at least 10 characters)" minlength="10" required></div>
+<div class="col-auto"><button class="btn btn-sm btn-outline-danger">Partner-authorised close</button></div></form>{% endif %}
+</div></div>
+
+<div class="card mb-3"><div class="card-body"><h6>Work</h6>
+<p class="small mb-1">Estimated {{ t.estimated_hours|default:"–" }} h · Actual {{ t.actual_hours|default:"–" }} h</p>
+{% if t.description %}<p>{{ t.description|linebreaksbr }}</p>{% endif %}
+{% if can_work %}<form method="post" action="{% url 'task_work_update' t.pk %}" class="row g-2">{% csrf_token %}
+<div class="col-md-3">{{ work_form.actual_hours.label_tag }}{{ work_form.actual_hours|bs }}</div>
+<div class="col-md-7">{{ work_form.pending_info.label_tag }}{{ work_form.pending_info|bs }}</div>
+<div class="col-md-2 d-flex align-items-end"><button class="btn btn-sm btn-outline-primary">Update</button></div></form>
+{% elif t.pending_info %}<p><b>Pending information:</b> {{ t.pending_info }}</p>{% endif %}
+</div></div>
+
+<div class="card mb-3"><div class="card-body"><h6>Subtasks</h6>{% include "tasks/_table.html" with tasks=subtasks %}</div></div>
+
+<div class="card mb-3"><div class="card-body"><h6>Completion evidence</h6>
+<ul class="list-group mb-2">{% for e in evidence %}<li class="list-group-item d-flex justify-content-between"><span>{{ e.get_kind_display }}: {{ e.original_name }} <span class="small text-muted">{{ e.uploaded_by }} {{ e.uploaded_at|date:"d-m-Y H:i" }}{% if e.note %} – {{ e.note }}{% endif %}</span></span>
+{% if 'download_documents' in caps %}<a href="{% url 'evidence_download' e.pk %}">Download</a>{% endif %}</li>{% empty %}<li class="list-group-item text-muted">None yet.</li>{% endfor %}</ul>
+{% if can_upload %}<form method="post" enctype="multipart/form-data" action="{% url 'evidence_upload' t.pk %}" class="row g-2">{% csrf_token %}
+<div class="col-md-3">{{ evidence_form.kind|bs }}</div><div class="col-md-4"><input type="file" name="file" class="form-control" required></div>
+<div class="col-md-3">{{ evidence_form.note|bs }}</div><div class="col-md-2"><button class="btn btn-sm btn-outline-primary">Upload</button></div></form>{% endif %}
+</div></div>
+
+<div class="card mb-3"><div class="card-body"><h6>History</h6>
+<table class="table table-sm small"><tbody>{% for h in history %}<tr><td class="nowrap">{{ h.at|date:"d-m-Y H:i" }}</td><td>{{ h.user|default:"system" }}</td><td>{{ h.field }}</td><td>{{ h.old_value }} → {{ h.new_value }}</td><td>{{ h.note }}</td></tr>{% endfor %}</tbody></table>
+</div></div>
+</div>
+
+<div class="col-lg-4">
+<div class="card mb-3"><div class="card-body"><h6>People</h6>
+<p class="small mb-1">Accountable partner: <b>{{ t.accountable_partner }}</b></p>
+<p class="small mb-1">Owner (current executor): <b>{{ t.executor|default:"Unassigned" }}</b></p>
+<p class="small mb-1">Senior: {{ t.senior|default:"–" }} · Junior: {{ t.junior|default:"–" }} · Reviewer: {{ t.reviewer|default:"–" }}</p>
+{% if 'allot_tasks' in caps %}<form method="post" action="{% url 'task_allot' t.pk %}" class="mt-2">{% csrf_token %}{% include "includes/form.html" with form=allot_form %}<button class="btn btn-sm btn-primary">Save allotment</button></form>{% endif %}
+</div></div>
+
+<div class="card mb-3" id="deadlines"><div class="card-body"><h6>Deadlines</h6>
+<p class="small mb-1">Working deadline: <b>{{ t.working_deadline|date:"d-m-Y"|default:"–" }}</b></p>
+<p class="small mb-1">Stated in notice: {{ t.notice.stated_deadline|date:"d-m-Y"|default:"–" }} <span class="text-muted">(suggestion)</span></p>
+<p class="small mb-1">Statutory limitation: {{ t.statutory_deadline|date:"d-m-Y"|default:"–" }}
+{% if t.limitation_confirmed %}<span class="badge text-bg-success">Confirmed by {{ t.statutory_confirmed_by }}</span>{% else %}<span class="badge text-bg-warning">Not confirmed</span>{% endif %}</p>
+<p class="small mb-1">Internal deadline: {{ t.internal_deadline|date:"d-m-Y"|default:"–" }}</p>
+<p class="small mb-1">Adjournment requested to: {{ t.adjournment_requested_to|date:"d-m-Y"|default:"–" }} <span class="text-muted">(a request is not an extension)</span></p>
+<p class="small mb-1">Adjournment approved to: {{ t.adjournment_approved_to|date:"d-m-Y"|default:"–" }}</p>
+{% if 'confirm_limitation' in caps %}<form method="post" action="{% url 'task_limitation' t.pk %}" class="mt-2">{% csrf_token %}{% include "includes/form.html" with form=limit_form %}<button class="btn btn-sm btn-outline-success">Confirm limitation</button></form>{% endif %}
+{% if 'record_adjournment_request' in caps %}<form method="post" action="{% url 'task_adjournment' t.pk %}" class="mt-2">{% csrf_token %}
+{% include "includes/form.html" with form=adj_form %}<button class="btn btn-sm btn-outline-primary">Save adjournment</button></form>{% endif %}
+</div></div>
+{% if 'view_case_audit' in caps or 'view_all_audit' in caps %}<a class="small" href="{% url 'audit_list' %}?object_type=tasks.task&object_id={{ t.pk }}">Audit trail</a>{% endif %}
+</div></div>{% endblock %}

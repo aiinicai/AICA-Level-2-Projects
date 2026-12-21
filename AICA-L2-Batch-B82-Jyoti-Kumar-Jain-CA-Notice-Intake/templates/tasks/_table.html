@@ -1,0 +1,21 @@
+{% load ca_format task_quick %}{% quick_choices as qc %}{% with here=request.get_full_path %}
+<div class="table-responsive"><table class="table table-sm table-hover bg-white quick-table"><thead><tr><th>Task</th><th>Case</th><th>Status</th><th>Owner</th><th>Partner</th><th>Working deadline</th><th>Internal</th><th>Priority</th></tr></thead><tbody>
+{% for t in tasks %}<tr><td><a href="{% url 'task_detail' t.pk %}">{{ t.title }}</a>{% if t.parent_id %} <span class="badge text-bg-light">subtask</span>{% endif %}</td>
+<td><a class="text-reset" href="{% url 'case_detail' t.case_id %}">{{ t.case.case_code }}</a><br><span class="small text-muted">{{ t.case.assessee.name }}</span></td>
+<td class="nowrap">{% task_transitions t as trs %}{% if trs %}<div class="dropdown d-inline-block">
+<button class="btn btn-sm btn-link p-0 dropdown-toggle text-decoration-none" type="button" data-bs-toggle="dropdown" title="Change status">{% state_badge t.state %}</button>
+<ul class="dropdown-menu"><li><h6 class="dropdown-header">Move to</h6></li>{% for tr in trs %}<li>
+{% if tr.needs_reason %}<a class="dropdown-item" href="{% url 'task_detail' t.pk %}#next-steps">{{ tr.label }} → {{ tr.to_state.label }} <span class="small text-muted">(needs reason)</span></a>
+{% else %}<form method="post" action="{% url 'task_transition' t.pk %}">{% csrf_token %}<input type="hidden" name="transition" value="{{ tr.pk }}"><input type="hidden" name="next" value="{{ here }}"><button class="dropdown-item">{{ tr.label }} → {{ tr.to_state.label }}</button></form>{% endif %}
+</li>{% endfor %}</ul></div>{% else %}{% state_badge t.state %}{% endif %}</td>
+<td>{% if t.executor %}{{ t.executor }}{% elif 'allot_tasks' in caps and not t.is_closed %}<form method="post" action="{% url 'task_quick_update' t.pk %}">{% csrf_token %}<input type="hidden" name="field" value="executor"><input type="hidden" name="next" value="{{ here }}">
+<select class="form-select form-select-sm quick-missing" name="value" data-autosubmit aria-label="Assign owner"><option value="">Unassigned – assign…</option>{% for u in qc.users %}<option value="{{ u.pk }}">{{ u }}</option>{% endfor %}</select></form>
+{% else %}<span class="badge text-bg-warning">Unassigned</span>{% endif %}</td>
+<td>{{ t.accountable_partner }}</td>
+<td class="nowrap">{% if t.working_deadline %}{{ t.working_deadline|date:"d-m-Y" }}{% if not t.is_closed and t.working_deadline < today %} <span class="badge text-bg-danger">Overdue</span>{% endif %}
+{% else %}<a class="btn btn-sm quick-missing-btn" href="{% url 'task_detail' t.pk %}#deadlines">+ Add deadline</a>{% endif %}</td>
+<td class="nowrap">{% if t.internal_deadline %}{{ t.internal_deadline|date:"d-m-Y" }}{% elif 'create_tasks' in caps and not t.is_closed %}<form method="post" action="{% url 'task_quick_update' t.pk %}" class="d-flex gap-1">{% csrf_token %}<input type="hidden" name="field" value="internal_deadline"><input type="hidden" name="next" value="{{ here }}">
+<input type="date" class="form-control form-control-sm quick-missing" name="value" required aria-label="Internal deadline"><button class="btn btn-sm btn-outline-primary">Set</button></form>{% else %}<span class="text-muted">–</span>{% endif %}</td>
+<td>{% if t.priority %}{{ t.priority }}{% elif 'create_tasks' in caps and not t.is_closed %}<form method="post" action="{% url 'task_quick_update' t.pk %}">{% csrf_token %}<input type="hidden" name="field" value="priority"><input type="hidden" name="next" value="{{ here }}">
+<select class="form-select form-select-sm quick-missing" name="value" data-autosubmit aria-label="Set priority"><option value="">Set priority…</option>{% for p in qc.priorities %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}</select></form>{% else %}<span class="text-muted">–</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="8" class="text-muted">No tasks.</td></tr>{% endfor %}</tbody></table></div>{% endwith %}
