@@ -1,61 +1,50 @@
-# Month-End MIS & Audit Analytics Tool for a Textile Processing Unit
+# Banking NIM Simulator
 
-**AICA Level 2 Capstone Project** | CA Abhishek Jain | Batch [__], [City]
+PyQt6 desktop application for the **ICAI AI Level 2 capstone**. It shows how a change in the policy rate, CASA share, or mix of earning assets affects net interest income and net interest margin.
 
-**Video walkthrough:** [ADD YOUTUBE UNLISTED / DRIVE LINK]
+## Run in Python IDLE 3.15 on Windows
 
-## In one line
-A Windows desktop tool that turns a month's trial balance into a GST-inclusive and GST-exclusive P&L, process-wise profitability, receivable/payable exceptions, ageing with MSME s.43B(h) checks, TB ratio analysis and tax-audit ledger scrutiny, as Excel and PDF reports, in minutes.
+1. Install the standard **64-bit CPython 3.15** build with Tcl/Tk and IDLE. Open PowerShell in the folder containing `app.py` and `requirements.txt`.
+2. Install the project dependencies using the same interpreter that will run IDLE.
 
-## The problem
-A dyeing & printing job-work unit with four process lines keeps its books in accounting software. Every month the CA team rebuilt the P&L in Excel by hand, prepared GST-inclusive and GST-exclusive views separately, allocated common costs to each process line manually, and found receivable/payable problems (credit balances in debtors, MSME dues past 45 days, round sums, duplicates) only at year-end. Ledger scrutiny for the tax audit was also manual.
+   ```powershell
+   py -3.15 -m pip install -r requirements.txt
+   ```
 
-## The solution
-Attach the Excel exports, type the few figures that are not in the books (consumption of colour, coal, power, gas, diesel; labour and master salary; production metres) and press Run.
+3. Start IDLE 3.15 with the project entry point open.
 
-| Module | Output | Value for the CA |
-| --- | --- | --- |
-| Monthly P&L | Without / with GST, month-wise, YTD, per metre | Management MIS in minutes |
-| Master-wise P&L | Profit per process line with the allocation driver of each line | Pricing and capacity decisions |
-| Debtors & Creditors Exceptions | Severity-rated exceptions with suggested action | Clean-up before audit |
-| Ageing | Buckets, provision matrix, MSME 45-day check, TB reconciliation | s.43B(h) and bad-debt review |
-| TB Analysis | Integrity checks, abnormal balances, ratios, expense trend | Bank / credit review |
-| Ledger Scrutiny | s.40A(3), 269ST, 269SS, TDS thresholds, round sums, holidays, duplicates | Tax audit (Form 3CD) support |
-| Mapping Master | Ledger to P&L head, treatment, GST rate; new ledgers flagged | No code change when the chart of accounts changes |
+   ```powershell
+   py -3.15 -m idlelib -e app.py
+   ```
 
-Built-in controls: TB tie-out (TB profit to P&L profit, difference must be nil), unmapped / new ledger flags, purchase vs consumption test, colour / chemical swap test, totals check.
+4. In the IDLE editor window, choose **Run → Run Module** or press **F5**. The simulator opens in its own window. Close the simulator to return to the IDLE shell.
 
-## How AI was used (AICA Level 2 learning applied)
-- **AI agent as developer (Modules 1, 2, 10):** I wrote the requirements and accounting rules in plain language; Claude, an AI coding agent, generated, tested and revised the code over several iterations. Prompts are in `02_Prompts`.
-- **Python for CAs (Module 6):** pandas, openpyxl, reportlab, Tkinter; packaged as one .exe with PyInstaller.
-- **Data confidentiality (Module 2):** the tool runs offline on the office PC with no internet or API calls. Everything in this submission is synthetic; no client is identifiable.
+If the `py` launcher is unavailable, open IDLE 3.15 from the Windows Start menu, then run `import sys; print(sys.executable)` in its shell to find the interpreter. If IDLE reports `pythonw.exe`, use the adjacent `python.exe` for terminal commands. Substitute `& "C:\path\to\python.exe"` for `py -3.15` in both commands.
 
-My role: problem definition, accounting / GST rules, allocation bases, scrutiny limits, validation of outputs against the trial balance. AI's role: writing and debugging the code and drafting the user guide.
+## Capstone walkthrough
 
-## Folder guide
-| Folder | Contents |
-| --- | --- |
-| `01_Project_Summary` | Project summary document |
-| `02_Prompts` | Prompts and requirements given to the AI |
-| `03_Example_Files` | Synthetic input Excel files and the reports the tool produced from them |
-| `04_Source_Code` | Python source, build files, configuration |
-| `05_Executable` | How to get / build MISTool.exe |
-| `06_Supporting_Docs` | User guide |
-| `07_Video` | Script of the video walkthrough |
+1. Select **Load sample data**. On **Baseline inputs**, check income of ₹80 crore, expense of ₹30 crore, earning assets of ₹1,000 crore, interest-bearing liabilities of ₹600 crore, and CASA of 25%. Baseline NII is **₹50 crore** and NIM is **5.00%**.
+2. On **Dashboard**, select **Optimistic** for the +100 bp scenario. The full-year result is **₹90 crore income**, **₹33 crore expense**, **₹57 crore NII**, and **5.70% NIM**. Hover over the charts for each scenario's monthly values.
+3. Open **Monthly repricing**. Income responds in month 1. The funding rate stays at **5.00%** for six months, then rises to **6.00%** in month 7. The 5.70% full-year NIM includes both funding rates.
+4. On **Scenarios and asset mix**, set the Optimistic policy change to **0 bp** and its CASA share to **35%**. At unchanged total funding of ₹800 crore, interest-bearing liabilities fall to **₹520 crore**. Full-year expense becomes **₹26 crore**, NII becomes **₹54 crore**, and NIM becomes **5.40%**.
+5. To isolate an asset-mix shift, restore Optimistic CASA to 25% and keep the policy change at 0 bp. Set Optimistic category balances to **700** for Retail loans and **300** for Corporate loans. The weighted yield rises by **25 bp** and forecast NIM reaches **5.25%**.
+6. Select **Export Excel** or **Export PDF** and choose the destination. Both exports include all three scenarios, the baseline, model assumptions, and monthly schedules. The PDF also includes the scenario charts.
 
-## Run it
+## Model and input conventions
+
+- Enter interest amounts for the selected reporting period and average balances for that period. Baseline NII is interest income less interest expense. Rates are annualized by multiplying the period ratio by 12 divided by reporting months. Forecast NIM uses full-year forecast NII divided by earning assets. The monthly table displays annualized monthly NIM.
+- The cost of interest-bearing funds uses interest-bearing liabilities as its denominator. The blended cost uses total funding, including CASA. An interest-bearing cost has no value when the applicable balance is zero.
+- The amount selector labels the entire analysis. Enter all figures using the selected unit. The application does not convert previously entered numbers when the unit changes.
+- Baseline reported ratios are optional reconciliation inputs. The model uses calculated ratios. The asset mix reference shows the weighted category yield alongside the yield implied by actual interest income. A scenario's mix changes the calculated yield by the difference between its weighted category yield and the baseline mix yield.
+- The model applies 100% of a single policy shock to assets in month 1 and to interest-bearing funding in month 7. It treats CASA as zero-cost, allows signed forecast rates, and holds total funding and earning assets constant. The scope is net interest profitability.
+- For a 100% CASA baseline, enter total funding directly and set interest-bearing liabilities and expense to zero. Enter a starting rate for any scenario that adds interest-bearing liabilities.
+- Leave a scenario's CASA blank to inherit the baseline. In the asset grid, leave an individual scenario balance blank to inherit that category's baseline balance. Baseline and scenario category balances must each sum to total earning assets. Commit edits in the asset grid with Enter or Tab.
+- Scenario changes are measured against the first scenario. Positive and negative shocks both work. Scenario names are editable.
+
+## Run the checks
+
+```powershell
+py -3.15 -m unittest discover -v
 ```
-cd 04_Source_Code
-pip install -r requirements.txt
-python mis_app.py
-```
-Or double-click `build.bat` on Windows to create `dist\MISTool.exe`. Command-line examples are in `04_Source_Code/README.md`.
 
-## Future scope
-- Pull the trial balance straight from Tally through an MCP connector (Modules 5 and 10).
-- Email the monthly MIS to management automatically with n8n (Module 9).
-- Owner's web dashboard on Lovable + Supabase (Module 7).
-- The same approach for a saree manufacturer's production MIS: work-in-process by stage, yarn requirement vs stock, unsold stock and repeat demand.
-
-## Declaration
-This tool was designed, specified, tested and validated by me for use in my practice. The code was generated with Claude, an AI coding agent, from my requirements, as taught in AICA Level 2. All data in this submission is synthetic.
+`nim_model.py` contains the calculation engine, `app.py` the interface, `nim_charts.py` the chart renderer, and `nim_reports.py` the report writers. The tests exercise the engine, workbook export, and a PyQt6 dashboard/PDF smoke test.
