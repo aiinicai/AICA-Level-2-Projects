@@ -1,6 +1,6 @@
 # RMA MIS – Practice Management for a CA Firm
 
-**Live app:** https://mis.mardiaglobal.com  
+**Live app:** https://demo.mardiaglobal.com  
 **Demo video:** https://youtu.be/NZC6JRIYP3g  
 **Built by:** CA Dhruv Mardia, Rajeev Mardia & Associates, Chartered Accountants, Surat  
 **Submitted as:** ICAI AICA Level 2 capstone project (December 2026)
@@ -46,7 +46,7 @@ A CA firm with about 25 people runs hundreds of recurring deadlines a month (GST
         │
         ▼
  RMA MIS web app ── TanStack Start + React + TypeScript + Tailwind (shadcn/ui)
-        │                built and hosted on Lovable, custom domain mis.mardiaglobal.com
+        │                built and hosted on Lovable, custom domain demo.mardiaglobal.com
         ▼
  Lovable Cloud (Supabase) ── PostgreSQL with row-level security, Auth,
         ▲                     scheduled compliance engine, notification outbox
