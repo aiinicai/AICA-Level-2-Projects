@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>Your post is ready</h2>
+  <p>Saved to <code>{{ folder }}</code>, with one folder per platform.</p>
+  <div class="row">
+    <button type="button" class="secondary" onclick="fetch('/open/{{ post_id }}', {method:'POST'})">Open folder</button>
+    <a class="btn secondary" href="/">Make another post</a>
+    <a class="btn secondary" href="/settings">Account settings</a>
+  </div>
+  <p class="hint">Check each preview below. You can still edit a caption before posting. Posting is live and public, so each platform asks you to confirm first.</p>
+  <div class="row">
+    <button type="button" id="post-all" onclick="askAll()">Post to all connected platforms</button>
+    <span id="all-confirm" style="display:none">
+      Post to every connected platform now?
+      <button type="button" onclick="postAll()">Yes, post now</button>
+      <button type="button" class="secondary" onclick="document.getElementById('all-confirm').style.display='none'">Cancel</button>
+    </span>
+  </div>
+</div>
+
+{% for r in results %}
+<div class="card" data-platform="{{ r.platform }}" data-ready="{{ 1 if r.ready else 0 }}" data-posted="{{ 1 if r.posted else 0 }}">
+  <h2>{{ r.label }}</h2>
+  <div style="display:flex; gap:10px; overflow-x:auto; padding-bottom:6px">
+    {% for img in r.images %}
+    <div class="slide">
+      <img id="img-{{ r.platform }}-{{ loop.index0 }}" src="/output/{{ post_id }}/{{ r.platform }}/{{ img }}">
+      {% if r.slides and not r.posted %}
+      <button type="button" class="secondary small" onclick='openEditor("{{ r.platform }}", {{ loop.index0 }}, {{ r.slides[loop.index0]|tojson }}, {{ r.size|tojson }})'>Adjust</button>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <label class="field">Caption <span class="hint">{{ r.count }} / {{ r.limit }} characters</span></label>
+  <textarea id="cap-{{ r.platform }}">{{ r.caption }}</textarea>
+  {% if r.photo_tags %}
+  <p class="hint">Photo tags for Instagram: {% for t in r.photo_tags %}@{{ t.username }} (slide {{ t.photo }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% for n in r.notes %}<div class="note">{{ n }}</div>{% endfor %}
+  <div class="row" style="margin-top:10px; align-items:center">
+    <button type="button" class="secondary"
+            onclick="navigator.clipboard.writeText(document.getElementById('cap-{{ r.platform }}').value); this.textContent='Copied'">Copy caption</button>
+    {% if r.posted %}
+      <span class="ok">{{ 'Posted by hand' if r.posted.manual else 'Posted' }} {{ r.posted.at.replace('T', ' ') }}{% if r.posted.url %} · <a href="{{ r.posted.url }}" target="_blank">View post</a>{% endif %}</span>
+    {% elif r.ready %}
+      <button type="button" class="post-btn" onclick="ask('{{ r.platform }}')">Post to {{ r.label }}</button>
+      <span class="confirm" id="confirm-{{ r.platform }}" style="display:none">
+        Post this to {{ r.label }} now?
+        <button type="button" onclick="postTo('{{ r.platform }}')">Yes, post</button>
+        <button type="button" class="secondary" onclick="this.parentElement.style.display='none'">Cancel</button>
+      </span>
+    {% elif r.platform in ('linkedin', 'x') %}
+      <button type="button" onclick="assist('{{ r.platform }}')">Post on {{ r.label }} (assisted, free)</button>
+      <span id="steps-{{ r.platform }}" class="hint" style="display:none">
+        {% if r.platform == 'linkedin' %}
+        Caption copied. In LinkedIn, click <b>Start a post</b> if it isn't open, press <b>Ctrl + V</b> to paste,
+        {% else %}
+        X opened with the caption filled in (it's also copied, in case you need <b>Ctrl + V</b>).
+        {% endif %}
+        then add the photos from the folder that just opened (drag them in, in number order) and click <b>Post</b>.
+        <br><input type="text" id="url-{{ r.platform }}" placeholder="Optional: paste the post's link here" style="width:60%; margin-top:6px">
+        <button type="button" class="secondary" onclick="markPosted('{{ r.platform }}')">Done, I've posted it</button>
+      </span>
+    {% else %}
+      <span class="hint">Not connected yet. <a href="/settings">Add the {{ r.label }} account in Settings</a> to post from here.</span>
+    {% endif %}
+    <span class="status" id="status-{{ r.platform }}"></span>
+  </div>
+</div>
+{% endfor %}
+
+<div id="editor" class="modal" style="display:none">
+  <div class="modal-box">
+    <h2 id="ed-title">Adjust photo</h2>
+    <div id="ed-single">
+      <div class="row" style="margin-bottom:8px">
+        <label class="chip"><input type="radio" name="ed-fit" value="fill" checked onchange="fitChanged()"> Crop (drag the box)</label>
+        <label class="chip"><input type="radio" name="ed-fit" value="whole" onchange="fitChanged()"> Show whole photo, blurred edges</label>
+        <label class="chip"><input type="radio" name="ed-fit" value="whole_white" onchange="fitChanged()"> Show whole photo, white edges</label>
+      </div>
+      <div id="ed-stage">
+        <img id="ed-img" draggable="false">
+        <div id="ed-box"><div id="ed-handle"></div></div>
+      </div>
+      <p class="hint" id="ed-hint">Drag the box to choose what to keep. Drag the corner to make it bigger or smaller. The box keeps this platform's shape.</p>
+    </div>
+    <div id="ed-collage" style="display:none">
+      <div class="row">
+        <label>Layout <select id="ed-layout">{% for k, v in layouts.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+        <label>Photos <select id="ed-cfit">{% for k, v in fits.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button type="button" onclick="applyEdit()">Apply</button>
+      <button type="button" class="secondary" onclick="closeEditor()">Cancel</button>
+      <span id="ed-status" class="status"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+let ED = null;   // what is being edited
+const stage = () => document.getElementById('ed-stage');
+
+function openEditor(pl, slide, info, size) {
+  ED = { pl, slide, info, ratio: size[0] / size[1] };
+  document.getElementById('ed-status').textContent = '';
+  document.getElementById('ed-title').textContent = `Adjust slide ${slide + 1} for ${pl === 'x' ? 'X' : pl[0].toUpperCase() + pl.slice(1)} (${size[0]}×${size[1]})`;
+  const single = info.photos.length === 1;
+  document.getElementById('ed-single').style.display = single ? '' : 'none';
+  document.getElementById('ed-collage').style.display = single ? 'none' : '';
+  document.getElementById('editor').style.display = 'flex';
+  if (!single) {
+    document.getElementById('ed-layout').value = info.layout || 'auto';
+    document.getElementById('ed-cfit').value = info.fit || 'fill';
+    return;
+  }
+  document.querySelectorAll('input[name=ed-fit]').forEach(r => r.checked = r.value === (info.fit || 'fill'));
+  const img = document.getElementById('ed-img');
+  img.onload = () => {
+    const c = info.crop || defaultBox(img);
+    ED.box = { x: c.x * img.clientWidth, y: c.y * img.clientHeight, w: c.w * img.clientWidth };
+    drawBox(); fitChanged();
+  };
+  img.src = `/source/{{ post_id }}/${info.photos[0]}?v=${Date.now()}`;
+}
+
+function defaultBox(img) {
+  const r = img.naturalWidth / img.naturalHeight;
+  if (r > ED.ratio) { const w = ED.ratio / r; return { x: (1 - w) / 2, y: 0, w, h: 1 }; }
+  const h = r / ED.ratio; return { x: 0, y: (1 - h) / 2, w: 1, h };
+}
+
+function drawBox() {
+  const img = document.getElementById('ed-img'), b = ED.box;
+  const W = img.clientWidth, H = img.clientHeight;
+  b.w = Math.max(30, Math.min(b.w, W, H * ED.ratio));
+  const h = b.w / ED.ratio;
+  b.x = Math.min(Math.max(0, b.x), W - b.w);
+  b.y = Math.min(Math.max(0, b.y), H - h);
+  const el = document.getElementById('ed-box');
+  Object.assign(el.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: h + 'px' });
+}
+
+function fitChanged() {
+  const fit = document.querySelector('input[name=ed-fit]:checked').value;
+  document.getElementById('ed-box').style.display = fit === 'fill' ? '' : 'none';
+  document.getElementById('ed-hint').style.visibility = fit === 'fill' ? 'visible' : 'hidden';
+}
+
+(function setupDrag() {
+  let mode = null, start = null;
+  document.addEventListener('pointerdown', e => {
+    if (!ED || !ED.box) return;
+    if (e.target.id === 'ed-handle') mode = 'resize';
+    else if (e.target.id === 'ed-box') mode = 'move';
+    else return;
+    e.preventDefault();
+    start = { x: e.clientX, y: e.clientY, box: { ...ED.box } };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!mode) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if (mode === 'move') { ED.box.x = start.box.x + dx; ED.box.y = start.box.y + dy; }
+    else { ED.box.w = start.box.w + Math.max(dx, dy * ED.ratio); }
+    drawBox();
+  });
+  document.addEventListener('pointerup', () => { mode = null; });
+})();
+
+function closeEditor() { document.getElementById('editor').style.display = 'none'; ED = null; }
+
+async function applyEdit() {
+  const status = document.getElementById('ed-status');
+  let body;
+  if (ED.info.photos.length === 1) {
+    const fit = document.querySelector('input[name=ed-fit]:checked').value;
+    body = { fit };
+    if (fit === 'fill') {
+      const img = document.getElementById('ed-img'), b = ED.box;
+      body.crop = { x: b.x / img.clientWidth, y: b.y / img.clientHeight,
+                    w: b.w / img.clientWidth, h: (b.w / ED.ratio) / img.clientHeight };
+    }
+  } else {
+    body = { layout: document.getElementById('ed-layout').value, fit: document.getElementById('ed-cfit').value };
+  }
+  status.className = 'status'; status.textContent = 'Updating…';
+  const data = await (await fetch(`/adjust/{{ post_id }}/${ED.pl}/${ED.slide}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+  if (!data.ok) { status.className = 'status err'; status.textContent = data.error; return; }
+  document.getElementById(`img-${ED.pl}-${ED.slide}`).src = data.url;
+  Object.assign(ED.info, body);
+  closeEditor();
+}
+
+function ask(pl) { document.getElementById('confirm-' + pl).style.display = 'inline'; }
+function askAll() { document.getElementById('all-confirm').style.display = 'inline'; }
+
+async function postTo(pl) {
+  const status = document.getElementById('status-' + pl);
+  const confirmBox = document.getElementById('confirm-' + pl);
+  if (confirmBox) confirmBox.style.display = 'none';
+  const btn = document.querySelector(`[data-platform="${pl}"] .post-btn`);
+  if (btn) btn.disabled = true;
+  status.className = 'status'; status.textContent = 'Posting… this can take up to a minute.';
+  const body = new FormData();
+  body.append('caption', document.getElementById('cap-' + pl).value);
+  try {
+    const res = await fetch('/publish/{{ post_id }}/' + pl, { method: 'POST', body });
+    const data = await res.json();
+    if (data.ok) {
+      status.className = 'status ok';
+      status.innerHTML = 'Posted!' + (data.url ? ` <a href="${data.url}" target="_blank">View post</a>` : '');
+      if (btn) btn.remove();
+      document.querySelector(`[data-platform="${pl}"]`).dataset.posted = '1';
+    } else {
+      status.className = 'status err'; status.textContent = data.error;
+      if (btn) btn.disabled = false;
+    }
+  } catch (e) {
+    status.className = 'status err'; status.textContent = 'Could not reach SocialPoster. Is the black window still open?';
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function assist(pl) {
+  const caption = document.getElementById('cap-' + pl).value;
+  try { await navigator.clipboard.writeText(caption); } catch (e) {}
+  fetch('/open/{{ post_id }}?platform=' + pl, { method: 'POST' });
+  const url = pl === 'x' ? 'https://x.com/intent/post?text=' + encodeURIComponent(caption) : '{{ linkedin_url }}';
+  window.open(url, '_blank');
+  document.getElementById('steps-' + pl).style.display = 'inline';
+}
+
+async function markPosted(pl) {
+  const body = new FormData();
+  const urlBox = document.getElementById('url-' + pl);
+  body.append('url', urlBox ? urlBox.value : '');
+  const data = await (await fetch('/mark-posted/{{ post_id }}/' + pl, { method: 'POST', body })).json();
+  const status = document.getElementById('status-' + pl);
+  status.className = 'status ok';
+  status.innerHTML = 'Marked as posted.' + (data.url ? ` <a href="${data.url}" target="_blank">View post</a>` : '');
+  document.getElementById('steps-' + pl).style.display = 'none';
+  const btn = document.querySelector(`[data-platform="${pl}"] button[onclick^="assist"]`);
+  if (btn) btn.remove();
+  document.querySelector(`[data-platform="${pl}"]`).dataset.posted = '1';
+}
+
+async function postAll() {
+  document.getElementById('all-confirm').style.display = 'none';
+  const cards = [...document.querySelectorAll('[data-platform]')].filter(c => c.dataset.ready === '1' && c.dataset.posted !== '1');
+  for (const c of cards) await postTo(c.dataset.platform);
+}
+</script>
+{% endblock %}
