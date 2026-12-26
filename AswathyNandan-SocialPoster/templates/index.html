@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block content %}
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<form method="post" action="/prepare" enctype="multipart/form-data">
+  <div class="card">
+    <h2>1. Photos</h2>
+    <input type="file" name="photos" id="photos" accept="image/*" multiple required>
+    <div class="hint">Add them in the order you want them to appear. Each photo is posted as it is. To combine photos, choose the same collage under each of them (Collage A, Collage B, and so on). For each collage you can then choose its layout, and whether photos are cropped to fill or shown whole.</div>
+    <div id="previews"></div>
+    <div class="hint" id="limits"></div>
+    <label class="field">Photos posted as they are</label>
+    <select name="single_fit">{% for k, v in fits.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+    <div id="collage-settings"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. Caption</h2>
+    <label class="field">Caption <span class="hint">To mention someone inside the text, write @{name}, for example: Thanks @{Demo Person} for joining us.</span></label>
+    <textarea name="caption" placeholder="Write your caption here">{{ form.caption if form else "" }}</textarea>
+    <label class="field">Hashtags <span class="hint">Separate with spaces or commas. The # is optional.</span></label>
+    <input type="text" name="hashtags" value="{{ form.hashtags if form else '' }}" placeholder="#event #team">
+  </div>
+
+  <div class="card">
+    <h2>3. Tag people in this post</h2>
+    <div class="hint">Nobody is tagged unless you tick them, so choose fresh for every post. Each person gets the right @handle on each platform. On Instagram they are also tagged on the photo you pick.</div>
+    {% if contacts %}
+    <div id="saved-people">
+      {% for c in contacts %}
+      <div class="person">
+        <label class="chip"><input type="checkbox" name="tag" value="{{ c.id }}" onchange="this.closest('.person').classList.toggle('on', this.checked)"> {{ c.name }}</label>
+        <label class="photo-pick">in photo <input type="number" name="photo_{{ c.id }}" value="1" min="1"></label>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="hint">No saved people yet. Add someone below.</p>
+    {% endif %}
+    <div id="new-people"></div>
+    <input type="hidden" name="new_count" id="new_count" value="0">
+    <p class="row">
+      <button type="button" class="secondary" onclick="addPerson()">+ Add someone for this post</button>
+      <a href="/people" style="align-self:center">Edit saved people</a>
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>4. Platforms</h2>
+    <div class="row">
+      {% for pl in platforms %}
+      <label class="chip"><input type="checkbox" name="use_{{ pl }}" checked> {{ labels[pl] }}
+        <span class="hint">{{ cfg[pl].size[0] }}×{{ cfg[pl].size[1] }}</span></label>
+      {% endfor %}
+    </div>
+  </div>
+
+  <button type="submit">Prepare post</button>
+</form>
+<script>
+const LIMITS = { {% for pl in platforms %}"{{ labels[pl] }}": {{ cfg[pl].max_images }}{% if not loop.last %}, {% endif %}{% endfor %} };
+const PLATFORMS = { {% for pl in platforms %}"{{ pl }}": "{{ labels[pl] }}"{% if not loop.last %}, {% endif %}{% endfor %} };
+let newCount = 0;
+function addPerson() {
+  const n = newCount++;
+  document.getElementById('new_count').value = newCount;
+  const div = document.createElement('div'); div.className = 'collage-box';
+  div.innerHTML = `<div class="row"><label>Name <input type="text" name="new_name_${n}" required></label>
+      <label class="photo-pick" style="display:inline-flex">in photo <input type="number" name="new_photo_${n}" value="1" min="1"></label></div>
+    <div class="row">` + Object.entries(PLATFORMS).map(([k, v]) =>
+      `<label>${v} <input type="text" name="new_${k}_${n}" placeholder="username, no @"></label>`).join('') + `</div>
+    <div class="row"><label class="chip"><input type="checkbox" name="new_save_${n}" checked> Save for future posts</label>
+    <button type="button" class="secondary" onclick="this.closest('.collage-box').remove()">Remove</button></div>`;
+  document.getElementById('new-people').appendChild(div);
+}
+const LETTERS = 'ABCDEFGH';
+const LAYOUT_OPTS = `{% for k, v in layouts.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}`;
+const FIT_OPTS = `{% for k, v in fits.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}`;
+function renderCollageSettings(used, sels) {
+  const box = document.getElementById('collage-settings');
+  const saved = {};
+  box.querySelectorAll('select').forEach(s => saved[s.name] = s.value);
+  box.innerHTML = [...used].sort().map(g => {
+    const nums = sels.filter(s => s.value === g).map(s => s.dataset.num).join(', ');
+    return `<div class="collage-box"><b>Collage ${g}</b> <span class="hint">(photos ${nums})</span><div class="row">
+      <label>Layout <select name="layout_${g}">${LAYOUT_OPTS}</select></label>
+      <label>Photos <select name="fit_${g}">${FIT_OPTS}</select></label></div></div>`;
+  }).join('');
+  box.querySelectorAll('select').forEach(s => { if (saved[s.name]) s.value = saved[s.name]; });
+}
+function updateCount() {
+  const sels = [...document.querySelectorAll('#previews select')];
+  const used = new Set(sels.map(s => s.value).filter(Boolean));
+  const singles = sels.filter(s => !s.value).length;
+  const slides = singles + used.size;
+  renderCollageSettings(used, sels);
+  const parts = [...used].sort().map(g => `Collage ${g}: ${sels.filter(s => s.value === g).length} photos`);
+  const over = Object.entries(LIMITS).filter(([, m]) => slides > m)
+    .map(([n, m]) => `${n} allows ${m}, so the extra photos will be combined into a collage at the end`);
+  document.getElementById('limits').textContent = sels.length
+    ? `${sels.length} photos → ${slides} slides.` + (parts.length ? ' ' + parts.join(', ') + '.' : '') + (over.length ? ' ' + over.join('; ') + '.' : '') : '';
+}
+document.getElementById('photos').addEventListener('change', e => {
+  const box = document.getElementById('previews'); box.innerHTML = '';
+  const options = '<option value="">As it is</option>' + [...LETTERS].map(l => `<option value="${l}">Collage ${l}</option>`).join('');
+  [...e.target.files].forEach((f, i) => {
+    const fig = document.createElement('div'); fig.className = 'thumb';
+    fig.innerHTML = `<img src="${URL.createObjectURL(f)}"><span>${i + 1}</span><select name="group_${i}" data-num="${i + 1}">${options}</select>`;
+    fig.querySelector('select').addEventListener('change', updateCount);
+    box.appendChild(fig);
+  });
+  updateCount();
+});
+</script>
+{% endblock %}

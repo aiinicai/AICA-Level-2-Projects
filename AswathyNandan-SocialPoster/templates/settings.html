@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block content %}
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if message %}<div class="okbox">{{ message }}</div>{% endif %}
+
+<div class="card">
+  <h2>Account settings</h2>
+  <p class="hint">These keys are saved only on this computer, in <code>accounts.json</code>. Never share that file or include it in your capstone submission.
+  Use the dummy accounts first. To switch to the company accounts later, replace the values here.</p>
+</div>
+
+<div class="card">
+  <h2>Facebook + Instagram</h2>
+  <p class="hint">Quick connect: paste your Meta App ID and App secret, and a user token from the Graph API Explorer. The tool finds your Page and its linked Instagram account and fills in the rest.</p>
+  {% if pages %}
+  <form method="post" action="/settings/meta-page">
+    <label class="field">Which Page should the tool post to?</label>
+    {% for pg in pages %}
+    <label class="chip" style="margin:4px 0"><input type="radio" name="page_id" value="{{ pg.id }}" {% if loop.first %}checked{% endif %}>
+      {{ pg.name }}{% if pg.instagram_business_account %} · Instagram @{{ pg.instagram_business_account.username }}{% endif %}</label><br>
+    {% endfor %}
+    <p><button type="submit">Use this Page</button></p>
+  </form>
+  {% else %}
+  <form method="post" action="/settings/meta-connect">
+    <div class="row">
+      <label style="flex:1">App ID <input type="text" name="meta_app_id" value="{{ acc.meta_app_id }}"></label>
+      <label style="flex:1">App secret <input type="password" name="meta_app_secret" value="{{ acc.meta_app_secret }}"></label>
+    </div>
+    <label class="field">User token from Graph API Explorer</label>
+    <input type="password" name="user_token" required>
+    <label class="field">Page ID <span class="hint">Optional. Only if the tool can't find your Page. On your Page, open About → Page transparency, or use the number in the address (facebook.com/profile.php?id=<b>123456789</b>).</span></label>
+    <input type="text" name="page_id">
+    <p><button type="submit">Connect Facebook + Instagram</button></p>
+  </form>
+  {% endif %}
+  <p class="hint">Connected Page ID: {{ acc.facebook_page_id or "none" }} · Instagram account ID: {{ acc.instagram_account_id or "none" }}</p>
+  <div class="row">
+    <button type="button" class="secondary" onclick="testConn('facebook', this)">Test Facebook</button>
+    <button type="button" class="secondary" onclick="testConn('instagram', this)">Test Instagram</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>X (Twitter)</h2>
+  <p class="hint"><b>Free option:</b> leave this empty. The preview page has an "assisted" X button that opens X with the caption
+  filled in and opens the photo folder. <b>One-click posting</b> (X charges about $0.015 per post): In your app in the X Developer Console, set up <b>User authentication</b> with: permissions <b>Read and write</b>,
+  type <b>Web App, Automated App or Bot</b>, and callback URL <code>{{ x_callback or "http://127.0.0.1:5000/x/callback" }}</code>.
+  Then copy the <b>OAuth 2.0 Client ID and Client Secret</b> here and click Connect. X opens so you can log in and allow the app.</p>
+  {% if acc.x_oauth2_refresh or acc.x_oauth2_access %}<p class="ok">X account connected.</p>{% endif %}
+  <form method="post" action="/x/connect">
+    <div class="row">
+      <label style="flex:1">Client ID <input type="text" name="x_client_id" value="{{ acc.x_client_id }}" autocomplete="off"></label>
+      <label style="flex:1">Client Secret <input type="password" name="x_client_secret" value="{{ acc.x_client_secret }}" autocomplete="off"></label>
+    </div>
+    <p class="row"><button type="submit">{{ 'Reconnect X account' if (acc.x_oauth2_refresh or acc.x_oauth2_access) else 'Connect X account' }}</button>
+      <button type="button" class="secondary" onclick="testConn('x', this)">Test X</button></p>
+  </form>
+</div>
+
+<form method="post">
+<div class="card">
+  <h2>LinkedIn company page</h2>
+  <p class="hint"><b>Without API approval:</b> just fill in the organization ID and save. The preview page then has an
+  "assisted" LinkedIn button that copies the caption, opens your page's post box and opens the photo folder.<br>
+  <b>For one-click posting:</b> needs LinkedIn's approval for the Community Management API (requires a business-domain email). The organization ID is the number in your company page's admin address (linkedin.com/company/<b>12345678</b>/admin).</p>
+  {% for key, label in groups.linkedin %}
+  <label class="field">{{ label }}</label>
+  <input type="{{ 'text' if key.endswith('_id') else 'password' }}" name="{{ key }}" value="{{ acc[key] }}" autocomplete="off">
+  {% endfor %}
+  <p class="row"><button type="submit">Save</button>
+    <button type="button" class="secondary" onclick="testConn('linkedin', this)">Test LinkedIn</button></p>
+</div>
+
+<div class="card">
+  <h2>Facebook + Instagram (manual)</h2>
+  <p class="hint">Only if you'd rather paste these yourself instead of using Quick connect.</p>
+  {% for key, label in groups.meta %}
+  <label class="field">{{ label }}</label>
+  <input type="{{ 'text' if key.endswith('_id') else 'password' }}" name="{{ key }}" value="{{ acc[key] }}" autocomplete="off">
+  {% endfor %}
+  <p><button type="submit">Save</button></p>
+</div>
+</form>
+
+<script>
+async function testConn(pl, btn) {
+  let out = btn.parentElement.querySelector('.status');
+  if (!out) { out = document.createElement('span'); out.className = 'status'; btn.parentElement.appendChild(out); }
+  out.className = 'status'; out.textContent = 'Checking…';
+  try {
+    const data = await (await fetch('/settings/test/' + pl, { method: 'POST' })).json();
+    out.className = 'status ' + (data.ok ? 'ok' : 'err'); out.textContent = data.message;
+  } catch (e) { out.className = 'status err'; out.textContent = 'Could not reach SocialPoster.'; }
+}
+</script>
+{% endblock %}
