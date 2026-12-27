@@ -2,6 +2,13 @@
 
 **AICA Level 2 project by Deepak Bindal**
 
+| | |
+|---|---|
+| **Name** | Deepak Bindal |
+| **Batch** | 130 |
+| **Membership number** | 100443 |
+| **Location** | Kuwait |
+
 A rental property management app for a landlord with several buildings. It tracks every floor and unit, the tenants, the rental agreements, monthly rent collection, dues, vacancies, inquiries and expenses, in English and Arabic.
 
 ![Overview screen](screenshots/01-overview.png)
