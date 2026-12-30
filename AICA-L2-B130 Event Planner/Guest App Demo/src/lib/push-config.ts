@@ -1,0 +1,2 @@
+/** The public half of the notification key pair. It is safe to ship in the app; the private half lives only in Lovable Secrets. */
+export const VAPID_PUBLIC_KEY = "BO04ev7ZouKMYbIqQmu2mJ8EM-V0MQkrngAyhWSiLBbPbjRQ4N3Ta01lSQ7AW9pybF1S0I-HhY6TDbITzjO6o5g";
