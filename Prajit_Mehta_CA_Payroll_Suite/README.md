@@ -2,7 +2,7 @@
 
 AICA Level 2 Capstone Project | CA Prajit Mehta | Membership No. 144889 | Batch 125
 
-- **Video walkthrough:** [ADD VIDEO LINK]
+- **Video walkthrough:** [Watch on Google Drive](https://drive.google.com/file/d/1g-ZQ6c__CVhWhgEr2iE4utrYWntmZw92/view?usp=sharing)
 - **Ready-to-run trial program (Windows, 115 MB):** [ADD GOOGLE DRIVE LINK]
 
 > **Status: demonstration project.** The statutory rates have not yet been verified and no file has been tried on the PF, ESI or income tax portal. Do not use it for real payroll. All names and numbers in this folder are made up.
