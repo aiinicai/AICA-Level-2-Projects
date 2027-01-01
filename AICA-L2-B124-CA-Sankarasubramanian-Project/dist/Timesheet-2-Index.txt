@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Timesheet and Payroll</title>
+<!-- Do not write two slashes in a row in this file: Apps Script can drop the rest of that line. -->
+<style>
+:root{--ink:#161d2b;--muted:#4f5d75;--blue:#3f63ad;--blue-dark:#2d4a87;--line:#dfe6f2;--soft:#e9eff9;--good:#17633a;--warn:#83490b;--bad:#a02222}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;min-height:100vh;color:var(--ink);background:#d3e2f5;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+/* A fixed layer, because phones redraw a fixed body background badly while scrolling. */
+body::before{content:"";position:fixed;top:0;right:0;bottom:0;left:0;z-index:-1;background:linear-gradient(180deg,#9bd3f3 0%,#d9eaf8 30%,#ccd9f2 65%,#b4c3ea 100%)}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+header{max-width:1240px;margin:0 auto;padding:20px 24px 4px;display:flex;align-items:center;gap:12px}
+.avatar{width:48px;height:48px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:600;flex:none}
+.who{flex:1;min-width:0;font-size:13px;color:var(--muted)}.who b{display:block;font-size:17px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#clock{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.round{width:46px;height:46px;border-radius:50%;border:0;background:#ffffffd9;display:grid;place-items:center;flex:none;padding:0;box-shadow:0 3px 12px #33508a1f}.round:hover{background:#fff}
+nav{max-width:1240px;margin:0 auto;padding:14px 24px 0}
+.dock{display:flex;gap:4px;width:max-content;max-width:100%;padding:6px;border-radius:99px;background:#ffffffb3;box-shadow:0 6px 22px #33508a1f;overflow-x:auto}
+.dock button{position:relative;display:flex;align-items:center;gap:7px;border:0;background:none;border-radius:99px;padding:10px 14px;font-size:14px;font-weight:600;white-space:nowrap}
+.dock svg{width:19px;height:19px}.dock button:hover{background:#fff}.dock button.on{background:var(--blue);color:#fff}
+.dock .short{display:none}
+.count{background:var(--ink);color:#fff;border-radius:99px;padding:0 7px;font-size:12px;line-height:19px}
+main{max-width:1240px;margin:0 auto;padding:22px 24px 48px}
+h2{font-size:clamp(30px,4.6vw,44px);line-height:1.08;letter-spacing:-.035em;font-weight:650;margin:4px 0 20px}
+h3{font-size:18px;letter-spacing:-.01em;margin:0 0 14px}
+.card{background:#fffffff0;border-radius:26px;padding:22px;box-shadow:0 8px 28px #33508a1c;margin-bottom:18px;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px;align-items:start;margin-bottom:18px}.grid>.card{margin-bottom:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.two>div{min-width:0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(122px,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:#ffffffe0;border-radius:22px;padding:15px 17px;box-shadow:0 6px 20px #33508a14}.kpi b{display:block;font-size:27px;letter-spacing:-.03em;line-height:1.2}.kpi span{font-size:13px;color:var(--muted)}
+.card .kpis{grid-template-columns:repeat(3,1fr);margin-bottom:0}.card .kpi{background:var(--soft);box-shadow:none}
+label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+input,select,textarea{width:100%;min-width:0;min-height:48px;padding:11px 15px;border:1px solid #8796b3;border-radius:16px;font:inherit;background:#fff;color:inherit}
+select{-webkit-appearance:none;appearance:none;padding-right:36px;text-overflow:ellipsis;background-image:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(135deg,var(--ink) 50%,transparent 50%);background-size:6px 6px;background-position:calc(100% - 21px) 21px,calc(100% - 15px) 21px;background-repeat:no-repeat}
+input::-webkit-date-and-time-value{text-align:left}
+textarea{min-height:96px;resize:vertical;display:block}
+.btn{min-height:46px;padding:10px 22px;border:0;border-radius:99px;color:#fff;background:var(--ink);font-weight:600;margin-top:16px}.btn:hover{background:#2b3548}
+.btn.in{background:var(--blue)}.btn.in:hover{background:var(--blue-dark)}
+.btn.out{background:#fbe3e3;color:var(--bad)}.btn.out:hover{background:#f6d0d0}
+.btn.gray{background:var(--soft);color:var(--ink)}.btn.gray:hover{background:#d9e3f4}
+.btn.wide{width:100%;min-height:54px}
+.btn.small{min-height:40px;padding:7px 15px;font-size:14px;margin:0}.btn:disabled{opacity:.55;cursor:wait}
+.chips,.actions{display:flex;gap:8px;flex-wrap:wrap}
+.chips{margin-bottom:10px}.chips button{border:1px solid #b9c6de;background:#fff;border-radius:99px;min-height:42px;padding:7px 16px;font-size:14px;font-weight:600}.chips button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end}.filters>div{min-width:0}.filters label{margin-top:0}
+.rows{margin:0}.rows div{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line)}.rows div:last-child{border:0}.rows dt{color:var(--muted)}.rows dd{margin:0;font-weight:600;text-align:right}
+.big{font-size:32px;letter-spacing:-.03em;font-weight:650;line-height:1.15;margin-bottom:8px}
+.monthbar{display:flex;align-items:center;gap:8px;margin-bottom:14px}.monthbar h3{flex:1;margin:0}.monthbar .round{background:var(--soft);box-shadow:none;width:42px;height:42px}.monthbar .round:disabled{opacity:.4;cursor:default}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center;font-size:14px}.cal small{color:var(--muted);font-size:12px;padding-bottom:4px}
+.cal span{height:40px;display:grid;place-items:center;border-radius:12px;background:var(--soft)}.cal .off{background:none;color:var(--muted)}.cal .approved{background:var(--blue);color:#fff;font-weight:600}.cal .pending{background:#fff;border:2px dashed var(--blue);font-weight:600}.cal .now{box-shadow:inset 0 0 0 2px var(--ink)}
+.key{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:13px}.key i{display:inline-block;width:14px;height:14px;border-radius:5px;margin-right:6px;vertical-align:-2px;background:var(--blue)}.key .p{background:#fff;border:2px dashed var(--blue)}.key .t{background:#fff;border:2px solid var(--ink)}
+.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:11px 9px;text-align:left;vertical-align:top}th{color:var(--muted);font-size:13px;font-weight:600;white-space:nowrap}tbody tr:last-child td{border-bottom:0}
+td:not(.btns) .btn+.btn{margin-left:6px}
+.num{text-align:right;font-variant-numeric:tabular-nums}.nowrap{white-space:nowrap}tr.total td{font-weight:700;border-top:2px solid var(--ink)}
+.badge{display:inline-block;padding:3px 11px;border-radius:99px;font-size:13px;font-weight:600;white-space:nowrap;background:var(--soft);color:#33415c}
+.badge.good{background:#dbf3e4;color:var(--good)}.badge.warn{background:#fdefcf;color:var(--warn)}.badge.bad{background:#fbe3e3;color:var(--bad)}
+.note{font-size:14px;color:var(--muted);margin:12px 0 0}.info{background:#ffffffcc;border-radius:18px;padding:13px 17px}
+.error{color:var(--bad);font-weight:600;font-size:15px;min-height:23px;margin-top:10px}
+.login{max-width:420px;margin:0 auto;padding:8vh 18px 40px}.login h2{font-size:42px;margin-bottom:26px}
+.cols{display:flex;align-items:flex-end;gap:2px;height:190px;border-bottom:1px solid #8796b3;margin-left:42px;position:relative;background:linear-gradient(var(--line),var(--line)) 0 0/100% 1px no-repeat,linear-gradient(var(--line),var(--line)) 0 50%/100% 1px no-repeat}
+.cols .col{flex:1;height:100%;display:flex;align-items:flex-end;justify-content:center;min-width:0}
+.cols i{display:block;width:100%;max-width:24px;background:var(--blue);border-radius:4px 4px 0 0}
+.cols .col:hover i,.hbar:hover i{background:var(--blue-dark)}
+.axis{position:absolute;left:-42px;width:36px;text-align:right;font-size:12px;color:var(--muted);transform:translateY(-50%)}
+.ends{display:flex;justify-content:space-between;margin:6px 0 0 42px;font-size:12px;color:var(--muted)}
+.hbar{display:grid;grid-template-columns:minmax(90px,150px) 1fr 52px;gap:9px;align-items:center;font-size:14px;padding:5px 0}
+.hbar i{display:block;height:14px;background:var(--blue);border-radius:0 4px 4px 0}
+#tip{position:fixed;background:var(--ink);color:#fff;font-size:13px;padding:8px 12px;border-radius:12px;pointer-events:none;z-index:20;display:none;white-space:pre-line}
+#msg{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:13px 22px;border-radius:99px;display:none;z-index:30;width:max-content;max-width:90vw;text-align:center}
+dialog{border:0;border-radius:28px;padding:24px;width:min(520px,94vw);max-height:90vh;overflow:auto;color:inherit;box-shadow:0 24px 70px #1b2f5a59}dialog::backdrop{background:#1b2f5a80}dialog h2{font-size:28px}
+.menu button{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;border:0;border-bottom:1px solid var(--line);background:none;font-weight:600;text-align:left}
+.secret{font:600 21px Menlo,Consolas,monospace;background:var(--soft);border-radius:16px;padding:14px;text-align:center;-webkit-user-select:all;user-select:all}
+.three{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:0 10px}.three>div{min-width:0}.two{align-items:end}
+@media screen and (max-width:900px){.three{grid-template-columns:1fr 1fr}.three>div:first-child{grid-column:1/-1}}
+@media screen and (min-width:901px){.btns{white-space:nowrap}}
+small{color:var(--muted);font-size:13px;font-weight:400}
+.banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 18px}
+.dayhead{display:flex;justify-content:space-between;gap:4px 14px;flex-wrap:wrap;padding:12px 14px;margin:14px 0 4px;background:var(--soft);border-radius:14px;font-size:14px}.dayhead:first-child{margin-top:0}.dayhead span{color:var(--muted)}
+.inline{display:flex;gap:8px;align-items:center;margin-top:8px}.inline input{flex:1}
+.tick{display:flex;align-items:center;gap:10px;font-weight:500}.tick input{width:20px;height:20px;min-height:0;flex:none;accent-color:var(--blue)}
+summary{cursor:pointer;font-weight:600;font-size:14px;padding:12px 0 4px}
+.warnline{background:#fdefcf;color:#5e3407;border-radius:14px;padding:11px 15px;margin-top:8px;font-size:14px}
+.heads{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}.heads button{border:1px solid #b9c6de;background:#fff;border-radius:99px;min-height:38px;padding:5px 14px;font-size:14px}.heads button:hover{background:var(--soft)}.heads button:disabled{cursor:default;background:var(--soft);border-color:transparent}.heads .offhead{color:var(--muted);text-decoration:line-through}
+.saved{display:inline-flex;background:var(--soft);border-radius:99px;overflow:hidden}.saved button{border:0;background:none;min-height:40px;padding:7px 6px 7px 15px;font-size:14px;font-weight:600}.saved button+button{padding:7px 14px 7px 8px;color:var(--muted)}
+.hbar.money{grid-template-columns:minmax(110px,230px) 1fr 92px}
+.btns .btn{margin:0 6px 4px 0}
+.card>.kpis{grid-template-columns:repeat(auto-fit,minmax(104px,1fr))}
+.kpi b{overflow-wrap:anywhere}
+.peek{position:relative}.peek input{padding-right:54px}.peek button{position:absolute;right:3px;top:3px;width:44px;height:42px;border:0;background:none;display:grid;place-items:center;border-radius:14px;color:var(--muted);padding:0}.peek button:hover{color:var(--ink)}.peek .slash{display:none}.peek [aria-pressed=true] .slash{display:inline}
+.peek input::-ms-reveal{display:none}
+.hide,.printonly{display:none!important}
+@media screen and (min-width:901px){.phoneonly{display:none!important}}
+/* Phones and small tablets: the menu becomes a floating bar at the bottom. */
+@media screen and (max-width:900px){
+header{padding:16px 16px 0}#clock{display:none}
+main{padding:18px 16px 120px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:10;padding:0 12px 14px;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));pointer-events:none}
+.dock{pointer-events:auto;margin:0 auto;width:100%;max-width:460px;border-radius:30px;background:#fff;box-shadow:0 8px 30px #1b2f5a47;overflow:visible;gap:2px}
+.dock button{flex:1 1 0;min-width:0;flex-direction:column;gap:3px;padding:8px 0;font-size:clamp(10.5px,3.1vw,12px);border-radius:24px}
+.dock svg{display:block;width:22px;height:22px}.dock .long,.dock .extra{display:none}.dock .short{display:block}
+.dock .count{position:absolute;top:3px;left:calc(50% + 6px)}
+#msg{bottom:108px}
+}
+/* Phones: each table row becomes its own card, so nothing scrolls sideways. */
+@media screen and (max-width:900px){
+.card{padding:18px;border-radius:24px}.kpis{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.card .kpis{grid-template-columns:repeat(3,1fr)}.filters{grid-template-columns:1fr 1fr}.filters .btn{grid-column:1/-1}
+.card .kpis{gap:8px}.card .kpi{padding:12px 10px}.card .kpi b{font-size:22px}
+.wrap{overflow:visible}table,tbody{display:block}thead{display:none}
+tbody tr{display:grid;grid-template-columns:repeat(6,1fr);gap:9px 10px;padding:15px 0;border-bottom:1px solid var(--line)}tbody tr:last-child{border:0}
+td{display:block;border:0!important;padding:0;grid-column:span 3;text-align:left!important;white-space:normal!important;min-width:0;overflow-wrap:anywhere}
+td.num{grid-column:span 2}td.full{grid-column:1/-1}td.head{grid-column:1/-1;order:-1;font-size:17px;font-weight:600}td:empty{display:none}
+td[data-label]:not(.head)::before{content:attr(data-label);display:block;font-size:12.5px;font-weight:400;color:var(--muted)}
+td.full .btn{min-height:44px;padding-left:20px;padding-right:20px}
+}
+@media screen and (max-width:360px){.filters,.two{grid-template-columns:1fr}}
+@media print{@page{size:A4 landscape;margin:12mm}body{background:#fff;font-size:13px}body::before,header,nav,.noprint,#msg,#tip{display:none!important}.printonly{display:block!important}main{padding:0;max-width:none}h2{font-size:26px;margin:0 0 6px}.card,.kpi{box-shadow:none}.card{padding:8px 0;border-radius:0;background:none}.kpi{border:1px solid var(--line);padding:9px 12px}.kpi b{font-size:21px}.kpis{grid-template-columns:repeat(7,1fr);gap:8px}.grid{grid-template-columns:1fr 1fr}.wrap{overflow:visible}table{font-size:11px}th,td{padding:4px 6px}tr,.chart,.kpis{page-break-inside:avoid;break-inside:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style></head><body>
+<div id="app"></div>
+<dialog id="dialog"></dialog>
+<div id="tip"></div><div id="msg" role="status"></div>
+<script>
+(function () {
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var esc = function (s) { return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+var token = '', me = null, settings = null, leaveTypes = [], today = '', shownMonth = '', leaveRequests = [], clockOffset = 0, tab = '', view = 0, report = null, people = [], teams = [], pendingCount = 0, years = [], thisYear = '', notice = null;
+
+/* ---------- Talking to the server ---------- */
+function call(action, data) {
+  return new Promise(function (resolve, reject) {
+    google.script.run
+      .withSuccessHandler(function (text) {
+        var reply = JSON.parse(text);
+        if (reply.ok) return resolve(reply.data);
+        if (reply.code === 'LOGIN' && me) { signedOut(reply.error); return reject(new Error('')); }
+        reject(Object.assign(new Error(friendly(reply.error)), { code: reply.code }));
+      })
+      .withFailureHandler(function () { reject(new Error('Could not reach the server. Check your connection and try again.')); })
+      .api(token, action, data || {});
+  });
+}
+/* Dates and months inside server messages, written the way people read them. */
+function friendly(s) { return s.replace(/\b(20\d{2}-\d{2}-\d{2})\b(?! [A-Z])/g, function (d) { return day(d); }).replace(/\b(20\d{2}-(?:0[1-9]|1[0-2]))\b(?!-)/g, function (m) { return monthName(m); }); }
+function remember(value) { token = value; try { if (value) sessionStorage.setItem('timesheet_token', value); else sessionStorage.removeItem('timesheet_token'); } catch (e) { /* storage blocked: sign in again after a refresh */ } }
+function toast(text) { if (!text) return; var m = $('msg'); m.textContent = text; m.style.display = 'block'; clearTimeout(toast.timer); toast.timer = setTimeout(function () { m.style.display = 'none'; }, 4000); }
+/* Runs one action with its button disabled, so a double click cannot send it twice. */
+function busy(button, work) {
+  if (button) button.disabled = true;
+  return work().catch(function (e) { var box = $('dialog').open && $('dialogError'); if (box) box.textContent = e.message; else toast(e.message); })
+    .then(function () { if (button) button.disabled = false; });
+}
+
+/* ---------- Formats ---------- */
+function day(d) { return d ? Number(d.slice(8, 10)) + ' ' + MONTHS[Number(d.slice(5, 7)) - 1] + ' ' + d.slice(0, 4) : ''; }
+function weekday(d) { return DAYS[new Date(d + 'T00:00:00Z').getUTCDay()]; }
+function clock(s) { if (!s) return '-'; var h = Number(s.slice(11, 13)); return (h % 12 || 12) + ':' + s.slice(14, 16) + (h < 12 ? ' AM' : ' PM'); }
+function span(x) { return '<span class="nowrap">' + day(x.from) + '</span>' + (x.to === x.from ? '' : ' to <span class="nowrap">' + day(x.to) + '</span>'); }
+function dayTime(s) { return s ? day(s) + ', ' + clock(s) : ''; }
+function shift(d, n) { return new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
+function monthEnd(d) { return shift(shift(d.slice(0, 7) + '-01', 32).slice(0, 7) + '-01', -1); }
+function percent(x) { return x === null ? '-' : x + '%'; }
+function rate(x) { var n = x.present + x.leave + x.absent; return n ? Math.round(x.present / n * 1000) / 10 : null; }
+function badge(s) {
+  var kind = { Approved: 'good', Completed: 'good', Inside: 'good', Active: 'good', Pending: 'warn', 'Pending manager': 'warn', 'Pending admin': 'warn', Submitted: 'warn', Returned: 'bad', Overdue: 'bad', Over: 'bad', Locked: 'good', Open: 'warn', 'In progress': 'good', 'To assign': 'warn', 'Transfer requested': 'warn', 'Transfer returned': 'bad', 'Not checked in': 'warn', 'Missed check-out': 'bad', Rejected: 'bad', Late: 'bad' }[s] || '';
+  return '<span class="badge ' + kind + '">' + esc(s) + '</span>';
+}
+function options(list, chosen, first) {
+  return (first === undefined ? '' : '<option value="">' + esc(first) + '</option>') + list.map(function (x) {
+    var v = typeof x === 'string' ? { value: x, label: x } : x;
+    return '<option value="' + esc(v.value) + '"' + (v.value === chosen ? ' selected' : '') + '>' + esc(v.label) + '</option>';
+  }).join('');
+}
+/* columns: [heading, cell function returning safe HTML, css class]. On phones "head" is a card's title and "full" takes a whole line. */
+function table(columns, rows, empty, footer) {
+  return '<div class="wrap"><table><thead><tr>' + columns.map(function (c) { return '<th class="' + (c[2] || '') + '">' + c[0] + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    (rows.length ? rows.map(function (r) { return '<tr>' + columns.map(function (c) { return '<td class="' + (c[2] || '') + '"' + (c[0] ? ' data-label="' + c[0] + '"' : '') + '>' + c[1](r) + '</td>'; }).join('') + '</tr>'; }).join('') + (footer || '')
+      : '<tr><td colspan="' + columns.length + '">' + esc(empty) + '</td></tr>') + '</tbody></table></div>';
+}
+function kpis(list) { return '<div class="kpis">' + list.map(function (k) { return '<div class="kpi"><b>' + esc(k[1]) + '</b><span>' + esc(k[0]) + '</span></div>'; }).join('') + '</div>'; }
+
+/* ---------- Icons, drawn here so nothing is loaded from other sites ---------- */
+var ICONS = {
+  firm: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>', approvals: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>',
+  report: '<path d="M5 20v-7M12 20V5M19 20v-10"/>', users: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5c1.900.8 3 2.800 3 5.500"/>',
+  settings: '<path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="8.500" cy="17" r="2.500"/>', audit: '<path d="M7 3h8l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9.500 11h6M9.500 15h6"/>',
+  timesheet: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/>', work: '<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M9 8V5h6v3M3 13h18"/>', pay: '<path d="M7 5h10M7 9h10M7 5h4a4 4 0 0 1 0 8H7l7 7"/>',
+  payroll: '<path d="M7 5h10M7 9h10M7 5h4a4 4 0 0 1 0 8H7l7 7"/>', masters: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  attendance: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>', leave: '<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/>',
+  eye: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/>',
+  more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/>',
+  out: '<path d="M10 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H10"/>', back: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>'
+};
+function icon(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>'; }
+var EYE = '<button type="button" data-do="peek" aria-label="Show password" aria-pressed="false" title="Show password">' + icon('eye') + '</button>';
+function roundButton(name, label, attributes) { return '<button class="round" title="' + label + '" aria-label="' + label + '" ' + attributes + '>' + icon(name) + '</button>'; }
+/* Month heading with arrows: some browsers have no month picker. */
+function monthBar(month, last) {
+  return '<div class="monthbar"><h3>' + MONTHS[Number(month.slice(5)) - 1] + ' ' + month.slice(0, 4) + '</h3>' + roundButton('back', 'Previous month', 'type="button" data-do="month" data-month="' + shift(month + '-01', -1).slice(0, 7) + '"') +
+    roundButton('next', 'Next month', 'type="button" data-do="month" data-month="' + shift(month + '-01', 32).slice(0, 7) + '"' + (last && month >= last ? ' disabled' : '')) + '</div>';
+}
+
+/* ---------- Sign in ---------- */
+function showLogin(message) {
+  me = null; $('dialog').close();
+  $('app').innerHTML = '<div class="login"><h2>Timesheet and Payroll</h2><form class="card" id="loginForm">' +
+    '<label for="uid">User ID</label><input id="uid" autocomplete="username" autocapitalize="characters" required placeholder="EMP001">' +
+    '<label for="pwd">Password</label><div class="peek"><input id="pwd" type="password" autocomplete="current-password" required>' + EYE + '</div>' +
+    '<div class="error" id="loginError" role="alert">' + esc(message) + '</div><button class="btn wide" id="loginButton">Sign in</button></form><div id="loginHint"></div></div>';
+  if (window.PREVIEW_HINT) $('loginHint').innerHTML = window.PREVIEW_HINT;
+  $('loginForm').onsubmit = function (e) {
+    e.preventDefault();
+    var b = $('loginButton'); b.disabled = true; b.textContent = 'Signing in...'; $('loginError').textContent = '';
+    call('login', { userId: $('uid').value, password: $('pwd').value }).then(function (r) { remember(r.token); start(r); })
+      .catch(function (x) { b.disabled = false; b.textContent = 'Sign in'; $('loginError').textContent = x.message; });
+  };
+  $('uid').focus();
+}
+function signedOut(message) { remember(''); showLogin(message); }
+
+var TABS = {
+  firm: ['Today', showToday], approvals: ['Approvals', showApprovals], work: ['Work', showWork], report: ['Reports', showTimeReport], payroll: ['Payroll', showPayroll], users: ['Employees', showUsers], masters: ['Masters', showMasters],
+  settings: ['Settings', showSettings], audit: ['Audit Log', showAudit], timesheet: ['My Timesheet', showTimesheet], attendance: ['My Attendance', showAttendance], leave: ['My Leave', showLeave], pay: ['My Pay', showPay]
+};
+/* The first five sit in the menu bar, and the rest under More. Phones show four and More. */
+var MENUS = {
+  Staff: ['attendance', 'timesheet', 'work', 'leave', 'pay'],
+  Manager: ['firm', 'approvals', 'work', 'report', 'timesheet', 'attendance', 'leave', 'pay', 'masters'],
+  Admin: ['firm', 'approvals', 'work', 'report', 'payroll', 'users', 'masters', 'settings', 'audit', 'timesheet', 'attendance', 'leave']
+};
+var SHORT = { firm: 'Today', approvals: 'Approvals', work: 'Work', report: 'Reports', payroll: 'Payroll', timesheet: 'Timesheet', attendance: 'Attendance', leave: 'Leave', pay: 'My Pay' };
+function start(r) {
+  me = r.user; settings = r.settings; leaveTypes = r.leaveTypes; today = r.today; clockOffset = r.now - Date.now(); report = null; pendingCount = 0; years = r.years; thisYear = r.year; notice = r.salaryNotice;
+  timeSetup = null; timeColumns = null; timeData = null; sheetWeek = null; workView = 'open'; masterView = ''; slips = []; payData = null;
+  TABS.firm[0] = me.role === 'Manager' ? 'Team Today' : 'Firm Today'; TABS.work[0] = me.role === 'Staff' ? 'My Work' : 'Work'; TABS.masters[0] = me.role === 'Admin' ? 'Masters' : 'Work Heads';
+  var initials = me.name.split(' ').map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase();
+  var menu = MENUS[me.role], extra = menu.length > 5 ? [menu[4]] : [];
+  $('app').innerHTML = '<header><div class="avatar" aria-hidden="true">' + esc(initials) + '</div><div class="who"><b>' + esc(me.name) + '</b>' + esc(me.role) + ', ' + esc(me.team) + '</div><span id="clock"></span>' +
+    roundButton('key', 'Change password', 'data-do="password"') + roundButton('out', 'Sign out', 'data-do="logout"') + '</header>' +
+    '<nav aria-label="Main menu"><div class="dock">' + menu.slice(0, 5).map(function (t) {
+      return '<button data-tab="' + t + '"' + (extra.indexOf(t) >= 0 ? ' class="extra"' : '') + '>' + icon(t) + '<span class="long">' + TABS[t][0] + '</span><span class="short">' + SHORT[t] + '</span><span class="count hide" id="count_' + t + '"></span></button>';
+    }).join('') + (extra.length ? '<button data-do="more">' + icon('more') + '<span>More</span></button>' : '') + '</div></nav><main id="main"></main>';
+  tick();
+  if (me.mustChange) return passwordDialog(true);
+  begin();
+}
+function begin() { open(MENUS[me.role][0]); if (notice) salaryNotice(notice); }
+function tick() {
+  if (!$('clock')) return;
+  var s = new Date(Date.now() + clockOffset + 19800000).toISOString();
+  $('clock').textContent = weekday(s.slice(0, 10)) + ', ' + day(s) + ', ' + clock(s) + ' IST';
+}
+setInterval(tick, 5000);
+function open(name) {
+  tab = name; view++;
+  document.querySelectorAll('nav button').forEach(function (b) {
+    var on = b.dataset.tab === name || (b.dataset.do === 'more' && MENUS[me.role].indexOf(name) >= (innerWidth > 900 ? 5 : 4));
+    b.classList.toggle('on', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  window.scrollTo(0, 0);
+  $('main').innerHTML = '<div class="card">Loading...</div>';
+  return TABS[name][1]();
+}
+/* Loads data for a screen and ignores the reply if the person has moved on. */
+function load(action, data, draw) {
+  var mine = view;
+  return call(action, data).then(function (r) { if (mine === view) draw(r); }).catch(function (e) {
+    if (mine === view && $('main') && e.message) $('main').innerHTML = '<div class="card"><div class="error">' + esc(e.message) + '</div><button class="btn" data-tab="' + tab + '">Try again</button></div>';
+  });
+}
+function setPending(n) { pendingCount = n; var c = $('count_approvals'); if (c) { c.textContent = n; c.classList.toggle('hide', !n); } }
+
+/* ---------- My attendance ---------- */
+function showAttendance(month) {
+  return load('myAttendance', { month: month }, function (r) {
+    today = r.today;
+    var s = r.summary;
+    shownMonth = r.month;
+    var row = function (k, v) { return '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>'; };
+    $('main').innerHTML = '<h2>My Attendance</h2><div class="grid"><div class="card">' + (r.open
+      ? '<h3>You are checked in</h3><div class="big">' + clock(r.open.checkIn) + '</div><dl class="rows">' + row('Date', day(r.open.date)) + row('Place', esc(r.open.place)) + '</dl>' +
+        '<label for="task">Note</label><input id="task" maxlength="500" placeholder="Optional. Enter hours in My Timesheet."><button class="btn wide" data-do="checkOut">Check out</button>'
+      : r.weekend.blocked ? '<h3>Check in</h3><div class="warnline">' + esc(r.weekend.blocked) + '</div>' : '<h3>Check in</h3><label for="place">Where are you working from?</label><div class="chips">' + settings.places.map(function (p) { return '<button type="button" data-do="place" data-place="' + esc(p) + '">' + esc(p) + '</button>'; }).join('') + '</div>' +
+        '<input id="place" maxlength="80" placeholder="Choose above or type a place"><button class="btn wide in" data-do="checkIn">Check in</button>') +
+      '<p class="note">The time is recorded by the server, not by this device.</p></div>' +
+      '<div class="card">' + monthBar(r.month, today.slice(0, 7)) + kpis([['Days present', s.present + s.weekends], ['Leave', s.leave], ['Absent', s.absent], ['Late', s.late], ['Hours', s.hours.toFixed(1)], ['Overtime', s.overtime.toFixed(1)]]) + '</div></div>' +
+      '<div class="card"><h3>Weekend work</h3><p style="margin-top:0">' + r.weekend.used + ' of ' + r.weekend.limit + ' weekend or holiday days used this month. More days need approval by ' + (me.role === 'Staff' ? 'your manager and then the admin' : 'the admin') + '.</p><button class="btn small" data-do="askWeekend">Request weekend work</button>' +
+      (r.weekend.requests.length ? table([['Date', function (x) { return weekday(x.date) + ', ' + day(x.date); }, 'head'], ['Reason', function (x) { return esc(x.reason); }, 'full'], ['Status', function (x) { return badge(x.status); }], ['Note', function (x) { return esc(x.note || '-'); }], ['', function (x) { return x.status.indexOf('Pending') === 0 ? '<button class="btn small gray" data-do="cancelWeekend" data-id="' + esc(x.id) + '">Cancel</button>' : ''; }]], r.weekend.requests, '') : '') + '</div>' +
+      '<div class="card"><h3>Attendance history</h3>' + table(recordColumns(false), r.records, 'No attendance in this month.') + '</div>';
+  });
+}
+function recordColumns(withName) {
+  return (withName ? [['Name', function (r) { return esc(r.name); }, 'nowrap head'], ['Department', function (r) { return esc(r.team); }]] : []).concat([
+    ['Date', function (r) { return weekday(r.date) + ', ' + day(r.date); }, withName ? 'nowrap' : 'nowrap head'], ['In', function (r) { return clock(r.checkIn); }, 'nowrap'], ['Out', function (r) { return clock(r.checkOut); }, 'nowrap'],
+    ['Hours', function (r) { return r.checkOut ? r.hours.toFixed(2) : '-'; }, 'num'], ['Place', function (r) { return esc(r.place); }], ['Note', function (r) { return esc(r.task || '-'); }, 'full'], ['Status', function (r) { return badge(r.status); }]
+  ]);
+}
+
+/* ---------- My leave ---------- */
+function showLeave() {
+  return load('myLeave', {}, function (r) {
+    leaveRequests = r.requests;
+    shownMonth = today.slice(0, 7);
+    $('main').innerHTML = '<h2>My Leave</h2><div class="grid"><div class="card"><h3>Apply for leave</h3><label for="lType">Type of leave</label><select id="lType">' + options(leaveTypes) + '</select>' +
+      '<div class="two"><div><label for="lFrom">From</label><input type="date" id="lFrom"></div><div><label for="lTo">To</label><input type="date" id="lTo"></div></div>' +
+      '<label for="lReason">Reason</label><textarea id="lReason" maxlength="500"></textarea><button class="btn wide" data-do="applyLeave">Submit request</button>' +
+      '<p class="note">Goes to: <b>' + esc(r.approver) + '</b>. Saturdays, Sundays and holidays are not counted. Unpaid leave is deducted from salary.</p></div>' +
+      '<div class="card" id="calendar"></div></div><div class="card"><h3>My requests</h3>' + table([
+        ['Type', function (x) { return esc(x.type); }, 'head'], ['Dates', function (x) { return span(x); }], ['Days', function (x) { return x.days; }, 'num'],
+        ['Status', function (x) { return badge(x.status); }], ['Note', function (x) { return esc(x.note || '-'); }],
+        ['', function (x) { return x.status === 'Pending' ? '<button class="btn small gray" data-do="cancelLeave" data-id="' + esc(x.id) + '">Cancel</button>' : ''; }]
+      ], r.requests, 'No leave requests yet.') + '</div>';
+    drawCalendar();
+    $('lFrom').onchange = function () { if (!$('lTo').value || $('lTo').value < this.value) $('lTo').value = this.value; };
+  });
+}
+
+/* The person's own leave on a month calendar. */
+function drawCalendar() {
+  var first = shownMonth + '-01', cells = '';
+  for (var i = new Date(first + 'T00:00:00Z').getUTCDay(); i > 0; i--) cells += '<b></b>';
+  for (var d = first; d <= monthEnd(first); d = shift(d, 1)) {
+    var off = weekday(d) === 'Sun' || weekday(d) === 'Sat' || !!settings.holidays[d];
+    var hit = off ? null : leaveRequests.filter(function (x) { return (x.status === 'Approved' || x.status === 'Pending') && x.from <= d && x.to >= d; })[0];
+    cells += '<span class="' + (off ? 'off' : hit ? hit.status.toLowerCase() : '') + (d === today ? ' now' : '') + '"' + (hit ? ' title="' + esc(hit.type + ', ' + hit.status) + '"' : settings.holidays[d] ? ' title="' + esc(settings.holidays[d]) + '"' : '') + '>' + Number(d.slice(8)) + '</span>';
+  }
+  $('calendar').innerHTML = monthBar(shownMonth) + '<div class="cal">' + DAYS.map(function (n) { return '<small>' + n + '</small>'; }).join('') + cells + '</div><div class="key"><span><i></i>Approved</span><span><i class="p"></i>Pending</span><span><i class="t"></i>Today</span></div>';
+}
+
+/* ---------- Today ---------- */
+function showToday() {
+  return load('todayStatus', {}, function (r) {
+    setPending(r.pending);
+    var count = function (test) { return r.rows.filter(test).length; };
+    var order = { 'Not checked in': 0, 'On leave': 1, Inside: 2, 'Checked out': 3, 'Weekly off': 4 };
+    r.rows.sort(function (a, b) { return order[a.status] - order[b.status] || (a.name < b.name ? -1 : 1); });
+    $('main').innerHTML = '<h2>' + TABS.firm[0] + ', ' + day(r.today) + '</h2>' + (r.off ? '<div class="info" style="margin:0 0 18px">Today is a weekend or holiday. Anyone who checks in is still shown here.</div>' : '') +
+      kpis([['People', r.rows.length], ['Present', count(function (x) { return x.checkIn; })], ['Inside now', count(function (x) { return x.status === 'Inside'; })], ['Late', count(function (x) { return x.late; })],
+        ['On leave', count(function (x) { return x.status === 'On leave'; })], ['Not checked in', count(function (x) { return x.status === 'Not checked in'; })], ['Pending approvals', r.pending]]) +
+      '<div class="card">' + table([
+        ['Name', function (x) { return esc(x.name); }, 'nowrap head'], ['Department', function (x) { return esc(x.team); }], ['Status', function (x) { return badge(x.status) + (x.late ? ' ' + badge('Late') : ''); }],
+        ['In', function (x) { return clock(x.checkIn); }, 'nowrap'], ['Out', function (x) { return clock(x.checkOut); }, 'nowrap'], ['Place', function (x) { return esc(x.place || '-'); }]
+      ], r.rows, 'No staff in your team yet.') + '</div>';
+  });
+}
+
+/* ---------- Approvals ---------- */
+var approvalView = '', approvalData = null;
+function showApprovals() {
+  return load('approvals', {}, function (r) {
+    approvalData = r;
+    var mine = r.weekend.filter(function (x) { return x.mine; });
+    setPending(r.pending.length + r.timesheets.length + mine.length);
+    if (!approvalView) approvalView = 'time';
+    var base = [['Name', function (x) { return esc(x.name); }, 'nowrap head'], ['Department', function (x) { return esc(x.team); }], ['Type', function (x) { return esc(x.type); }],
+      ['Dates', function (x) { return span(x); }], ['Days', function (x) { return x.days; }, 'num'], ['Reason', function (x) { return esc(x.reason); }, 'full']];
+    var noteBox = ['Note', function (x) { return '<input aria-label="Note for ' + esc(x.name) + '" id="note_' + esc(x.id) + '" maxlength="300" placeholder="Optional" style="min-width:130px">'; }, 'full'];
+    var decision = function (action) { return ['Decision', function (x) { return '<button class="btn small in" data-do="' + action + '" data-id="' + esc(x.id) + '" data-decision="Approved">Approve</button><button class="btn small out" data-do="' + action + '" data-id="' + esc(x.id) + '" data-decision="Rejected">Reject</button>'; }, 'nowrap full']; };
+    var body;
+    if (approvalView === 'time') body = r.timesheets.map(function (t, i) {
+      return '<div class="card"><div class="monthbar" style="flex-wrap:wrap"><h3>' + esc(t.name) + '<br><small>' + esc(t.team) + ', week of ' + day(t.week) + '</small></h3><button class="btn small in" data-do="approveWeek" data-index="' + i + '">Approve</button><button class="btn small out" data-do="returnWeek" data-index="' + i + '">Return</button></div>' +
+        '<b>' + t.hours + ' hours</b>' + (t.overtime ? ', ' + t.overtime + ' overtime' : '') + (t.weekend ? ', ' + t.weekend + ' weekend' : '') + (t.entries.some(function (e) { return e.reason; }) ? ' ' + badge('More than attendance') : '') +
+        '<details><summary>See ' + t.entries.length + ' entries</summary>' + table([['Work', workCell, 'head'], ['Date', function (e) { return weekday(e.date) + ', ' + day(e.date); }, 'nowrap'], ['Time', timeCell, 'nowrap'], ['Hours', function (e) { return e.hours.toFixed(2); }, 'num'], ['Overtime or weekend', function (e) { return e.extra ? e.extra.toFixed(2) : '-'; }, 'num'], ['Attendance that day', function (e) { return e.attendance.toFixed(2); }, 'num'], ['Details', function (e) { return esc(e.note || '-') + (e.reason ? '<br><small>Reason: ' + esc(e.reason) + '</small>' : ''); }, 'full']], t.entries, '') + '</details></div>';
+    }).join('') || '<div class="card">No timesheets are waiting for approval.</div>';
+    if (approvalView === 'leave') body = '<div class="card"><h3>Pending</h3>' + table(base.concat([['Approver', function (x) { return esc(x.approver); }], ['Applied', function (x) { return dayTime(x.submittedAt); }], noteBox, decision('decide')]), r.pending, 'Nothing is waiting for approval.') + '</div><div class="card"><h3>Earlier requests</h3>' + table(base.concat([
+      ['Status', function (x) { return badge(x.status); }], ['Decided by', function (x) { return esc(x.decidedBy) + '<br>' + dayTime(x.decidedAt); }], ['Note', function (x) { return esc(x.note || '-'); }], ['', function (x) { return x.canCancel ? '<button class="btn small gray" data-do="cancelLeave" data-id="' + esc(x.id) + '">Cancel leave</button>' : ''; }]
+    ]), r.decided, 'No earlier requests.') + '</div>';
+    if (approvalView === 'weekend') {
+      var wk = [['Name', function (x) { return esc(x.name); }, 'nowrap head'], ['Department', function (x) { return esc(x.team); }], ['Date', function (x) { return weekday(x.date) + ', ' + day(x.date); }], ['Reason', function (x) { return esc(x.reason); }, 'full']];
+      body = '<div class="card"><h3>Waiting for you</h3>' + table(wk.concat([['Manager', function (x) { return x.managerBy ? 'Approved by ' + esc(x.managerBy) : '-'; }], noteBox, decision('decideWeekend')]), mine, 'Nothing is waiting for you.') + '<p class="note">Staff need the manager first and then the admin. Managers need only the admin.</p></div><div class="card"><h3>Other requests</h3>' + table(wk.concat([['Status', function (x) { return badge(x.status); }], ['Note', function (x) { return esc(x.note || '-'); }]]), r.weekend.filter(function (x) { return !x.mine; }), 'None.') + '</div>';
+    }
+    $('main').innerHTML = '<h2>Approvals</h2><div class="chips" style="margin-bottom:16px">' + chip('approvalView', 'time', 'Timesheets (' + r.timesheets.length + ')', approvalView) + chip('approvalView', 'leave', 'Leave (' + r.pending.length + ')', approvalView) + chip('approvalView', 'weekend', 'Weekend work (' + mine.length + ')', approvalView) + '</div>' + body;
+  });
+}
+
+/* ---------- Timesheet ---------- */
+var sheetWeek = null, editing = null;
+function showTimesheet(date) {
+  return load('timesheet', { date: date || (sheetWeek ? sheetWeek.week : '') }, function (r) {
+    sheetWeek = r; today = r.today; editing = null;
+    var sum = function (k) { return Math.round(r.days.reduce(function (t, d) { return t + d[k]; }, 0) * 100) / 100; };
+    var open = r.days.reduce(function (n, d) { return n + d.entries.filter(canEdit).length; }, 0);
+    var end = shift(r.week, 6);
+    var jobs = r.jobs.map(function (j) { return { value: 'w:' + j.id, label: j.client + ', ' + j.head + ', FY ' + j.year + (j.description ? ' (' + j.description.slice(0, 40) + ')' : '') + (j.status === 'Completed' ? ' [completed]' : '') }; });
+    $('main').innerHTML = '<h2>My Timesheet</h2>' + (r.waiting ? '<div class="info banner">You have time not yet submitted in the week of ' + day(r.waiting) + '. <button class="btn small" data-do="week" data-date="' + r.waiting + '">Open that week</button></div>' : '') +
+      '<div class="grid"><div class="card" id="entryCard"><h3 id="entryTitle">Add time</h3>' +
+      '<label for="tWork">Work done</label><select id="tWork"><option value="">Select</option>' + (jobs.length ? '<optgroup label="Client work assigned to me">' + options(jobs) + '</optgroup>' : '') + '<optgroup label="Time not for a client">' + options(r.internal.map(function (h) { return { value: 'h:' + h.id, label: h.name }; })) + '</optgroup></select>' +
+      '<div class="three"><div><label for="tDate">Date</label><input type="date" id="tDate" min="' + r.earliest + '" max="' + today + '"></div><div><label for="tFrom">From</label><input type="time" id="tFrom"></div><div><label for="tTo">To</label><input type="time" id="tTo"></div></div><p class="note" id="tHint" style="margin-top:6px"></p>' +
+      '<label for="tNote">Details</label><textarea id="tNote" maxlength="500" style="min-height:70px" placeholder="Optional. Needed for Others."></textarea>' +
+      '<div id="tReasonBox" class="hide"><label for="tReason">Reason for more hours than attendance</label><input id="tReason" maxlength="300"></div><div class="error" id="tError" role="alert"></div>' +
+      '<div class="actions"><button class="btn" style="margin-top:0" data-do="saveEntry" id="tSave">Add</button><button class="btn gray hide" style="margin-top:0" data-do="stopEdit" id="tStop">Cancel change</button></div></div>' +
+      '<div class="card"><div class="monthbar"><h3>' + day(r.week) + ' to ' + day(end) + '</h3>' + roundButton('back', 'Previous week', 'data-do="week" data-date="' + shift(r.week, -7) + '"') + roundButton('next', 'Next week', 'data-do="week" data-date="' + shift(r.week, 7) + '"' + (end >= today ? ' disabled' : '')) + '</div>' +
+      kpis([['Hours booked', sum('hours')], ['Attendance', sum('attendance')], ['Overtime', sum('overtime')], ['Weekend', sum('weekend')], ['Not submitted', open]]) +
+      (open ? '<button class="btn wide in" data-do="submitWeek">Submit this week for approval</button><p class="note">After submitting, entries can be changed only if they are returned to you.</p>' : '<p class="note">Nothing in this week is waiting to be submitted.</p>') + '</div></div>' +
+      '<div class="card">' + r.days.filter(function (d) { return d.date <= today && (!d.off || d.entries.length || d.attendance); }).reverse().map(function (d) {
+        return '<div class="dayhead"><b>' + weekday(d.date) + ', ' + day(d.date) + '</b><span>' + (d.leave ? esc(d.leave) : d.hours + ' h booked, ' + d.attendance + ' h attendance' + (d.overtime ? ', ' + d.overtime + ' h overtime' : '') + (d.weekend ? ', ' + d.weekend + ' h weekend' : '')) + '</span></div>' +
+          (d.entries.length ? table([['Work', function (e) { return workCell(e); }, 'head'], ['Time', timeCell, 'nowrap'], ['Hours', function (e) { return e.hours.toFixed(2); }, 'num'],
+            ['Details', function (e) { return esc(e.note || '-') + (e.reason ? '<br><small>Reason: ' + esc(e.reason) + '</small>' : ''); }, 'full'], ['Status', function (e) { return badge(e.status) + (e.status === 'Returned' ? '<br><small>' + esc(e.decisionNote) + '</small>' : ''); }],
+            ['', function (e) { return canEdit(e) ? '<button class="btn small gray" data-do="editEntry" data-id="' + esc(e.id) + '">Change</button><button class="btn small out" data-do="deleteEntry" data-id="' + esc(e.id) + '">Delete</button>' : ''; }, 'full btns']], d.entries, '') : d.leave ? '' : '<p class="note" style="margin:8px 0 14px">No time entered.</p>');
+      }).join('') + '</div>';
+    var hint = function () {
+      var a = $('tFrom').value, b = $('tTo').value;
+      if (!a || !b) { $('tHint').textContent = ''; return; }
+      var m = (Number(b.slice(0, 2)) - Number(a.slice(0, 2))) * 60 + Number(b.slice(3)) - Number(a.slice(3)); if (m <= 0) m += 1440;
+      $('tHint').textContent = Math.floor(m / 60) + ' h ' + m % 60 + ' min' + (b <= a ? ', ending the next day' : '');
+    };
+    var setDate = function (d) { $('tDate').value = d; var x = r.days.filter(function (y) { return y.date === d; })[0]; var last = x && x.entries[x.entries.length - 1]; $('tFrom').value = last ? last.to.slice(11, 16) : settings.officeStart; $('tTo').value = ''; hint(); };
+    setDate(today >= r.week && today <= end ? today : r.week);
+    $('tDate').onchange = function () { if (editing) return; var d = this.value; if (d && (d < r.week || d > end)) { showTimesheet(d).then(function () { if ($('tDate')) { $('tDate').value = d; } }); } else if (d) setDate(d); };
+    $('tFrom').oninput = hint; $('tTo').oninput = hint; showTimesheet.hint = hint;
+  });
+}
+function canEdit(e) { return e.status === 'Draft' || e.status === 'Returned'; }
+function workCell(e) { return esc(e.client || e.head) + (e.client ? '<br><small>' + esc(e.head) + ', FY ' + esc(e.year) + '</small>' : '<br><small>Non-chargeable</small>'); }
+function timeCell(e) { return clock(e.from) + ' to ' + clock(e.to) + (e.to.slice(0, 10) !== e.from.slice(0, 10) ? ' (next day)' : ''); }
+function findEntry(id) { var hit = null; sheetWeek.days.forEach(function (d) { d.entries.forEach(function (e) { if (e.id === id) hit = e; }); }); return hit; }
+
+/* ---------- Work ---------- */
+var workData = null, workView = 'open';
+function showWork() {
+  return load('work', {}, function (r) { workData = r; drawWork(); });
+}
+function drawWork() {
+  var r = workData, lead = me.role !== 'Staff';
+  var open = r.rows.filter(function (w) { return w.status !== 'Completed' && w.status !== 'Cancelled'; }), closed = r.rows.filter(function (w) { return open.indexOf(w) < 0; });
+  var waiting = lead ? open.filter(function (w) { return w.incoming || (w.status === 'To assign' && w.runs) || (w.status === 'Transfer returned' && (w.sent || me.role === 'Admin')); }) : [];
+  var rest = (workView === 'open' ? open : closed).filter(function (w) { return waiting.indexOf(w) < 0; });
+  var base = [
+    ['Work', function (w) { return esc(w.client) + '<br><small>' + esc((w.head || 'Work type not chosen') + ', FY ' + w.year) + '</small>'; }, 'head'],
+    ['Details', function (w) { return esc(w.description || '-') + (w.note && w.status.indexOf('Transfer') === 0 ? '<br><small>Note: ' + esc(w.note) + '</small>' : ''); }, 'full']
+  ];
+  if (lead) base.push(['Department', function (w) { return esc(w.dept); }], ['Assigned to', function (w) { return esc(w.assignee || '-'); }]);
+  var hours = ['Hours / budget', function (w) { return w.hours + ' / ' + (w.budget || '-') + (w.budget && w.hours > w.budget ? ' ' + badge('Over') : ''); }, 'nowrap'];
+  var due = ['Due', function (w) { return w.due ? day(w.due) + (w.overdue ? ' ' + badge('Overdue') : '') : '-'; }];
+  var button = function (action, label, w, kind) { return '<button class="btn small ' + (kind || '') + '" data-do="' + action + '" data-id="' + esc(w.id) + '">' + label + '</button>'; };
+  var draw = function () {
+    var q = $('wSearch') ? $('wSearch').value.toLowerCase() : '', who = $('wWho') ? $('wWho').value : '';
+    var list = rest.filter(function (w) { return (!who || w.assigneeId === who) && (w.client + ' ' + w.head + ' ' + w.assignee + ' ' + w.description + ' ' + w.dept).toLowerCase().indexOf(q) >= 0; });
+    $('wList').innerHTML = (list.length > 100 ? '<p class="note" style="margin:0 0 8px">Showing 100 of ' + list.length + '. Use the search or the person filter to narrow the list.</p>' : '') + table(base.concat([hours, due, ['Status', function (w) { return badge(w.status); }],
+      ['', function (w) {
+        if (w.status === 'Transfer requested') return button('cancelWork', 'Cancel', w, 'gray');
+        if (w.status === 'Completed') return w.runs ? button('reopenWork', 'Reopen', w, 'gray') : '';
+        if (w.status === 'Cancelled') return '';
+        return (w.mine || w.runs ? button('completeWork', 'Complete', w, 'in') : '') + (w.runs ? button('editWork', 'Change', w, 'gray') + button('transferWork', 'Transfer', w, 'gray') : '');
+      }, 'full btns']]), list.slice(0, 100), 'No work here.');
+  };
+  var people = []; rest.forEach(function (w) { if (w.assigneeId && !people.some(function (p) { return p.value === w.assigneeId; })) people.push({ value: w.assigneeId, label: w.assignee }); });
+  people.sort(function (a, b) { return a.label < b.label ? -1 : 1; });
+  $('main').innerHTML = '<h2>' + (lead ? 'Work' : 'My Work') + '</h2>' + (lead ? '<div class="actions" style="margin-bottom:18px"><button class="btn in" style="margin:0" data-do="editWork">Assign work</button><button class="btn gray" style="margin:0;background:#fff" data-do="transferWork">Transfer to department</button></div>' : '') +
+    (waiting.length ? '<div class="card"><h3>Waiting for you</h3>' + table(base.concat([['From', function (w) { return esc(w.fromManager || '-'); }], due, ['Status', function (w) { return badge(w.status); }], ['', function (w) {
+      if (w.incoming) return button('acceptTransfer', 'Accept', w, 'in') + button('returnTransfer', 'Return', w, 'out');
+      if (w.status === 'To assign') return button('editWork', 'Assign', w, 'in') + button('transferWork', 'Transfer', w, 'gray');
+      return button('transferWork', 'Send again', w, 'in') + button('cancelWork', 'Cancel', w, 'gray');
+    }, 'full btns']]), waiting, '') + '</div>' : '') +
+    '<div class="card"><div class="chips">' + chip('workView', 'open', 'Open (' + (open.length - waiting.length) + ')', workView) + chip('workView', 'closed', 'Completed (' + closed.length + ')', workView) + '</div>' +
+    (lead ? '<div class="filters" style="margin-bottom:10px"><div><label for="wSearch">Search</label><input id="wSearch" placeholder="Client, work or person"></div><div><label for="wWho">Person</label><select id="wWho">' + options(people, '', 'Everyone') + '</select></div></div>' : '') + '<div id="wList"></div></div>';
+  if ($('wSearch')) { $('wSearch').oninput = draw; $('wWho').onchange = draw; }
+  draw();
+}
+function chip(action, value, label, chosen) { return '<button type="button" class="' + (value === chosen ? 'on' : '') + '" data-do="' + action + '" data-value="' + esc(value) + '">' + esc(label) + '</button>'; }
+function workById(id) { return workData.rows.filter(function (w) { return w.id === id; })[0]; }
+function basicFields(w) {
+  return '<label for="kClient">Client</label><select id="kClient">' + options(workData.clients, w.clientId, 'Select a client') + '</select><div class="two"><div><label for="kYear">Financial year</label><select id="kYear">' + options(years, w.year || thisYear) + '</select></div>' +
+    '<div><label for="kDue">Due date</label><input type="date" id="kDue" value="' + esc(w.due || '') + '"></div></div>';
+}
+function basicValues() { return { clientId: $('kClient').value, year: $('kYear').value, due: $('kDue').value, budget: $('kBudget').value, description: $('kText').value }; }
+function workDialog(id) {
+  var w = id ? workById(id) : { deptId: workData.ownDept || '', budget: '' };
+  var fixed = id || workData.ownDept;
+  dialog(id ? (w.status === 'To assign' ? 'Assign work' : 'Change work') : 'Assign work', (fixed ? '' : '<label for="kDept">Department</label><select id="kDept">' + options(workData.departments, '', 'Select a department') + '</select>') + basicFields(w) +
+    '<label for="kHead">Type of work</label><select id="kHead"></select><div id="kNewBox" class="hide inline"><input id="kNew" maxlength="60" placeholder="New type of work" aria-label="New type of work"><button type="button" class="btn small" id="kAdd">Add</button></div>' +
+    '<div class="two"><div><label for="kWho">Assign to</label><select id="kWho"></select></div><div><label for="kBudget">Budgeted hours</label><input type="number" id="kBudget" min="0" step="0.5" value="' + esc(w.budget || '') + '"></div></div>' +
+    '<label for="kText">Description</label><textarea id="kText" maxlength="300" style="min-height:70px" placeholder="Needed for Others">' + esc(w.description || '') + '</textarea>', 'Save', function () {
+    return call('saveWork', Object.assign(basicValues(), { id: id || '', deptId: dept(), headId: $('kHead').value, assigneeId: $('kWho').value })).then(function () { $('dialog').close(); toast('Work assigned.'); return showWork(); });
+  });
+  var dept = function () { return fixed ? w.deptId : $('kDept').value; };
+  var fill = function (chosen) {
+    var heads = (workData.heads[dept()] || []).map(function (h) { return { value: h.id, label: h.name }; });
+    if (w.headId && !heads.some(function (h) { return h.value === w.headId; }) && w.head) heads.push({ value: w.headId, label: w.head });
+    $('kHead').innerHTML = options(heads, chosen, 'Select') + (dept() ? '<option value="+">+ Add new sub-head</option>' : '');
+    $('kWho').innerHTML = options(workData.people[dept()] || [], w.assigneeId, 'Select a person');
+  };
+  if (!fixed) $('kDept').onchange = function () { fill(''); };
+  $('kHead').onchange = function () { $('kNewBox').classList.toggle('hide', this.value !== '+'); if (this.value === '+') $('kNew').focus(); };
+  $('kAdd').onclick = function () {
+    $('dialogError').textContent = '';
+    busy(this, function () { return call('saveHead', { deptId: dept(), name: $('kNew').value }).then(function (r) { workData.heads[dept()] = r.heads; fill(r.id); $('kNewBox').classList.add('hide'); $('kNew').value = ''; }); });
+  };
+  fill(w.headId || '');
+}
+function transferDialog(id) {
+  var w = id ? workById(id) : null;
+  var others = workData.departments.filter(function (d) { return d.value !== (w && w.status !== 'Transfer returned' ? w.deptId : workData.ownDept); });
+  dialog('Transfer to department', (w ? '<p><b>' + esc(w.client) + '</b><br>' + esc([w.head, w.description, 'FY ' + w.year].filter(Boolean).join(', ')) + '</p>' : '') + '<label for="kDept">Department</label><select id="kDept">' + options(others, w && w.status === 'Transfer returned' ? w.deptId : '', 'Select a department') + '</select>' +
+    (w ? '' : basicFields({}) + '<label for="kText">What needs to be done</label><textarea id="kText" maxlength="300" style="min-height:70px"></textarea><label for="kBudget">Budgeted hours</label><input type="number" id="kBudget" min="0" step="0.5">') +
+    '<label for="kNote">Note for the other manager</label><input id="kNote" maxlength="300" placeholder="Optional"><p class="note">That department\'s manager can accept it and assign their own staff, or return it with a reason. You can still follow its status.</p>', 'Transfer', function () {
+    return call('transferWork', Object.assign(w ? { id: id } : basicValues(), { deptId: $('kDept').value, note: $('kNote').value })).then(function () { $('dialog').close(); toast('Sent to the department manager.'); return showWork(); });
+  });
+}
+
+/* ---------- My pay and salary slips ---------- */
+function inr(n) { return (n < 0 ? '-' : '') + '\u20b9' + Math.abs(Math.round(n)).toLocaleString('en-IN'); }
+function plain(n) { return Math.round(n).toLocaleString('en-IN'); }
+function monthName(m) { return MONTHS[Number(m.slice(5)) - 1] + ' ' + m.slice(0, 4); }
+var slips = [], firm = {};
+function showPay() {
+  return load('myPay', {}, function (r) {
+    firm = r.firm; slips = r.slips.concat(r.current ? [Object.assign(r.current, { estimate: true })] : []);
+    var c = r.current;
+    $('main').innerHTML = '<h2>My Pay</h2><div class="grid">' + (c ? '<div class="card"><h3>' + monthName(c.Month) + ', estimate so far</h3><div class="big">' + inr(c.Net) + '</div>' + rows([['Fixed pay', inr(c.fixed)], ['Variable pay (approved overtime, weekend, others)', inr(c.variable)], ['Deductions', inr(c.Deductions)]]) +
+        '<p class="note">' + (c.waiting ? c.waiting + ' hours of your time are not approved yet, so any overtime or weekend pay in them is not included. ' : '') + 'The final amount is on your salary slip after the month is closed.</p><button class="btn gray" data-do="slip" data-month="' + c.Month + '" data-id="' + esc(c.UserID) + '">See details</button></div>' : '') +
+      '<div class="card"><h3>Salary</h3>' + (r.history.length ? rows(r.history.map(function (h) { return ['From ' + day(h.from) + (h.reason ? '<br><small>' + esc(h.reason) + '</small>' : ''), inr(h.monthly) + ' a month']; })) : 'No salary has been entered yet.') + '</div></div>' +
+      '<div class="card"><h3>Salary slips</h3>' + table([['Month', function (x) { return monthName(x.Month); }, 'head'], ['Fixed', function (x) { return inr(x.fixed); }, 'num'], ['Variable', function (x) { return inr(x.variable); }, 'num'], ['Total', function (x) { return inr(x.Gross); }, 'num'], ['Deductions', function (x) { return inr(x.Deductions); }, 'num'], ['Net pay', function (x) { return inr(x.Net); }, 'num'],
+        ['', function (x) { return slipButtons(x); }, 'nowrap full btns']], r.slips, 'No salary slips yet.') + '</div>';
+  });
+}
+function rows(list) { return '<dl class="rows">' + list.map(function (x) { return '<div><dt>' + x[0] + '</dt><dd>' + x[1] + '</dd></div>'; }).join('') + '</dl>'; }
+function slipButtons(x) { var at = ' data-month="' + x.Month + '" data-id="' + esc(x.UserID) + '"'; return '<button class="btn small gray" data-do="slip"' + at + '>View</button>' + (x.estimate ? '' : '<button class="btn small" data-do="slipPdf"' + at + '>PDF</button>'); }
+function findSlip(b) { return slips.filter(function (x) { return x.Month === b.dataset.month && x.UserID === b.dataset.id; })[0]; }
+function earnings(x) { return [['Basic', x.Basic, true], ['House rent allowance', x.HRA, true], ['Special allowance', x.Special, true], ['Overtime (' + x.OvertimeHours + ' h)', x.Overtime], ['Weekend work (' + x.WeekendHours + ' h)', x.Weekend], ['Arrears', x.Arrears], ['Bonus', x.Bonus]].filter(function (r) { return r[2] || r[1]; }); }
+function deductions(x) { return [['Provident Fund', x.PF, true], ['ESI', x.ESI], ['Professional tax', x.PT, true], ['Income tax (TDS)', x.TDS, true], ['Unpaid leave' + (x.UnpaidDays ? ' (' + x.UnpaidDays + ' days)' : ''), x.UnpaidLeave], ['Advance or loan recovery', x.Recovery]].filter(function (r) { return r[2] || r[1]; }); }
+function slipDialog(x) {
+  var d = $('dialog'), money = function (l) { return rows(l.map(function (r) { return [esc(r[0]), inr(r[1])]; })); };
+  d.innerHTML = '<h2>' + esc(x.Name) + '</h2><p style="margin-top:-12px">' + esc(x.UserID + ', ' + x.Designation + ', ' + x.Team) + '<br><b>' + monthName(x.Month) + '</b>' + (x.estimate ? ' ' + badge('Estimate') : '') + ', paid for ' + x.PaidDays + ' of ' + x.WorkingDays + ' working days</p>' +
+    '<h3>Earnings</h3>' + money(earnings(x).concat([['Total earnings', x.Gross]])) + '<h3 style="margin-top:18px">Deductions</h3>' + money(deductions(x).concat([['Total deductions', x.Deductions]])) +
+    '<div class="secret" style="margin-top:14px">Net pay ' + inr(x.Net) + '</div><div class="actions">' + (x.estimate ? '' : '<button class="btn" data-do="slipPdf" data-month="' + x.Month + '" data-id="' + esc(x.UserID) + '">Download PDF</button>') + '<button class="btn gray" data-do="close">Close</button></div>';
+  d.oncancel = null; if (!d.open) d.showModal();
+}
+function words(n) {
+  var ones = 'Zero One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen'.split(' '), tens = ',,Twenty,Thirty,Forty,Fifty,Sixty,Seventy,Eighty,Ninety'.split(',');
+  var two = function (x) { return x < 20 ? ones[x] : tens[Math.floor(x / 10)] + (x % 10 ? ' ' + ones[x % 10] : ''); };
+  if (n < 100) return two(n);
+  var steps = [[10000000, 'Crore'], [100000, 'Lakh'], [1000, 'Thousand'], [100, 'Hundred']];
+  for (var i = 0; i < 4; i++) if (n >= steps[i][0]) return words(Math.floor(n / steps[i][0])) + ' ' + steps[i][1] + (n % steps[i][0] ? ' ' + words(n % steps[i][0]) : '');
+}
+
+/* ---------- PDF writer: real PDF files, with no outside library ---------- */
+var WIDTHS = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
+function pdfFile(width, height) {
+  var pages = [], now = null;
+  var safe = function (s) { return String(s).replace(/\u20b9/g, 'Rs ').replace(/[^\x20-\x7e\xa0-\xff]/g, '?'); };
+  var wide = function (s, size, bold) { s = safe(s); var w = 0; for (var i = 0; i < s.length; i++) w += WIDTHS[s.charCodeAt(i) - 32] || 556; return w * size / 1000 * (bold ? 1.06 : 1); };
+  var p = {
+    page: function () { now = []; pages.push(now); return p; },
+    width: wide,
+    /* y is measured from the top of the page. align "right" puts the end of the text at x. */
+    text: function (x, y, s, size, bold, align, gray) {
+      size = size || 10; if (align === 'right') x -= wide(s, size, bold);
+      now.push((gray ? '0.35 0.4 0.5' : '0.09 0.11 0.17') + ' rg BT ' + (bold ? '/F2 ' : '/F1 ') + size + ' Tf ' + x.toFixed(2) + ' ' + (height - y).toFixed(2) + ' Td (' + safe(s).replace(/([\\()])/g, '\\$1') + ') Tj ET'); return p;
+    },
+    line: function (x1, y, x2, dark) { now.push((dark ? '0.09 0.11 0.17' : '0.82 0.86 0.92') + ' RG 0.7 w ' + x1.toFixed(2) + ' ' + (height - y).toFixed(2) + ' m ' + x2.toFixed(2) + ' ' + (height - y).toFixed(2) + ' l S'); return p; },
+    box: function (x, y, w, h) { now.push('0.93 0.95 0.985 rg ' + x + ' ' + (height - y - h) + ' ' + w + ' ' + h + ' re f'); return p; },
+    fit: function (s, size, max, bold) { s = safe(s); if (wide(s, size, bold) <= max) return s; while (s.length > 1 && wide(s + '...', size, bold) > max) s = s.slice(0, -1); return s + '...'; },
+    pages: pages,
+    blob: function () {
+      var objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Count ' + pages.length + ' /Kids [' + pages.map(function (x, i) { return (5 + i * 2) + ' 0 R'; }).join(' ') + '] >>',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+      pages.forEach(function (x, i) {
+        var body = x.join('\n');
+        objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + width + ' ' + height + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + (6 + i * 2) + ' 0 R >>', '<< /Length ' + body.length + ' >>\nstream\n' + body + '\nendstream');
+      });
+      var out = '%PDF-1.4\n', at = [];
+      objects.forEach(function (o, i) { at.push(out.length); out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
+      var start = out.length;
+      out += 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n' + at.map(function (n) { return ('000000000' + n).slice(-10) + ' 00000 n \n'; }).join('') + 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + start + '\n%%EOF';
+      var bytes = new Uint8Array(out.length); for (var i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i);
+      return new Blob([bytes], { type: 'application/pdf' });
+    }
+  };
+  return p;
+}
+function slipsPdf(list) {
+  var p = pdfFile(595, 842);
+  list.forEach(function (x) {
+    p.page().text(40, 58, firm.name, 18, true).text(40, 74, p.fit(firm.address || '', 9.5, 330), 9.5, false, '', true).text(555, 58, 'Salary slip', 14, true, 'right').text(555, 74, monthName(x.Month), 10, false, 'right', true).line(40, 90, 555, true);
+    var y = 112, half = [40, 310];
+    [['Employee', x.Name], ['Employee ID', x.UserID], ['Designation', x.Designation], ['Department', x.Team], ['Monthly salary', 'Rs ' + plain(x.Salary)], ['Days paid', x.PaidDays + ' of ' + x.WorkingDays + ' working days'], ['PAN', x.pan || '-'], ['UAN (Provident Fund)', x.uan || '-'], ['Paid to', x.bank || '-'], ['Unpaid leave', x.UnpaidDays + ' days']].forEach(function (f, i) {
+      var left = half[i % 2]; p.text(left, y, f[0], 9, false, '', true).text(left + 105, y, p.fit(f[1], 9.5, 138, true), 9.5, true); if (i % 2) y += 18;
+    });
+    y += 8;
+    p.box(40, y, 250, 22).box(305, y, 250, 22).text(48, y + 15, 'Earnings', 10, true).text(282, y + 15, 'Rs', 10, true, 'right').text(313, y + 15, 'Deductions', 10, true).text(547, y + 15, 'Rs', 10, true, 'right');
+    var a = earnings(x), b = deductions(x), top = y + 40;
+    a.forEach(function (r, i) { p.text(48, top + i * 20, r[0], 10).text(282, top + i * 20, plain(r[1]), 10, false, 'right'); });
+    b.forEach(function (r, i) { p.text(313, top + i * 20, r[0], 10).text(547, top + i * 20, plain(r[1]), 10, false, 'right'); });
+    y = top + Math.max(a.length, b.length) * 20;
+    p.line(40, y - 8, 290).line(305, y - 8, 555).text(48, y + 8, 'Total earnings', 10, true).text(282, y + 8, plain(x.Gross), 10, true, 'right').text(313, y + 8, 'Total deductions', 10, true).text(547, y + 8, plain(x.Deductions), 10, true, 'right');
+    y += 28;
+    p.box(40, y, 515, 46).text(52, y + 20, 'Net pay', 11, true).text(543, y + 21, 'Rs ' + plain(x.Net), 15, true, 'right').text(52, y + 36, p.fit('Rupees ' + words(Math.max(0, x.Net)) + ' only', 9, 480), 9, false, '', true);
+    y += 70;
+    p.text(40, y, 'Fixed pay Rs ' + plain(x.fixed) + '. Variable pay Rs ' + plain(x.variable) + '.', 9.5);
+    p.text(40, y + 16, 'Employer also contributes: Provident Fund Rs ' + plain(x.EmployerPF) + (x.EmployerESI ? ', ESI Rs ' + plain(x.EmployerESI) : '') + '. This is not part of the pay above.', 9, false, '', true);
+    p.text(40, y + 31, 'Expected taxable salary for the year Rs ' + plain(x.YearIncome) + ' before standard deduction. Expected tax Rs ' + plain(x.YearTax) + ' (new regime).', 9, false, '', true);
+    p.text(40, 805, 'This is a computer-generated salary slip and needs no signature.', 8.5, false, '', true);
+  });
+  return p.blob();
+}
+/* A table that runs over as many landscape pages as it needs. columns: [heading, width share, numeric] */
+function tablePdf(title, lines, parts) {
+  var p = pdfFile(842, 595), y, left = 36, right = 806;
+  var fresh = function () { p.page().text(left, 42, title, 15, true); y = 58; if (p.pages.length === 1) lines.forEach(function (l) { p.text(left, y, p.fit(l, 9, right - left), 9, false, '', true); y += 13; }); y += 8; };
+  fresh();
+  parts.forEach(function (part, n) {
+    var share = part.columns.reduce(function (t, c) { return t + c[1]; }, 0), at = left;
+    var cols = part.columns.map(function (c) { var w = (right - left) * c[1] / share, x = at; at += w; return { name: c[0], x: x, w: w, num: c[2] }; });
+    var put = function (row, bold) { cols.forEach(function (c, i) { var s = p.fit(row[i], 8.5, c.w - 8, bold); if (c.num) p.text(c.x + c.w - 4, y + 11, s, 8.5, bold, 'right'); else p.text(c.x + 2, y + 11, s, 8.5, bold); }); y += 16; };
+    var head = function () { p.box(left, y, right - left, 17); put(cols.map(function (c) { return c.name; }), true); y += 2; };
+    if (n) { if (y > 470) fresh(); else y += 16; }
+    if (part.title) { p.text(left, y + 8, part.title, 11, true); y += 16; }
+    head();
+    part.rows.forEach(function (r, i) { if (y > 545) { fresh(); head(); } put(r, part.total && i === part.rows.length - 1); p.line(left, y, right); });
+  });
+  p.pages.forEach(function (x, i) { var keep = p.pages.length; x.push('0.35 0.4 0.5 rg BT /F1 8 Tf 36 22 Td (' + 'Page ' + (i + 1) + ' of ' + keep + ') Tj ET'); });
+  return p.blob();
+}
+
+/* ---------- Time and cost report ---------- */
+var timeData = null, timeSetup = null, timeColumns = null;
+var COLUMNS = [['hours', 'Hours'], ['chargeable', 'Chargeable hours'], ['overtime', 'Overtime hours'], ['weekend', 'Weekend hours'], ['utilisation', 'Utilisation %'], ['fixedCost', 'Normal cost', 1], ['overtimeCost', 'Overtime cost', 1], ['weekendCost', 'Weekend cost', 1], ['cost', 'Total cost', 1]];
+var REPORT_TABS = [['time', 'Time and cost'], ['attendance', 'Attendance']];
+function reportChips(on) { return '<div class="chips noprint" style="margin-bottom:16px">' + REPORT_TABS.map(function (t) { return chip('reportTab', t[0], t[0] === 'time' && me.role !== 'Admin' ? 'Time and utilisation' : t[1], on); }).join('') + '</div>'; }
+function periodDates(name) {
+  var first = today.slice(0, 7) + '-01', last = shift(first, -1), fy = (Number(today.slice(0, 4)) - (today.slice(5, 7) < '04' ? 1 : 0)) + '-04-01';
+  return { week: [shift(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7)), today], month: [first, today], last: [last.slice(0, 7) + '-01', last], quarter: [shift(shift(first, -1).slice(0, 7) + '-01', -1).slice(0, 7) + '-01', today], year: [fy, today] }[name];
+}
+var PERIODS = [['week', 'This week'], ['month', 'This month'], ['last', 'Last month'], ['quarter', 'Last 3 months'], ['year', 'This financial year']];
+function usePeriod(name) { var d = periodDates(name); timeSetup.period = name; timeSetup.from = d[0]; timeSetup.to = d[1]; }
+function showTimeReport() {
+  if (!timeSetup) { timeSetup = { groups: ['client', 'head'], ownTime: true, filters: {} }; usePeriod('last'); timeColumns = null; }
+  if (!timeColumns) timeColumns = me.role === 'Admin' ? ['hours', 'overtime', 'weekend', 'cost'] : ['hours', 'chargeable', 'overtime', 'weekend'];
+  return load('timeReport', timeSetup, function (r) { timeData = r; drawTimeReport(); });
+}
+function shownColumns(r) { return COLUMNS.filter(function (c) { return (r.costs || !c[2]) && timeColumns.indexOf(c[0]) >= 0; }); }
+function cellText(c, v) { return v === null || v === undefined ? '-' : c[2] ? inr(v) : c[0] === 'utilisation' ? v + '%' : v.toFixed(2); }
+function drawTimeReport() {
+  var r = timeData, s = timeSetup, o = r.options, f = s.filters, cols = shownColumns(r);
+  var names = Object.keys(o.groups).map(function (k) { return { value: k, label: o.groups[k] }; });
+  var level = function (i) { return '<div><label for="gLevel' + i + '">' + ['Group by', 'then by', 'then by', 'then by'][i] + '</label><select id="gLevel' + i + '">' + options(names, s.groups[i] || '', i ? 'Nothing' : undefined) + '</select></div>'; };
+  var pickOne = function (id, label, list, key, all) { return '<div><label for="' + id + '">' + label + '</label><select id="' + id + '" data-key="' + key + '">' + options(list, f[key] || '', all) + '</select></div>'; };
+  var active = Object.keys(f).filter(function (k) { return f[k]; }).length;
+  var measure = r.costs ? 'cost' : 'hours';
+  var tops = {}; r.rows.forEach(function (x) { tops[x.names[0]] = (tops[x.names[0]] || 0) + x[measure]; });
+  var bars = Object.keys(tops).map(function (k) { return [k, tops[k]]; }).filter(function (b) { return b[1] > 0; }).sort(function (a, b) { return b[1] - a[1]; });
+  var most = bars.length ? bars[0][1] : 1;
+  $('main').innerHTML = '<h2>Reports</h2>' + reportChips('time') +
+    '<div class="card"><div class="chips">' + PERIODS.map(function (p) { return chip('timePeriod', p[0], p[1], s.period); }).join('') + '</div><div class="filters"><div><label for="gFrom">From</label><input type="date" id="gFrom" value="' + s.from + '"></div><div><label for="gTo">To</label><input type="date" id="gTo" value="' + s.to + '"></div>' + level(0) + level(1) + level(2) + '</div>' +
+    '<details' + (active || drawTimeReport.open ? ' open' : '') + ' id="gMore"><summary>Filters and columns' + (active ? ' (' + active + ' filter' + (active > 1 ? 's' : '') + ' on)' : '') + '</summary><div class="filters" style="margin-top:12px">' +
+      pickOne('gClient', 'Client', o.clients, 'client', 'All clients') + pickOne('gDept', 'Department of work', o.departments, 'dept', 'All') + pickOne('gHead', 'Type of work', o.heads.filter(function (h) { return !f.dept || h.dept === f.dept; }).map(function (h) { return { value: h.value, label: h.label + (f.dept ? '' : ', ' + (o.departments.filter(function (d) { return d.value === h.dept; })[0] || {}).label) }; }), 'head', 'All') +
+      pickOne('gYear', 'Financial year of work', o.years, 'year', 'All years') + (o.teams.length > 1 ? pickOne('gTeam', 'Employee\'s department', o.teams, 'team', 'All') : '') + pickOne('gPerson', 'Employee', o.people.filter(function (p) { return !f.team || p.team === f.team; }), 'person', 'Everyone') + '</div>' +
+      '<label>Columns to show</label><div class="chips">' + COLUMNS.filter(function (c) { return r.costs || !c[2]; }).map(function (c) { return '<button type="button" class="' + (timeColumns.indexOf(c[0]) >= 0 ? 'on' : '') + '" data-do="column" data-value="' + c[0] + '" aria-pressed="' + (timeColumns.indexOf(c[0]) >= 0) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
+      '<label class="tick"><input type="checkbox" id="gOwn"' + (s.ownTime ? ' checked' : '') + '> Include training, idle, leave and unbooked time</label></details>' +
+    '<div class="actions" style="margin-top:14px"><button class="btn small" data-do="timeExcel">Download Excel</button><button class="btn small" data-do="timePdf">Download PDF</button><button class="btn small gray" data-do="saveReport">Save this report</button>' + r.saved.map(function (v) { return '<span class="saved"><button data-do="openReport" data-id="' + esc(v.id) + '">' + esc(v.name) + '</button><button data-do="deleteReport" data-id="' + esc(v.id) + '" aria-label="Delete ' + esc(v.name) + '">&times;</button></span>'; }).join('') + '</div></div>' +
+    kpis([['Hours', Math.round(r.total.hours).toLocaleString('en-IN')], ['Chargeable hours', Math.round(r.total.chargeable).toLocaleString('en-IN')], ['Utilisation', percent(r.total.utilisation)]].concat(r.costs ? [['Total cost', inr(r.total.cost)], ['Overtime and weekend cost', inr(r.total.overtimeCost + r.total.weekendCost)]] : [['Overtime hours', r.total.overtime], ['Weekend hours', r.total.weekend]], [['Hours not approved yet', r.waiting]])) +
+    '<div class="card chart"><h3>' + (r.costs ? 'Cost' : 'Hours') + ' by ' + esc(o.groups[s.groups[0]].toLowerCase()) + '</h3>' + (bars.slice(0, 12).map(function (b) { return '<div class="hbar money" data-tip="' + esc(b[0] + '\n' + (r.costs ? inr(b[1]) : b[1].toFixed(2) + ' hours')) + '"><span>' + esc(b[0]) + '</span><div><i style="width:' + b[1] / most * 100 + '%"></i></div><span class="num">' + (r.costs ? inr(b[1]) : Math.round(b[1])) + '</span></div>'; }).join('') || 'No approved time in this period.') + (bars.length > 12 ? '<p class="note">The 12 largest of ' + bars.length + '. All are in the table below.</p>' : '') + '</div>' +
+    '<div class="card"><h3>' + day(r.from) + ' to ' + day(r.to) + '</h3>' + table(s.groups.map(function (g, i) { return [esc(o.groups[g]), function (x) { return esc(g === 'month' ? monthName(x.names[i]) : x.names[i]); }, i ? '' : 'head']; }).concat(cols.map(function (c) { return [c[1], function (x) { return cellText(c, x[c[0]]); }, 'num']; })), r.rows.slice(0, 60), 'No approved time matches.',
+      '<tr class="total">' + s.groups.map(function (g, i) { return '<td' + (i ? '' : ' class="head"') + '>' + (i ? '' : 'Total') + '</td>'; }).join('') + cols.map(function (c) { return '<td class="num" data-label="' + c[1] + '">' + cellText(c, r.total[c[0]]) + '</td>'; }).join('') + '</tr>') +
+    '<p class="note">' + (r.rows.length > 60 ? '<b>Showing the first 60 of ' + r.rows.length + ' lines.</b> The total covers all of them, and the Excel and PDF files list them all. ' : '') + 'Only approved time is counted, by the date worked. Utilisation is chargeable hours divided by all hours paid for, leave left out.' + (r.costs ? ' A day\'s fixed pay is spread over ' + settings.standardHours + ' hours, and hours nobody booked show as Time not booked, so the total agrees with salary before bonus and arrears. Employer PF and ESI are not included.' : '') + '</p></div>' +
+    '<div class="card"><h3>Budget against actual</h3>' + table([['Client', function (x) { return esc(x.client) + '<br><small>' + esc(x.head + ', FY ' + x.year) + '</small>'; }, 'head'], ['Employee', function (x) { return esc(x.person); }], ['Due', function (x) { return x.due ? day(x.due) : '-'; }], ['Budget', function (x) { return x.budget; }, 'num'], ['Approved', function (x) { return x.used; }, 'num'], ['Not approved', function (x) { return x.waiting; }, 'num'], ['Left', function (x) { return x.left; }, 'num'], ['Used', function (x) { return x.percent + '%' + (x.percent > 100 ? ' ' + badge('Over') : ''); }, 'num'], ['Status', function (x) { return badge(x.status); }]], r.budget.slice(0, 40), 'No budgeted work in this period.') +
+    '<p class="note">' + (r.budget.length > 40 ? 'Showing the 40 most used of ' + r.budget.length + '. The Excel file has all of them. ' : '') + 'Hours are the total to date on each job, not only this period.</p></div>';
+  drawTimeReport.open = false;
+  var again = function () { drawTimeReport.open = $('gMore').open; view++; showTimeReport(); };
+  ['gFrom', 'gTo'].forEach(function (id, i) { $(id).onchange = function () { if (!this.value) return; timeSetup[i ? 'to' : 'from'] = this.value; timeSetup.period = ''; again(); }; });
+  [0, 1, 2].forEach(function (i) { $('gLevel' + i).onchange = function () { timeSetup.groups = [0, 1, 2].map(function (n) { return $('gLevel' + n).value; }).filter(function (g, n, a) { return g && a.indexOf(g) === n; }); again(); }; });
+  document.querySelectorAll('#gMore select').forEach(function (x) { x.onchange = function () { timeSetup.filters[x.dataset.key] = x.value; if (x.dataset.key === 'dept') timeSetup.filters.head = ''; if (x.dataset.key === 'team') timeSetup.filters.person = ''; again(); }; });
+  $('gOwn').onchange = function () { timeSetup.ownTime = this.checked; again(); };
+}
+function reportHead(r) { return ['Period', day(r.from) + ' to ' + day(r.to)]; }
+function timeExcel() {
+  return call('exportTimeReport', Object.assign({}, timeSetup, { format: 'Excel' })).then(function (r) {
+    var cols = shownColumns(r), groups = r.setup.groups, label = function (g, v) { return g === 'month' ? monthName(v) : v; };
+    var values = function (x) { return cols.map(function (c) { return x[c[0]] === null ? '' : x[c[0]]; }); };
+    saveFile('Time_report_' + r.from + '_to_' + r.to + '.xlsx', workbook([
+      { name: 'Summary', rows: [[r.firm.name + ': time ' + (r.costs ? 'and cost ' : '') + 'report'], reportHead(r), ['Prepared', r.generatedBy + ', ' + dayTime(r.generatedAt)], [], groups.map(function (g) { return r.options.groups[g]; }).concat(cols.map(function (c) { return c[1] + (c[2] ? ' (Rs)' : ''); }))]
+        .concat(r.rows.map(function (x) { return groups.map(function (g, i) { return label(g, x.names[i]); }).concat(values(x)); }), [groups.map(function (g, i) { return i ? '' : 'Total'; }).concat(values(r.total))]), bold: [1, 5, r.rows.length + 6] },
+      { name: 'Time entries', rows: [['Date', 'Employee ID', 'Employee', 'Employee department', 'Client', 'Department', 'Work', 'Financial year', 'From', 'To', 'Hours', 'Overtime', 'Weekend', 'Type', 'Details'].concat(r.costs ? ['Cost (Rs)'] : [])].concat(r.detail.map(function (x) { return [day(x.date), x.userId, x.person, x.team, x.client, x.dept, x.head, x.year, x.from ? clock(x.from) : '', x.to ? clock(x.to) : '', x.hours, x.overtime, x.weekend, x.type, x.note].concat(r.costs ? [x.cost] : []); })), bold: [1] },
+      { name: 'Budget', rows: [['Client', 'Work', 'Financial year', 'Employee', 'Due', 'Budget', 'Approved', 'Not approved', 'Left', 'Used %', 'Status']].concat(r.budget.map(function (x) { return [x.client, x.head, x.year, x.person, x.due ? day(x.due) : '', x.budget, x.used, x.waiting, x.left, x.percent, x.status]; })), bold: [1] }
+    ]));
+    toast('Excel file downloaded.');
+  });
+}
+function timePdf() {
+  return call('exportTimeReport', Object.assign({}, timeSetup, { format: 'PDF' })).then(function (r) {
+    var cols = shownColumns(r), groups = r.setup.groups;
+    var line = function (names, x) { return names.concat(cols.map(function (c) { return x[c[0]] === null ? '-' : c[2] ? plain(x[c[0]]) : c[0] === 'utilisation' ? x[c[0]] + '%' : x[c[0]].toFixed(2); })); };
+    saveFile('Time_report_' + r.from + '_to_' + r.to + '.pdf', tablePdf(r.firm.name + ': time ' + (r.costs ? 'and cost ' : '') + 'report', [day(r.from) + ' to ' + day(r.to) + '. Prepared by ' + r.generatedBy + ' on ' + dayTime(r.generatedAt) + '.', 'Approved time only. ' + (r.costs ? 'Cost is salary before bonus and arrears, and leaves out employer PF and ESI.' : '')], [
+      { columns: groups.map(function (g) { return [r.options.groups[g], 2.2]; }).concat(cols.map(function (c) { return [c[1] + (c[2] ? ' (Rs)' : ''), 1.1, true]; })), rows: r.rows.map(function (x) { return line(x.names.map(function (n, i) { return groups[i] === 'month' ? monthName(n) : n; }), x); }).concat([line(groups.map(function (g, i) { return i ? '' : 'Total'; }), r.total)]), total: true }
+    ]));
+    toast('PDF downloaded.');
+  });
+}
+
+/* ---------- Payroll ---------- */
+var payData = null;
+function showPayroll(month) {
+  return load('payroll', { month: month || '' }, function (r) {
+    payData = r; firm = r.firm; slips = r.slips.map(function (x) { return Object.assign(x, { estimate: !r.locked }); });
+    var sum = function (k) { return slips.reduce(function (t, x) { return t + x[k]; }, 0); };
+    var people = slips.map(function (x) { return { value: x.UserID, label: x.Name }; });
+    var before = shift(r.month + '-01', -1).slice(0, 7), after = shift(r.month + '-01', 32).slice(0, 7);
+    var extra = r.adjustments.length || !r.locked;
+    $('main').innerHTML = '<h2>Payroll</h2><div class="card"><div class="monthbar"><h3>' + monthName(r.month) + ' ' + badge(r.locked ? 'Locked' : 'Open') + '</h3>' + roundButton('back', 'Previous month', 'data-do="payMonth" data-month="' + before + '"' + (before < r.start ? ' disabled' : '')) + roundButton('next', 'Next month', 'data-do="payMonth" data-month="' + after + '"' + (after > r.open || after > today.slice(0, 7) ? ' disabled' : '')) + '</div>' +
+      (r.locked ? '<p style="margin-top:0">Locked by ' + esc(r.lockedBy) + ' on ' + dayTime(r.lockedAt) + '. Salary slips are released to employees.</p>' : '<p style="margin-top:0">These figures are worked out from attendance, leave and approved timesheets, and change until you lock the month.</p>' + r.warnings.map(function (w) { return '<div class="warnline">' + esc(w) + '</div>'; }).join('')) +
+      '<div class="actions" style="margin-top:14px">' + (r.locked ? '<button class="btn small" data-do="allSlips">All salary slips (PDF)</button>' : '<button class="btn small in" data-do="lockPayroll"' + (r.canLock ? '' : ' disabled style="cursor:default"') + '>Lock month and release slips</button>') + '<button class="btn small gray" data-do="payExcel">Payroll register (Excel)</button></div>' + (r.locked || r.canLock ? '' : '<p class="note">This month can be locked from ' + day(r.lockFrom) + ', its last working day.</p>') + '</div>' +
+      kpis([['Employees', slips.length], ['Fixed pay', inr(sum('fixed'))], ['Variable pay', inr(sum('variable'))], ['Deductions', inr(sum('Deductions'))], ['Net pay', inr(sum('Net'))], ['Employer PF and ESI', inr(sum('EmployerPF') + sum('EmployerPFOther') + sum('EmployerESI'))]]) +
+      '<div class="card"><h3>Employees</h3>' + table([['Name', function (x) { return esc(x.Name) + '<br><small>' + esc(x.UserID + ', ' + x.Team) + '</small>'; }, 'head'], ['Fixed', function (x) { return inr(x.fixed); }, 'num'], ['Overtime', function (x) { return inr(x.Overtime); }, 'num'], ['Weekend', function (x) { return inr(x.Weekend); }, 'num'], ['Other', function (x) { return inr(x.Arrears + x.Bonus); }, 'num'],
+        ['PF', function (x) { return inr(x.PF); }, 'num'], ['ESI', function (x) { return inr(x.ESI); }, 'num'], ['Prof. tax', function (x) { return inr(x.PT); }, 'num'], ['TDS', function (x) { return inr(x.TDS); }, 'num'], ['Unpaid leave', function (x) { return inr(x.UnpaidLeave); }, 'num'], ['Recovery', function (x) { return inr(x.Recovery); }, 'num'], ['Net pay', function (x) { return '<b>' + inr(x.Net) + '</b>'; }, 'num'], ['', slipButtons, 'nowrap full btns']], slips, 'Nobody is on the payroll yet. Add salaries in Employees.') + '</div>' +
+      (extra ? '<div class="grid"><div class="card"><h3>Bonus, arrears and recoveries</h3>' + (r.adjustments.length ? table([['Employee', function (a) { return esc(a.name); }, 'head'], ['Type', function (a) { return esc(a.type); }], ['Amount', function (a) { return inr(a.amount); }, 'num'], ['Note', function (a) { return esc(a.note); }, 'full'], ['', function (a) { return r.locked || a.type === 'Late unpaid leave' ? '' : '<button class="btn small out" data-do="dropAdjustment" data-id="' + esc(a.id) + '">Remove</button>'; }, 'full']], r.adjustments, '') : '') +
+        (r.locked ? '' : '<label for="jWho">Employee</label><select id="jWho">' + options(people, '', 'Select') + '</select><div class="two"><div><label for="jType">Type</label><select id="jType">' + options(r.types) + '</select></div><div><label for="jAmount">Amount (Rs)</label><input type="number" id="jAmount" min="1"></div></div><label for="jNote">Note</label><input id="jNote" maxlength="200"><button class="btn" data-do="addAdjustment">Add</button>') + '</div>' +
+        (r.locked ? '' : '<div class="card"><h3>Absent without a leave request</h3>' + table([['Employee', function (a) { return esc(a.name); }, 'head'], ['Date', function (a) { return day(a.date); }], ['', function (a) { return '<button class="btn small out" data-do="markUnpaid" data-id="' + esc(a.userId) + '" data-date="' + a.date + '">Mark unpaid</button>'; }]], r.absent, 'None.') +
+        (r.unpaid.length ? '<h3 style="margin-top:20px">Marked unpaid</h3>' + table([['Employee', function (a) { return esc(a.name); }, 'head'], ['Date', function (a) { return day(a.date); }], ['', function (a) { return '<button class="btn small gray" data-do="undoUnpaid" data-id="' + esc(a.id) + '">Undo</button>'; }]], r.unpaid, '') : '') + '<p class="note">An absence is paid until you mark it unpaid.</p></div>') + '</div>' : '');
+  });
+}
+function payExcel() {
+  return call('exportPayroll', { month: payData.month, format: 'Excel' }).then(function () {
+    var cols = [['ID', 'UserID'], ['Name', 'Name'], ['Department', 'Team'], ['Designation', 'Designation'], ['Monthly salary', 'Salary'], ['Working days', 'WorkingDays'], ['Paid days', 'PaidDays'], ['Basic', 'Basic'], ['HRA', 'HRA'], ['Special allowance', 'Special'], ['Overtime hours', 'OvertimeHours'], ['Overtime pay', 'Overtime'], ['Weekend hours', 'WeekendHours'], ['Weekend pay', 'Weekend'], ['Arrears', 'Arrears'], ['Bonus', 'Bonus'], ['Gross', 'Gross'],
+      ['PF', 'PF'], ['ESI', 'ESI'], ['Professional tax', 'PT'], ['TDS', 'TDS'], ['Unpaid leave', 'UnpaidLeave'], ['Recovery', 'Recovery'], ['Total deductions', 'Deductions'], ['Net pay', 'Net'], ['PF wages', 'PFWages'], ['ESI wages', 'ESIWages'], ['Employer PF', 'EmployerPF'], ['Employer EDLI and admin', 'EmployerPFOther'], ['Employer ESI', 'EmployerESI']];
+    var total = cols.map(function (c, i) { return i === 0 ? 'Total' : i < 4 || c[0].indexOf('days') > 0 ? '' : Math.round(slips.reduce(function (t, x) { return t + x[c[1]]; }, 0) * 100) / 100; });
+    saveFile('Payroll_' + payData.month + '.xlsx', workbook([{ name: 'Payroll', rows: [[firm.name + ': payroll register'], ['Month', monthName(payData.month) + (payData.locked ? ', locked' : ', not yet locked')], [], cols.map(function (c) { return c[0]; })].concat(slips.map(function (x) { return cols.map(function (c) { return x[c[1]]; }); }), [total]), bold: [1, 4, slips.length + 5] }]));
+    toast('Excel file downloaded.');
+  });
+}
+
+/* ---------- Salary of one employee ---------- */
+function salaryDialog(id) {
+  return call('salary', { id: id }).then(function (r) {
+    var d = r.details, tickBox = function (k, label) { return '<label class="tick"><input type="checkbox" id="y_' + k + '"' + (d[k] ? ' checked' : '') + '> ' + label + '</label>'; };
+    dialog('Salary: ' + r.name, (r.history.length ? rows(r.history.map(function (h, i) { return ['From ' + day(h.from) + (h.reason ? '<br><small>' + esc(h.reason) + '</small>' : ''), inr(h.monthly) + (i === 0 && r.history.length > 1 ? '<br><small>' + (h.seen ? 'Seen by employee' : 'Not seen yet') + '</small>' : '')]; })) : '<p>No salary set yet.</p>') +
+      '<h3 style="margin-top:20px">' + (r.history.length ? 'Change salary' : 'Set salary') + '</h3><div class="two"><div><label for="yAmount" style="margin-top:0">New monthly salary (Rs)</label><input type="number" id="yAmount" min="1"></div><div><label for="yFrom" style="margin-top:0">Effective from</label><input type="date" id="yFrom" min="' + r.open + '-01"></div></div><label for="yReason">Reason (the employee sees this)</label><input id="yReason" maxlength="200" placeholder="Annual increment">', 'Save salary', function () {
+      return call('saveSalary', { id: id, monthly: $('yAmount').value, from: $('yFrom').value, reason: $('yReason').value }).then(function () { $('dialog').close(); open('users'); toast(r.history.length ? 'Saved. The employee will be told at the next sign-in.' : 'Saved.'); });
+    });
+    var box = document.createElement('div');
+    box.innerHTML = '<details style="margin-top:22px"><summary>Deductions and pay details</summary>' + tickBox('pf', 'Deduct Provident Fund') + tickBox('esi', 'Deduct ESI when salary is within the limit') + tickBox('pt', 'Deduct professional tax') + '<div class="two"><div><label for="yPan">PAN</label><input id="yPan" maxlength="10" value="' + esc(d.pan) + '"></div><div><label for="yUan">UAN</label><input id="yUan" maxlength="12" inputmode="numeric" value="' + esc(d.uan) + '"></div></div>' +
+      '<label for="yBank">Paid to (shown on the slip)</label><input id="yBank" maxlength="60" value="' + esc(d.bank) + '" placeholder="Bank name, last 4 digits"><p class="note">Salary paid this financial year before this app began, used for income tax:</p><div class="two"><div><label for="yPrior">Salary paid (Rs)</label><input type="number" id="yPrior" min="0" value="' + esc(d.priorIncome) + '"></div><div><label for="yTds">Tax deducted (Rs)</label><input type="number" id="yTds" min="0" value="' + esc(d.priorTds) + '"></div></div><button type="button" class="btn gray" id="ySave">Save pay details</button></details>';
+    $('dialog').appendChild(box);
+    $('ySave').onclick = function () { $('dialogError').textContent = ''; busy(this, function () { return call('savePayDetails', { id: id, pf: $('y_pf').checked, esi: $('y_esi').checked, pt: $('y_pt').checked, pan: $('yPan').value, uan: $('yUan').value, bank: $('yBank').value, priorIncome: $('yPrior').value, priorTds: $('yTds').value }).then(function () { $('dialog').close(); toast('Pay details saved.'); }); }); };
+  });
+}
+function salaryNotice(n) {
+  dialog(n.monthly > n.previous ? 'Your salary has been increased' : 'Your salary has been revised', '<div class="big">' + inr(n.monthly) + ' a month</div>' + rows([['Previous salary', inr(n.previous)], ['Change', inr(n.monthly - n.previous) + ' (' + Math.round((n.monthly - n.previous) / n.previous * 1000) / 10 + '%)'], ['Effective from', day(n.from)], ['Reason', esc(n.reason)]]) + '<p class="note">Only you and the admin can see this.</p>', 'OK', function () {
+    return call('seenSalary').then(function () { $('dialog').close(); });
+  }, true);
+}
+
+/* ---------- Masters ---------- */
+var masterData = null, masterView = '';
+function showMasters() {
+  return load('masters', {}, function (r) { masterData = r; if (me.role !== 'Admin') masterView = 'departments'; else if (!masterView) masterView = 'clients'; drawMasters(); });
+}
+function drawMasters() {
+  var r = masterData, admin = me.role === 'Admin';
+  var body = '';
+  if (masterView === 'clients') body = '<div class="card"><div class="filters" style="margin-bottom:12px"><div><label for="cSearch">Search</label><input id="cSearch" placeholder="Client name"></div><button class="btn" style="margin:0" data-do="editClient">Add client</button></div><div id="cList"></div></div>';
+  if (masterView === 'departments') body = (admin ? '<div class="actions" style="margin-bottom:18px"><button class="btn in" style="margin:0" data-do="editDepartment">Add department</button></div>' : '') + '<div class="grid">' + r.departments.filter(function (d) { return d.kind !== 'Office'; }).map(function (d) {
+    return '<div class="card"><h3>' + esc(d.name) + (d.status === 'Active' ? '' : ' ' + badge(d.status)) + '</h3><p class="note" style="margin-top:-8px">' + (d.kind === 'Internal' ? 'Time not for a client. Used by everyone.' : (d.managers ? 'Manager: ' + esc(d.managers) : 'No manager yet, so work cannot be assigned') + '. ' + d.people + ' people.') + '</p><div class="heads">' +
+      d.heads.map(function (h) { return '<button class="' + (h.status === 'Active' ? '' : 'offhead') + '" data-do="editHead" data-id="' + esc(h.id) + '" data-dept="' + esc(d.id) + '"' + (h.name === 'Others' ? ' disabled' : '') + '>' + esc(h.name) + (h.status === 'Active' ? '' : ' (off)') + '</button>'; }).join('') + '</div><div class="actions" style="margin-top:14px"><button class="btn small" data-do="editHead" data-dept="' + esc(d.id) + '">+ Add sub-head</button>' + (admin && d.kind === 'Client work' ? '<button class="btn small gray" data-do="editDepartment" data-id="' + esc(d.id) + '">Rename or close</button>' : '') + '</div></div>';
+  }).join('') + '</div>';
+  if (masterView === 'years') body = '<div class="card" style="max-width:560px"><h3>Financial years</h3>' + table([['Year', function (y) { return esc(y.year); }, 'head'], ['Status', function (y) { return badge(y.status); }], ['', function (y) { return '<button class="btn small gray" data-do="saveYear" data-year="' + esc(y.year) + '">' + (y.status === 'Active' ? 'Switch off' : 'Switch on') + '</button>'; }]], r.years, '') + '<label for="nYear">Add a year</label><div class="inline"><input id="nYear" maxlength="7" placeholder="2028-29"><button class="btn small" data-do="saveYear">Add</button></div><p class="note">Years switched off no longer appear when work is assigned. Old records keep them.</p></div>';
+  $('main').innerHTML = '<h2>' + (admin ? 'Masters' : 'Work Heads') + '</h2>' + (admin ? '<div class="chips" style="margin-bottom:16px">' + chip('masterView', 'clients', 'Clients', masterView) + chip('masterView', 'departments', 'Departments and work heads', masterView) + chip('masterView', 'years', 'Financial years', masterView) + '</div>' : '') + body;
+  if ($('cSearch')) {
+    var draw = function () {
+      var q = $('cSearch').value.toLowerCase();
+      $('cList').innerHTML = table([['Client', function (c) { return esc(c.name); }, 'head'], ['Type', function (c) { return esc(c.type || '-'); }], ['GSTIN', function (c) { return esc(c.gstin || '-'); }], ['Contact', function (c) { return esc([c.contact, c.phone].filter(Boolean).join(', ') || '-'); }], ['Status', function (c) { return badge(c.status); }], ['', function (c) { return '<button class="btn small" data-do="editClient" data-id="' + esc(c.id) + '">Edit</button>'; }]], r.clients.filter(function (c) { return c.name.toLowerCase().indexOf(q) >= 0; }), 'No client matches.');
+    };
+    $('cSearch').oninput = draw; draw();
+  }
+}
+function clientDialog(id) {
+  var c = masterData.clients.filter(function (x) { return x.id === id; })[0] || { name: '', type: 'Private Limited', gstin: '', contact: '', phone: '', status: 'Active' };
+  dialog(id ? 'Edit client' : 'Add client', '<label for="cName">Name</label><input id="cName" maxlength="100" value="' + esc(c.name) + '"><label for="cType">Type</label><select id="cType">' + options(['Private Limited', 'Public Limited', 'LLP', 'Partnership', 'Proprietorship', 'Individual', 'Trust', 'Society', 'HUF', 'Other'], c.type) + '</select><label for="cGst">GSTIN</label><input id="cGst" maxlength="15" value="' + esc(c.gstin) + '" placeholder="Optional">' +
+    '<div class="two"><div><label for="cPerson">Contact person</label><input id="cPerson" maxlength="80" value="' + esc(c.contact) + '"></div><div><label for="cPhone">Phone</label><input id="cPhone" maxlength="20" value="' + esc(c.phone) + '"></div></div>' + (id ? '<label for="cStatus">Status</label><select id="cStatus">' + options(['Active', 'Inactive'], c.status) + '</select>' : ''), 'Save', function () {
+    return call('saveClient', { id: id || '', name: $('cName').value, type: $('cType').value, gstin: $('cGst').value, contact: $('cPerson').value, phone: $('cPhone').value, status: id ? $('cStatus').value : 'Active' }).then(function () { $('dialog').close(); toast('Saved.'); return showMasters(); });
+  });
+}
+function headDialog(id, deptId) {
+  var d = masterData.departments.filter(function (x) { return x.id === deptId; })[0], h = d.heads.filter(function (x) { return x.id === id; })[0];
+  var others = d.heads.filter(function (x) { return x.id !== id && x.status === 'Active' && x.name !== 'Others'; }).map(function (x) { return { value: x.id, label: x.name }; });
+  dialog((h ? 'Change sub-head' : 'Add sub-head') + ', ' + d.name, '<label for="hName">Name</label><input id="hName" maxlength="60" value="' + esc(h ? h.name : '') + '">' + (h ? '<label for="hStatus">Status</label><select id="hStatus">' + options([{ value: 'Active', label: 'On' }, { value: 'Off', label: 'Off (hidden from the dropdown)' }], h.status) + '</select>' : '') +
+    (h && me.role === 'Admin' && others.length ? '<label for="hInto">Or merge this duplicate into</label><select id="hInto">' + options(others, '', 'Do not merge') + '</select><p class="note">Merging cannot be undone. Old records will show the other name.</p>' : ''), 'Save', function () {
+    var into = $('hInto') && $('hInto').value;
+    return (into ? call('mergeHead', { id: id, intoId: into }) : call('saveHead', { id: id || '', deptId: deptId, name: $('hName').value, status: h ? $('hStatus').value : 'Active' })).then(function () { $('dialog').close(); toast('Saved.'); return showMasters(); });
+  });
+}
+function departmentDialog(id) {
+  var d = masterData.departments.filter(function (x) { return x.id === id; })[0];
+  dialog(d ? 'Change department' : 'Add department', '<label for="dName">Name</label><input id="dName" maxlength="60" value="' + esc(d ? d.name : '') + '">' + (d ? '<label for="dStatus">Status</label><select id="dStatus">' + options(['Active', 'Closed'], d.status) + '</select>' : '<p class="note">Next, add its work heads here and give it a manager in Employees.</p>'), 'Save', function () {
+    return call('saveDepartment', { id: id || '', name: $('dName').value, status: d ? $('dStatus').value : 'Active' }).then(function () { $('dialog').close(); toast('Saved.'); return showMasters(); });
+  });
+}
+
+/* ---------- Settings ---------- */
+var raw = {};
+function showSettings() {
+  return load('settings', {}, function (r) {
+    raw = r;
+    var n = function (k, label, step) { return '<div><label for="s_' + k + '">' + label + '</label><input type="number" id="s_' + k + '" step="' + (step || 1) + '" min="0" value="' + esc(r[k]) + '"></div>'; };
+    var area = function (k, label, high) { return '<label for="s_' + k + '">' + label + '</label><textarea id="s_' + k + '" style="min-height:' + high + 'px">' + esc(r[k].split('|').map(function (x) { return k.indexOf('Slabs') > 0 ? x.replace(':', ' : ') : x; }).join('\n')) + '</textarea>'; };
+    $('main').innerHTML = '<h2>Settings</h2><div class="grid"><div class="card"><h3>Firm and office</h3><label for="s_FirmName">Firm name on salary slips</label><input id="s_FirmName" maxlength="80" value="' + esc(r.FirmName) + '"><label for="s_FirmAddress">Address on salary slips</label><input id="s_FirmAddress" maxlength="200" value="' + esc(r.FirmAddress) + '">' +
+      '<div class="two"><div><label for="s_OfficeStart">Office start</label><input type="time" id="s_OfficeStart" value="' + esc(r.OfficeStart) + '"></div><div><label for="s_OfficeEnd">Office end</label><input type="time" id="s_OfficeEnd" value="' + esc(r.OfficeEnd) + '"></div>' + n('GraceMinutes', 'Grace time (minutes)') + n('StandardHours', 'Standard hours a day', 0.5) + '</div>' + area('Places', 'Places of work, one per line', 120) + area('Holidays', 'Holidays, one per line: date, then name', 170) + '<p class="note">Saturdays and Sundays are always off. Work on a holiday is treated like weekend work.</p></div>' +
+      '<div class="card"><h3>Overtime and weekends</h3><div class="two">' + n('OvertimeAfter', 'Overtime counts from (minutes)') + n('MonthDays', 'Days for the hourly rate', 0.5) + n('OvertimeStaff', 'Staff overtime, times', 0.05) + n('OvertimeManager', 'Manager overtime, times', 0.05) + n('WeekendRate', 'Weekend work, times', 0.05) + n('WeekendLimit', 'Weekend days a month without approval') + '</div><p class="note">Hourly rate is monthly salary divided by these days and the standard hours a day.</p>' +
+      '<h3 style="margin-top:24px">Salary split</h3><div class="two">' + n('BasicPercent', 'Basic %', 0.5) + n('HraPercent', 'HRA %', 0.5) + '</div><p class="note">The rest is special allowance.</p>' +
+      '<h3 style="margin-top:24px">PF and ESI</h3><div class="two">' + n('PFRate', 'PF, employee and employer %', 0.01) + n('PFCeiling', 'PF wage ceiling (Rs)') + n('PFOtherRate', 'Employer EDLI and admin %', 0.01) + n('ESICeiling', 'ESI wage ceiling (Rs)') + n('ESIRate', 'ESI employee %', 0.01) + n('ESIEmployerRate', 'ESI employer %', 0.01) + '</div></div>' +
+      '<div class="card"><h3>Professional tax and TDS</h3>' + area('PTSlabs', 'Professional tax: half-yearly income up to : tax (Rs)', 170) + area('TaxSlabs', 'Income tax: yearly income up to : rate %', 200) + '<div class="two">' + n('StandardDeduction', 'Standard deduction (Rs)') + n('RebateLimit', 'No tax up to (Rs)') + n('CessPercent', 'Cess %', 0.5) + '</div></div></div>' +
+      '<div class="card"><button class="btn" style="margin-top:0" data-do="saveSettings">Save settings</button><p class="note">New rates apply to months that are not locked. Locked months and released salary slips stay as they are.</p></div>' +
+      (r.Demo ? '<div class="card"><h3>Restore sample data</h3><p>Puts back the original sample people, clients, work and payroll. Anything added during a demo is removed. The audit log is kept.</p><button class="btn out" data-do="reset">Restore sample data</button></div>' : '');
+  });
+}
+
+/* ---------- Attendance report ---------- */
+function filterValues() { return { from: $('rFrom').value, to: $('rTo').value, team: $('rTeam') ? $('rTeam').value : '', userId: $('rUser').value }; }
+function showReport(filter) {
+  filter = filter || { from: today.slice(0, 7) + '-01', to: today, team: '', userId: '' };
+  return load('report', filter, function (r) { report = r; drawReport(r); });
+}
+function drawReport(r) {
+  var admin = me.role === 'Admin';
+  var total = r.rows.reduce(function (t, x) { ['present', 'weekends', 'leave', 'absent', 'late', 'missed', 'hours', 'overtime'].forEach(function (k) { t[k] = (t[k] || 0) + x[k]; }); return t; }, { present: 0, weekends: 0, leave: 0, absent: 0, late: 0, missed: 0, hours: 0, overtime: 0 });
+  var teams = r.options.map(function (o) { return o.team; }).filter(function (t, i, a) { return a.indexOf(t) === i; });
+  var staff = r.options.filter(function (o) { return !r.team || o.team === r.team; }).map(function (o) { return { value: o.id, label: o.name }; });
+  var byTeam = admin && !r.team && !r.userId;
+  var bars = byTeam ? teams.map(function (t) {
+    var sum = r.rows.filter(function (x) { return x.team === t; }).reduce(function (a, x) { a.present += x.present; a.leave += x.leave; a.absent += x.absent; return a; }, { name: t, present: 0, leave: 0, absent: 0 });
+    sum.rate = rate(sum); return sum;
+  }) : r.rows.slice();
+  bars = bars.filter(function (b) { return b.rate !== null; }).sort(function (a, b) { return b.rate - a.rate; });
+  var preset = function (label, from, to) { return '<button class="btn small gray" data-do="period" data-from="' + from + '" data-to="' + to + '">' + label + '</button>'; };
+  var lastMonth = shift(today.slice(0, 7) + '-01', -1);
+  var monday = shift(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7));
+  $('main').innerHTML = '<h2>Reports</h2>' + reportChips('attendance') + '<div class="printonly"><p><b>' + day(r.from) + ' to ' + day(r.to) + '</b>. ' + esc(r.team || 'All departments') + '. Prepared by ' + esc(r.generatedBy) + ' on ' + dayTime(r.generatedAt) + '.</p></div>' +
+    '<div class="card noprint"><div class="filters"><div><label for="rFrom">From</label><input type="date" id="rFrom" value="' + r.from + '"></div><div><label for="rTo">To</label><input type="date" id="rTo" value="' + r.to + '"></div>' +
+    (admin ? '<div><label for="rTeam">Department</label><select id="rTeam">' + options(teams, r.team, 'All departments') + '</select></div>' : '') +
+    '<div><label for="rUser">Person</label><select id="rUser">' + options(staff, r.userId, 'Everyone') + '</select></div></div>' +
+    '<div class="actions" style="margin-top:16px">' + preset('Today', today, today) + preset('This week', monday, today) + preset('This month', today.slice(0, 7) + '-01', today) + preset('Last month', lastMonth.slice(0, 7) + '-01', lastMonth) + preset('Last 90 days', shift(today, -89), today) +
+    (admin ? '<button class="btn small" data-do="excel">Download Excel</button><button class="btn small" data-do="pdf">Download PDF</button>' : '') + '</div></div>' +
+    kpis([['Attendance', percent(rate(total))], ['Late arrivals', total.late], ['Absent days', total.absent], ['Leave days', total.leave], ['Hours worked', Math.round(total.hours).toLocaleString('en-IN')], ['Overtime hours', Math.round(total.overtime).toLocaleString('en-IN')], ['Missed check-outs', total.missed]]) +
+    '<div class="grid"><div class="card chart">' + trend(r.daily) + '</div><div class="card chart"><h3>Attendance % by ' + (byTeam ? 'department' : 'person') + '</h3>' +
+    (bars.map(function (b) { return '<div class="hbar" data-tip="' + esc(b.name + '\n' + b.present + ' present, ' + b.leave + ' leave, ' + b.absent + ' absent') + '"><span>' + esc(b.name) + '</span><div><i style="width:' + b.rate + '%"></i></div><span class="num">' + b.rate + '%</span></div>'; }).join('') || 'No working days in this period.') + '</div></div>' +
+    '<div class="card"><h3>Summary by person</h3>' + table([
+      ['ID', function (x) { return esc(x.id); }], ['Name', function (x) { return esc(x.name); }, 'nowrap head'], ['Department', function (x) { return esc(x.team); }]].concat(
+      SUMMARY.map(function (c) { return [c[0], function (x) { return c[2] ? x[c[1]].toFixed(1) : x[c[1]]; }, 'num']; }), [['Attendance', function (x) { return percent(x.rate); }, 'num']]), r.rows, 'No one matches these filters.',
+      '<tr class="total"><td></td><td class="head">Total</td><td></td>' + SUMMARY.map(function (c) { return '<td class="num" data-label="' + c[0] + '">' + (c[2] ? total[c[1]].toFixed(1) : total[c[1]]) + '</td>'; }).join('') + '<td class="num" data-label="Attendance">' + percent(rate(total)) + '</td></tr>') +
+    '<p class="note">Attendance % is days present divided by days present, on leave and absent, on working days. Late means after ' + clock('0000-00-00 ' + settings.officeStart) + ' plus ' + settings.graceMinutes + ' minutes. Overtime is hours above ' + settings.standardHours + ' in a day. Weekends and holidays are off, so work on them is shown separately. A missed check-out adds no hours. Anyone not in today is counted as absent only from tomorrow.</p></div>' +
+    '<div class="card noprint"><h3>Attendance records</h3>' + (r.recordCount > r.records.length ? '<p class="note" style="margin:0 0 10px">Showing the latest ' + r.records.length + ' of ' + r.recordCount + ' records.' + (admin ? ' The Excel file has all of them.' : ' Choose a shorter period to see earlier ones.') + '</p>' : '') + table(recordColumns(true), r.records, 'No attendance in this period.') + '</div>';
+  ['rFrom', 'rTo', 'rTeam', 'rUser'].forEach(function (id) { if ($(id)) $(id).onchange = function () { if (id === 'rTeam') $('rUser').value = ''; var f = filterValues(); if (f.from && f.to) { view++; showReport(f); } }; });
+}
+var SUMMARY = [['Present', 'present'], ['Weekend work', 'weekends'], ['Leave', 'leave'], ['Absent', 'absent'], ['Late', 'late'], ['Missed out', 'missed'], ['Hours', 'hours', true], ['Overtime', 'overtime', true]];
+/* One column per day, or per week when the period is longer than a month. */
+function trend(daily) {
+  var weekly = daily.length > 27, groups = [];
+  daily.forEach(function (d) {
+    var key = weekly ? shift(d.date, -((new Date(d.date + 'T00:00:00Z').getUTCDay() + 6) % 7)) : d.date;
+    var g = groups[groups.length - 1];
+    if (!g || g.key !== key) groups.push(g = { key: key, present: 0, leave: 0, absent: 0 });
+    g.present += d.present; g.leave += d.leave; g.absent += d.absent;
+  });
+  groups = groups.filter(function (g) { return rate(g) !== null; });
+  var title = '<h3>Attendance % by ' + (weekly ? 'week' : 'day') + '</h3>';
+  if (!groups.length) return title + 'No working days in this period.';
+  return title + '<div class="cols"><span class="axis" style="top:0">100%</span><span class="axis" style="top:50%">50%</span><span class="axis" style="top:100%">0%</span>' +
+    groups.map(function (g) { return '<div class="col" data-tip="' + esc((weekly ? 'Week of ' : weekday(g.key) + ', ') + day(g.key) + '\n' + rate(g) + '% attendance\n' + g.present + ' present, ' + g.leave + ' leave, ' + g.absent + ' absent') + '"><i style="height:' + rate(g) + '%"></i></div>'; }).join('') +
+    '</div><div class="ends"><span>' + day(groups[0].key) + '</span>' + (groups.length > 1 ? '<span>' + day(groups[groups.length - 1].key) + '</span>' : '') + '</div>';
+}
+function downloadExcel() {
+  return call('exportReport', Object.assign(filterValues(), { format: 'Excel' })).then(function (r) {
+    var head = SUMMARY.map(function (c) { return c[0]; });
+    saveFile('Attendance_MIS_' + r.from + '_to_' + r.to + '.xlsx', workbook([
+      { name: 'Summary', rows: [['Attendance report'], ['Period', day(r.from) + ' to ' + day(r.to)], ['Department', r.team || 'All departments'], ['Prepared', r.generatedBy + ', ' + dayTime(r.generatedAt)], [], ['ID', 'Name', 'Department', 'Role'].concat(head, ['Attendance %'])]
+        .concat(r.rows.map(function (x) { return [x.id, x.name, x.team, x.role].concat(SUMMARY.map(function (c) { return x[c[1]]; }), [x.rate === null ? '' : x.rate]); })), bold: [1, 6] },
+      { name: 'Attendance', rows: [['ID', 'Name', 'Department', 'Date', 'Check-in', 'Check-out', 'Hours', 'Place', 'Note', 'Status']].concat(r.records.map(function (x) { return [x.userId, x.name, x.team, day(x.date), clock(x.checkIn), x.checkOut ? clock(x.checkOut) : '', x.checkOut ? x.hours : '', x.place, x.task, x.status]; })), bold: [1] },
+      { name: 'Leave', rows: [['ID', 'Name', 'Type', 'From', 'To', 'Days', 'Reason', 'Status', 'Applied', 'Decided by', 'Decided', 'Note']].concat(r.leave.map(function (x) { return [x.userId, x.name, x.type, day(x.from), day(x.to), x.days, x.reason, x.status, dayTime(x.submittedAt), x.decidedBy, dayTime(x.decidedAt), x.note]; })), bold: [1] }
+    ]));
+    toast('Excel file downloaded.');
+  });
+}
+
+/* ---------- Excel file writer: a real .xlsx, with no outside library ---------- */
+function workbook(sheets) {
+  var web = 'http:' + '/' + '/schemas.openxmlformats.org/';
+  var main = web + 'spreadsheetml/2006/main', rel = web + 'officeDocument/2006/relationships', pack = web + 'package/2006/';
+  var top = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  var column = function (n) { return (n > 25 ? String.fromCharCode(64 + Math.floor(n / 26)) : '') + String.fromCharCode(65 + n % 26); };
+  var files = [
+    ['[Content_Types].xml', top + '<Types xmlns="' + pack + 'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>'],
+    ['_rels/.rels', top + '<Relationships xmlns="' + pack + 'relationships"><Relationship Id="rId1" Type="' + rel + '/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', top + '<workbook xmlns="' + main + '" xmlns:r="' + rel + '"><sheets>' + sheets.map(function (s, i) { return '<sheet name="' + s.name + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', top + '<Relationships xmlns="' + pack + 'relationships">' + sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="' + rel + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + rel + '/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', top + '<styleSheet xmlns="' + main + '"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf xfId="0"/><xf xfId="0" fontId="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>']
+  ];
+  sheets.forEach(function (s, i) {
+    var widths = [];
+    s.rows.forEach(function (row) { if (row.length > 2) row.forEach(function (v, c) { widths[c] = Math.min(45, Math.max(widths[c] || 8, String(v).length + 2)); }); });
+    files.push(['xl/worksheets/sheet' + (i + 1) + '.xml', top + '<worksheet xmlns="' + main + '"><cols>' + widths.map(function (w, c) { return '<col min="' + (c + 1) + '" max="' + (c + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols><sheetData>' + s.rows.map(function (row, r) {
+      return '<row r="' + (r + 1) + '">' + row.map(function (v, c) {
+        var at = ' r="' + column(c) + (r + 1) + '"' + (s.bold.indexOf(r + 1) >= 0 ? ' s="1"' : '');
+        return typeof v === 'number' ? '<c' + at + '><v>' + v + '</v></c>' : '<c' + at + ' t="inlineStr"><is><t xml:space="preserve">' + esc(v) + '</t></is></c>';
+      }).join('') + '</row>';
+    }).join('') + '</sheetData></worksheet>']);
+  });
+  return zip(files);
+}
+function zip(files) {
+  var crcTable = [];
+  for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcTable[n] = c >>> 0; }
+  var encoder = new TextEncoder(), parts = [], directory = [], offset = 0;
+  var record = function (fields) { /* pairs of [size, value], little-endian */
+    var bytes = []; fields.forEach(function (f) { for (var i = 0; i < f[0]; i++) bytes.push(f[1] >>> (8 * i) & 255); }); return new Uint8Array(bytes);
+  };
+  files.forEach(function (f) {
+    var name = encoder.encode(f[0]), body = encoder.encode(f[1]), crc = 0xFFFFFFFF;
+    for (var i = 0; i < body.length; i++) crc = crcTable[(crc ^ body[i]) & 255] ^ (crc >>> 8);
+    crc = (crc ^ 0xFFFFFFFF) >>> 0;
+    var common = [[2, 20], [2, 2048], [2, 0], [2, 0], [2, 33], [4, crc], [4, body.length], [4, body.length], [2, name.length], [2, 0]];
+    parts.push(record([[4, 0x04034b50]].concat(common)), name, body);
+    directory.push(record([[4, 0x02014b50], [2, 20]].concat(common, [[2, 0], [2, 0], [2, 0], [4, 0], [4, offset]])), name);
+    offset += 30 + name.length + body.length;
+  });
+  var size = directory.reduce(function (sum, d) { return sum + d.length; }, 0);
+  return new Blob(parts.concat(directory, [record([[4, 0x06054b50], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, size], [4, offset], [2, 0]])]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+function saveFile(name, blob) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); }
+
+/* ---------- Employees ---------- */
+function showUsers() {
+  return load('users', {}, function (r) {
+    people = r.users; teams = r.teams;
+    var names = {}; people.forEach(function (u) { names[u.id] = u.name; });
+    var draw = function () {
+      var q = $('uSearch').value.toLowerCase(), role = $('uRole').value;
+      var list = people.filter(function (u) { return (!role || u.role === role) && (u.id + ' ' + u.name + ' ' + u.team + ' ' + u.designation).toLowerCase().indexOf(q) >= 0; });
+      $('uList').innerHTML = table([['ID', function (u) { return esc(u.id); }], ['Name', function (u) { return esc(u.name); }, 'nowrap head'], ['Role', function (u) { return esc(u.role); }], ['Department', function (u) { return esc(u.team); }], ['Designation', function (u) { return esc(u.designation); }],
+        ['Reports to', function (u) { return esc(names[u.managerId] || (u.role === 'Manager' ? 'Admin' : '-')); }], ['Salary', function (u) { return u.salary ? inr(u.salary) : '-'; }, 'num'], ['Status', function (u) { return badge(u.status); }],
+        ['', function (u) { return '<button class="btn small" data-do="salary" data-id="' + esc(u.id) + '">Salary</button><button class="btn small gray" data-do="editUser" data-id="' + esc(u.id) + '">Edit</button>' + (u.id === me.id ? '' : '<button class="btn small gray" data-do="resetPassword" data-id="' + esc(u.id) + '">Reset password</button>'); }, 'full btns']], list, 'No one matches.');
+    };
+    $('main').innerHTML = '<h2>Employees</h2><div class="card"><div class="filters" style="margin-bottom:12px"><div><label for="uSearch">Search</label><input id="uSearch" placeholder="Name, ID or department"></div><div><label for="uRole">Role</label><select id="uRole">' + options(['Admin', 'Manager', 'Staff'], '', 'All roles') + '</select></div><button class="btn" style="margin:0" data-do="editUser">Add employee</button></div><div id="uList"></div></div>';
+    $('uSearch').oninput = draw; $('uRole').onchange = draw; draw();
+  });
+}
+function userDialog(id) {
+  var u = people.filter(function (x) { return x.id === id; })[0] || { name: '', role: 'Staff', team: teams[0], managerId: '', designation: '', status: 'Active', joinDate: today };
+  var managers = people.filter(function (x) { return x.role === 'Manager' && x.status === 'Active' && x.id !== id; }).map(function (m) { return { value: m.id, label: m.name + ', ' + m.team }; });
+  dialog((id ? 'Edit ' + id : 'Add employee'), '<label for="eName">Name</label><input id="eName" maxlength="80" value="' + esc(u.name) + '"><label for="eTitle">Designation</label><input id="eTitle" maxlength="80" value="' + esc(u.designation) + '">' +
+    '<label for="eRole">Role</label><select id="eRole">' + options(['Staff', 'Manager', 'Admin'], u.role) + '</select><div id="eManagerBox"><label for="eManager">Manager (sets the department)</label><select id="eManager">' + options(managers, u.managerId, 'Select a manager') + '</select></div>' +
+    '<div id="eTeamBox"><label for="eTeam">Department</label><select id="eTeam">' + options(teams, u.team) + '</select></div><label for="eJoin">Joining date</label><input type="date" id="eJoin" value="' + u.joinDate + '">' +
+    (id ? '<label for="eStatus">Status</label><select id="eStatus">' + options(['Active', 'Inactive'], u.status) + '</select>' : '<label for="eSalary">Monthly salary (Rs)</label><input type="number" id="eSalary" min="1"><p class="note">Not needed for an admin who is a partner.</p>'), 'Save', function () {
+    return call('saveUser', { id: id || '', name: $('eName').value, designation: $('eTitle').value, role: $('eRole').value, managerId: $('eManager').value, team: $('eTeam').value, joinDate: $('eJoin').value, status: id ? $('eStatus').value : 'Active', salary: id ? '' : $('eSalary').value })
+      .then(function (r) { $('dialog').close(); open('users'); if (r.temporaryPassword) secretDialog(r); else toast('Saved.'); });
+  });
+  var roleChanged = function () { var staff = $('eRole').value === 'Staff'; $('eManagerBox').classList.toggle('hide', !staff); $('eTeamBox').classList.toggle('hide', staff); };
+  $('eRole').onchange = roleChanged; roleChanged();
+}
+function secretDialog(r) {
+  dialog('Temporary password for ' + r.id, '<div class="secret">' + esc(r.temporaryPassword) + '</div><p class="note">Give this to the person privately. It is shown only once, and they must change it when they first sign in.</p>', 'Done', function () { $('dialog').close(); return Promise.resolve(); }, true);
+}
+
+/* ---------- Audit log ---------- */
+function showAudit() {
+  return load('auditLog', {}, function (r) {
+    $('main').innerHTML = '<h2>Audit Log</h2><div class="card"><label for="aSearch" style="margin-top:0">Search the latest ' + r.entries.length + ' entries</label><input id="aSearch" placeholder="Name, action or details" style="max-width:380px;margin-bottom:14px"><div id="aList"></div></div>';
+    var draw = function () {
+      var q = $('aSearch').value.toLowerCase();
+      $('aList').innerHTML = table([['Time', function (x) { return dayTime(x.time); }, 'nowrap'], ['User', function (x) { return esc(x.name + (x.id ? ' (' + x.id + ')' : '')); }], ['Action', function (x) { return esc(x.action); }, 'head'], ['Item', function (x) { return esc(x.target); }], ['Details', function (x) { return esc(x.details); }, 'full']],
+        r.entries.filter(function (x) { return (x.name + ' ' + x.id + ' ' + x.action + ' ' + x.target + ' ' + x.details).toLowerCase().indexOf(q) >= 0; }), 'No entries.');
+    };
+    $('aSearch').oninput = draw; draw();
+  });
+}
+
+/* ---------- Dialogs ---------- */
+function dialog(title, body, action, submit, locked) {
+  var d = $('dialog');
+  d.innerHTML = '<form><h2>' + esc(title) + '</h2>' + body + '<div class="error" id="dialogError" role="alert"></div><div class="actions"><button class="btn" id="dialogOk">' + esc(action) + '</button>' + (locked ? '' : '<button type="button" class="btn gray" id="dialogCancel">Cancel</button>') + '</div></form>';
+  d.oncancel = function (e) { if (locked) e.preventDefault(); };
+  if (!locked) $('dialogCancel').onclick = function () { d.close(); };
+  d.querySelector('form').onsubmit = function (e) { e.preventDefault(); $('dialogError').textContent = ''; busy($('dialogOk'), submit); };
+  if (!d.open) d.showModal();
+}
+function passwordDialog(forced) {
+  dialog(forced ? 'Choose your own password' : 'Change password', '<label for="pOld">Current password</label><div class="peek"><input type="password" id="pOld" autocomplete="current-password">' + EYE + '</div><label for="pNew">New password (at least 8 characters)</label><div class="peek"><input type="password" id="pNew" autocomplete="new-password">' + EYE + '</div><label for="pAgain">New password again</label><div class="peek"><input type="password" id="pAgain" autocomplete="new-password">' + EYE + '</div>', 'Change password', function () {
+    if ($('pNew').value !== $('pAgain').value) return Promise.reject(new Error('The two new passwords do not match.'));
+    return call('changePassword', { current: $('pOld').value, next: $('pNew').value }).then(function () { $('dialog').close(); toast('Password changed.'); if (forced) { me.mustChange = false; begin(); } });
+  }, forced);
+}
+
+/* ---------- Buttons ---------- */
+var ACTIONS = {
+  more: function () {
+    var d = $('dialog');
+    d.innerHTML = '<h2>More</h2><div class="menu">' + MENUS[me.role].slice(4).map(function (t, i) { return '<button data-tab="' + t + '"' + (i ? '' : ' class="phoneonly"') + '>' + icon(t) + TABS[t][0] + '</button>'; }).join('') + '</div><button class="btn gray wide" data-do="close">Close</button>';
+    d.oncancel = null; d.showModal();
+    return Promise.resolve();
+  },
+  /* Shows or hides what is typed in one password box. */
+  peek: function (b) {
+    var box = b.previousElementSibling, show = box.type === 'password', label = show ? 'Hide password' : 'Show password';
+    box.type = show ? 'text' : 'password'; b.setAttribute('aria-pressed', show); b.setAttribute('aria-label', label); b.title = label;
+    return Promise.resolve();
+  },
+  close: function () { $('dialog').close(); return Promise.resolve(); },
+  place: function (b) {
+    $('place').value = b.dataset.place;
+    document.querySelectorAll('.chips button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    return Promise.resolve();
+  },
+  month: function (b) {
+    if (tab === 'attendance') return showAttendance(b.dataset.month);
+    shownMonth = b.dataset.month; drawCalendar();
+    return Promise.resolve();
+  },
+  password: function () { passwordDialog(false); return Promise.resolve(); },
+  logout: function () { return call('logout').catch(function () {}).then(function () { signedOut(''); }); },
+  checkIn: function () { return call('checkIn', { place: $('place').value }).then(function (r) { toast('Checked in at ' + clock(r.time) + '.'); return showAttendance(); }); },
+  checkOut: function () { return call('checkOut', { task: $('task').value }).then(function (r) { toast('Checked out at ' + clock(r.time) + '.'); return showAttendance(); }); },
+  applyLeave: function () { return call('applyLeave', { type: $('lType').value, from: $('lFrom').value, to: $('lTo').value, reason: $('lReason').value }).then(function () { toast('Leave request sent.'); return showLeave(); }); },
+  cancelLeave: function (b) { return call('cancelLeave', { id: b.dataset.id }).then(function () { toast('Leave cancelled.'); return tab === 'approvals' ? showApprovals() : showLeave(); }); },
+  decide: function (b) { return call('decideLeave', { id: b.dataset.id, decision: b.dataset.decision, note: $('note_' + b.dataset.id).value }).then(function () { toast('Leave ' + b.dataset.decision.toLowerCase() + '.'); return showApprovals(); }); },
+  period: function (b) { var f = filterValues(); f.from = b.dataset.from; f.to = b.dataset.to; view++; return showReport(f); },
+  excel: downloadExcel,
+  pdf: function () { return call('exportReport', Object.assign(filterValues(), { format: 'PDF' })).then(function () { window.print(); }); },
+  editUser: function (b) { userDialog(b.dataset.id); return Promise.resolve(); },
+  resetPassword: function (b) {
+    dialog('Reset password for ' + b.dataset.id + '?', '<p>Their current password will stop working at once.</p>', 'Reset password', function () { return call('resetPassword', { id: b.dataset.id }).then(secretDialog); });
+    return Promise.resolve();
+  },
+  saveSettings: function () {
+    var sent = {};
+    Object.keys(raw).forEach(function (k) { var x = $('s_' + k); if (x) sent[k] = x.tagName === 'TEXTAREA' ? x.value.split('\n') : x.value; });
+    return call('saveSettings', sent).then(function (s) { settings = s; toast('Settings saved.'); return showSettings(); });
+  },
+  week: function (b) { return showTimesheet(b.dataset.date); },
+  saveEntry: function () {
+    var pick = $('tWork').value, sent = { id: editing || '', workId: pick.charAt(0) === 'w' ? pick.slice(2) : '', headId: pick.charAt(0) === 'h' ? pick.slice(2) : '', date: $('tDate').value, from: $('tFrom').value, to: $('tTo').value, note: $('tNote').value, reason: $('tReason').value };
+    $('tError').textContent = '';
+    return call('saveEntry', sent).then(function () { toast(editing ? 'Entry changed.' : 'Time added.'); return showTimesheet(sent.date).then(function () { if (sent.date !== $('tDate').value) { $('tDate').value = sent.date; $('tFrom').value = sent.to; } }); })
+      .catch(function (e) { if (e.code === 'REASON') { $('tReasonBox').classList.remove('hide'); $('tReason').focus(); } if ($('tError')) $('tError').textContent = e.message; });
+  },
+  editEntry: function (b) {
+    var e = findEntry(b.dataset.id), pick = e.workId ? 'w:' + e.workId : 'h:' + e.headId;
+    editing = e.id;
+    if (!Array.prototype.some.call($('tWork').options, function (o) { return o.value === pick; })) $('tWork').add(new Option(e.client + ', ' + e.head, pick));
+    $('tWork').value = pick; $('tDate').value = e.date; $('tFrom').value = e.from.slice(11, 16); $('tTo').value = e.to.slice(11, 16); $('tNote').value = e.note; $('tReason').value = e.reason; $('tReasonBox').classList.toggle('hide', !e.reason);
+    $('entryTitle').textContent = 'Change time entry'; $('tSave').textContent = 'Save change'; $('tStop').classList.remove('hide'); $('tError').textContent = ''; showTimesheet.hint();
+    $('entryCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return Promise.resolve();
+  },
+  stopEdit: function () { return showTimesheet(); },
+  deleteEntry: function (b) { return call('deleteEntry', { id: b.dataset.id }).then(function () { toast('Entry deleted.'); return showTimesheet(); }); },
+  submitWeek: function () { return call('submitWeek', { week: sheetWeek.week }).then(function (r) { toast(r.count + ' entries sent for approval.'); return showTimesheet(); }); },
+  askWeekend: function () {
+    dialog('Request weekend work', '<label for="qDate">Date</label><input type="date" id="qDate" min="' + today + '"><label for="qReason">Reason</label><textarea id="qReason" maxlength="300"></textarea><p class="note">Needed only after ' + settings.weekendLimit + ' weekend or holiday days in the same month.</p>', 'Send request', function () {
+      return call('requestWeekend', { date: $('qDate').value, reason: $('qReason').value }).then(function () { $('dialog').close(); toast('Request sent.'); return showAttendance(); });
+    });
+    return Promise.resolve();
+  },
+  cancelWeekend: function (b) { return call('cancelWeekend', { id: b.dataset.id }).then(function () { toast('Request cancelled.'); return showAttendance(); }); },
+  decideWeekend: function (b) { return call('decideWeekend', { id: b.dataset.id, decision: b.dataset.decision, note: $('note_' + b.dataset.id).value }).then(function (r) { toast(r.status === 'Pending admin' ? 'Approved. It now goes to the admin.' : r.status + '.'); return showApprovals(); }); },
+  approvalView: function (b) { approvalView = b.dataset.value; return showApprovals(); },
+  approveWeek: function (b) { var t = approvalData.timesheets[b.dataset.index]; return call('decideTimesheet', { userId: t.userId, decision: 'Approved', ids: t.entries.map(function (e) { return e.id; }) }).then(function () { toast('Timesheet of ' + t.name + ' approved.'); return showApprovals(); }); },
+  returnWeek: function (b) {
+    var t = approvalData.timesheets[b.dataset.index];
+    dialog('Return timesheet of ' + t.name, '<label for="vNote">What needs to be corrected?</label><textarea id="vNote" maxlength="300"></textarea>', 'Return', function () { return call('decideTimesheet', { userId: t.userId, decision: 'Returned', note: $('vNote').value, ids: t.entries.map(function (e) { return e.id; }) }).then(function () { $('dialog').close(); toast('Returned.'); return showApprovals(); }); });
+    return Promise.resolve();
+  },
+  workView: function (b) { workView = b.dataset.value; drawWork(); return Promise.resolve(); },
+  editWork: function (b) { workDialog(b.dataset.id); return Promise.resolve(); },
+  transferWork: function (b) { transferDialog(b.dataset.id); return Promise.resolve(); },
+  acceptTransfer: function (b) { return call('answerTransfer', { id: b.dataset.id, accept: true }).then(function () { toast('Accepted. Now assign it to your staff.'); return showWork(); }); },
+  returnTransfer: function (b) {
+    dialog('Return this work', '<label for="vNote">Reason</label><textarea id="vNote" maxlength="300"></textarea>', 'Return', function () { return call('answerTransfer', { id: b.dataset.id, note: $('vNote').value }).then(function () { $('dialog').close(); toast('Returned.'); return showWork(); }); });
+    return Promise.resolve();
+  },
+  completeWork: function (b) { return call('setWorkStatus', { id: b.dataset.id, status: 'Completed' }).then(function () { toast('Marked as completed.'); return showWork(); }); },
+  reopenWork: function (b) { return call('setWorkStatus', { id: b.dataset.id, status: 'In progress' }).then(function () { toast('Reopened.'); return showWork(); }); },
+  cancelWork: function (b) {
+    dialog('Cancel this work?', '<p>It will move to the completed list as cancelled.</p>', 'Cancel work', function () { return call('setWorkStatus', { id: b.dataset.id, status: 'Cancelled' }).then(function () { $('dialog').close(); toast('Work cancelled.'); return showWork(); }); });
+    $('dialogCancel').textContent = 'Go back';
+    return Promise.resolve();
+  },
+  slip: function (b) { slipDialog(findSlip(b)); return Promise.resolve(); },
+  slipPdf: function (b) { var x = findSlip(b); saveFile('Salary_slip_' + x.UserID + '_' + x.Month + '.pdf', slipsPdf([x])); toast('Salary slip downloaded.'); return Promise.resolve(); },
+  reportTab: function (b) { view++; return b.dataset.value === 'time' ? showTimeReport() : showReport(); },
+  timePeriod: function (b) { usePeriod(b.dataset.value); view++; return showTimeReport(); },
+  column: function (b) { var v = b.dataset.value, i = timeColumns.indexOf(v); if (i >= 0) timeColumns.splice(i, 1); else timeColumns.push(v); drawTimeReport.open = true; drawTimeReport(); return Promise.resolve(); },
+  timeExcel: timeExcel, timePdf: timePdf,
+  saveReport: function () {
+    dialog('Save this report', '<label for="vName">Name</label><input id="vName" maxlength="60" placeholder="Client cost, last month"><p class="note">Keeps the grouping, filters and columns. A period such as Last month moves with the calendar.</p>', 'Save', function () { return call('saveReport', { name: $('vName').value, setup: Object.assign({}, timeSetup, { columns: timeColumns }) }).then(function () { $('dialog').close(); toast('Report saved.'); return showTimeReport(); }); });
+    return Promise.resolve();
+  },
+  openReport: function (b) {
+    var s = timeData.saved.filter(function (v) { return v.id === b.dataset.id; })[0].setup;
+    timeSetup = { groups: s.groups, ownTime: s.ownTime, filters: s.filters, from: s.from, to: s.to, period: s.period }; timeColumns = s.columns.length ? s.columns : null;
+    if (s.period && periodDates(s.period)) usePeriod(s.period);
+    view++; return showTimeReport();
+  },
+  deleteReport: function (b) { return call('deleteReport', { id: b.dataset.id }).then(function () { toast('Saved report deleted.'); return showTimeReport(); }); },
+  payMonth: function (b) { return showPayroll(b.dataset.month); },
+  payExcel: payExcel,
+  allSlips: function () { return call('exportPayroll', { month: payData.month, format: 'PDF' }).then(function () { saveFile('Salary_slips_' + payData.month + '.pdf', slipsPdf(slips)); toast('PDF downloaded.'); }); },
+  addAdjustment: function () { return call('saveAdjustment', { month: payData.month, userId: $('jWho').value, type: $('jType').value, amount: $('jAmount').value, note: $('jNote').value }).then(function () { toast('Added.'); return showPayroll(payData.month); }); },
+  dropAdjustment: function (b) { return call('deleteAdjustment', { id: b.dataset.id }).then(function () { toast('Removed.'); return showPayroll(payData.month); }); },
+  markUnpaid: function (b) { return call('markUnpaid', { userId: b.dataset.id, date: b.dataset.date }).then(function () { toast('Marked unpaid.'); return showPayroll(payData.month); }); },
+  undoUnpaid: function (b) { return call('cancelLeave', { id: b.dataset.id }).then(function () { toast('Undone.'); return showPayroll(payData.month); }); },
+  lockPayroll: function () {
+    var net = slips.reduce(function (t, x) { return t + x.Net; }, 0);
+    dialog('Lock ' + monthName(payData.month) + '?', '<div class="big">' + inr(net) + '</div><p>Net pay for ' + slips.length + ' employees.</p>' + (payData.warnings.length ? '<div class="warnline">There are ' + payData.warnings.length + ' warnings on this page. Please check them first.</div>' : '') + '<p>Slips go to all employees. A locked month cannot be opened again. Corrections go into the next month.</p>', 'Lock and release', function () {
+      return call('lockPayroll', { month: payData.month, net: net }).then(function (r) { $('dialog').close(); toast(r.count + ' salary slips released.'); return showPayroll(payData.month); });
+    });
+    return Promise.resolve();
+  },
+  salary: function (b) { return salaryDialog(b.dataset.id); },
+  masterView: function (b) { masterView = b.dataset.value; drawMasters(); return Promise.resolve(); },
+  editClient: function (b) { clientDialog(b.dataset.id); return Promise.resolve(); },
+  editHead: function (b) { headDialog(b.dataset.id, b.dataset.dept); return Promise.resolve(); },
+  editDepartment: function (b) { departmentDialog(b.dataset.id); return Promise.resolve(); },
+  saveYear: function (b) { return call('saveYear', { year: b.dataset.year || $('nYear').value }).then(function () { return call('me'); }).then(function (r) { years = r.years; toast('Saved.'); return showMasters(); }); },
+  reset: function () {
+    dialog('Restore sample data?', '<p>All changes made since the last restore will be removed.</p><label for="rConfirm">Type RESET to confirm</label><input id="rConfirm" autocomplete="off">', 'Restore', function () {
+      return call('resetDemo', { confirm: $('rConfirm').value }).then(function () { return call('me'); }).then(function (r) { $('dialog').close(); start(r); toast('Sample data restored.'); });
+    });
+    return Promise.resolve();
+  }
+};
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.tab) { $('dialog').close(); open(b.dataset.tab); }
+  else if (b.dataset.do) busy(b, function () { return ACTIONS[b.dataset.do](b); });
+});
+document.addEventListener('input', function (e) { if (e.target.id === 'place') document.querySelectorAll('.chips button').forEach(function (x) { x.classList.toggle('on', x.dataset.place === e.target.value); }); });
+document.addEventListener('mousemove', function (e) {
+  var t = e.target.closest && e.target.closest('[data-tip]'), tip = $('tip');
+  if (!t) { tip.style.display = 'none'; return; }
+  tip.textContent = t.dataset.tip; tip.style.display = 'block';
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 10) + 'px';
+});
+
+try { token = sessionStorage.getItem('timesheet_token') || ''; } catch (e) { token = ''; }
+if (token) call('me').then(start).catch(function () { signedOut(''); }); else showLogin('');
+})();
+</script></body></html>
