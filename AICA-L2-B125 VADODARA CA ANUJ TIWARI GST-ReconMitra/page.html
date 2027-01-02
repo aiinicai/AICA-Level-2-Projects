@@ -1,0 +1,229 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>GST ReconMitra</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--sidebar-bg:#0F172A;--sidebar-item-active:#0D9488;--sidebar-item-hover:#115E59;
+--btn-primary-bg:#0F766E;--btn-primary-hover:#0D9488;--btn-primary-text:#FFFFFF;--btn-secondary-border:#CBD5E1;--btn-secondary-text:#475569;
+--page-bg:#F8FAFC;--text-main:#0F172A;--text-muted:#475569;--input-border:#CBD5E1;--input-focus:#0D9488;
+--table-border:#E2E8F0;--table-row-line:#F1F5F9;--table-th-bg:#F1F5F9;--table-th-text:#475569;--table-section-row:#E2E8F0;--table-row-zebra:#F8FAFC;
+--alert-warn-bg:#FEF3C7;--alert-warn-text:#92400E;--alert-warn-border:#FCD34D;--alert-success-bg:#D1FAE5}
+
+*{box-sizing:border-box}body{margin:0;display:flex;min-height:100vh;font:14px "Segoe UI",system-ui,sans-serif;background:var(--page-bg);color:var(--text-main)}
+nav{width:232px;flex:none;background:var(--sidebar-bg);color:#fff;padding:24px 16px}nav b{display:block;font-size:18px;margin:0 8px 24px}
+nav button{display:block;width:100%;text-align:left;background:none;color:#fff;border:0;border-radius:8px}nav button.on{background:var(--sidebar-item-active);font-weight:600}
+main{flex:1;min-width:0;padding:32px;max-width:1100px}h1{font-size:24px;margin:0 0 16px}h2{font-size:15px;margin:24px 0 8px}
+button,select,input{font:inherit;min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--input-border);background:#fff}button{cursor:pointer}
+button.go{background:var(--btn-primary-bg);border:0;color:#fff;font-weight:600}button:disabled{opacity:.6;cursor:wait}
+.box{background:#fff;border:1px solid var(--table-border);border-radius:10px;overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:8px 16px;border-bottom:1px solid var(--table-row-line);text-align:left;vertical-align:middle}th{background:var(--table-th-bg);color:var(--table-th-text);font-size:12px}
+.amount-cell{text-align:right;font-family:"Segoe UI",-apple-system,sans-serif;font-variant-numeric:tabular-nums;font-feature-settings:"tnum";font-weight:500;white-space:nowrap}th.amount-cell{font-weight:700}.nowrap{white-space:nowrap}.w-text{min-width:190px}.msg{padding:12px 16px;border-radius:8px;margin:12px 0;border:1px solid}
+.warn{background:var(--alert-warn-bg);border-color:var(--alert-warn-border);color:var(--alert-warn-text)}.good{background:var(--alert-success-bg);border-color:#9fd3b4;color:#14532d}.err{background:#fdecea;border-color:#f1b0aa;color:#8a1c12}
+.row{display:flex;gap:12px;justify-content:space-between;margin-top:16px;flex-wrap:wrap}.chk{display:inline-flex;gap:8px;align-items:center;min-height:44px}.chk input{min-height:0;width:18px;height:18px}
+textarea{font:13px Consolas,monospace;padding:8px;border:1px solid var(--input-border);border-radius:8px;margin-top:8px}
+tr.sec td{font-weight:600;background:var(--table-section-row)}
+table td.diff,tbody tr:nth-child(even):not(.sec) td.diff,tr.sec td.diff{background:#F8CBAD;color:#8a1c12;font-weight:600}
+tbody tr:nth-child(even):not(.sec) td{background:var(--table-row-zebra)}
+button:not(.go){border-color:var(--btn-secondary-border);color:var(--btn-secondary-text)}
+nav button:not(.go){color:#fff}nav button:not(.on):hover{background:var(--sidebar-item-hover)}
+button.go{color:var(--btn-primary-text)}button.go:hover:not(:disabled){background:var(--btn-primary-hover)}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--input-focus);outline-offset:2px}
+</style></head><body>
+<nav><b>GST ReconMitra</b><div style="font-size:12px;opacity:.75;margin:-6px 0 14px;padding:0 8px">Tally to GSTR-9 reconciliation</div><button id="n-files">Choose files</button><button id="n-sales">Sales reconciliation</button><button id="n-itc">Input tax credit</button><button id="n-annual">GSTR-9 / 9C draft</button><button id="n-ask">Ask AI (masked)</button></nav>
+<main><h1 id="title"></h1><div id="msg"></div><div id="view"></div></main>
+<script>
+const TOKEN="__TOKEN__";
+// every file is listed once; "use" says which reconciliation reads it: S sales, I input credit, SI both
+const GROUPS=[['Tally data',[
+ {k:'daybook',t:'Tally Day Book XML for the full year',a:'.xml,.zip',use:'SI'},
+ {k:'master',t:'Tally Masters XML (for groups and opening balances)',a:'.xml,.zip',use:'SI'},
+ {k:'sales',t:'Sales register',a:'.xlsx',use:'S'},
+ {k:'purchase',t:'Purchase register',a:'.xlsx',use:'I'},
+ {k:'ledgers',t:'ITC ledgers (input, pending, reversal)',a:'.xlsx',use:'I'},
+ {k:'journal',t:'Journal register (asset and other sales; input check)',a:'.xlsx',use:'SI'},
+ {k:'creditnotes',t:'Credit note register',a:'.xlsx',use:'SI',flag:'nocn',fl:'No credit notes'},
+ {k:'debitnotes',t:'Debit note register',a:'.xlsx',use:'SI',flag:'nodn',fl:'No debit notes'}]],
+['GST portal',[
+ {k:'gstr3b',t:'Annual GSTR-3B',a:'.pdf',use:'SI'},
+ {k:'monthwise',t:'Month-wise GSTR-3B',a:'.xlsx',use:'SI'},
+ {k:'gstr1',t:'Annual GSTR-1',a:'.pdf',use:'S'},
+ {k:'gstr1m',t:'Month-wise GSTR-1 (needed if annual figures differ)',a:'.xlsx',use:'S'},
+ {k:'gstr1json',t:'Filed GSTR-1 JSON, one per month (only for invoice-level check)',a:'.json,.zip',use:'S',many:true}]]];
+const SLOTS=GROUPS.flatMap(g=>g[1]);
+const shared={files:{},flags:{}};const state={sales:{},itc:{}};let mod='sales';
+let tally='daybook';
+const XML=['daybook','master'],EXCEL=['sales','journal','creditnotes','debitnotes','ledgers','purchase'];
+const inUse=k=>!(tally=='daybook'?EXCEL:XML).includes(k);
+const code={sales:'S',itc:'I'},title={sales:'Sales reconciliation',itc:'Input tax credit reconciliation'};
+const needed=m=>[...(tally=='daybook'?['daybook']:m=='sales'?['sales']:['ledgers','purchase']),...(m=='sales'?['gstr1']:[]),'gstr3b','monthwise'];
+const missing=m=>needed(m).filter(k=>!shared.files[k]).map(k=>SLOTS.find(x=>x.k==k).t);
+const changed=()=>{for(const m in state)state[m]={};Object.assign(ask,{include:{},masked:'',codes:[],reply:'',restored:''})};
+const $=id=>document.getElementById(id);
+function el(tag,attrs={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k.startsWith('on'))e[k]=v;else if(k in e)e[k]=v;else e.setAttribute(k,v)}e.append(...kids);return e}
+let tick;
+const say=(t,c)=>{clearInterval(tick);const d=t?el('div',{className:'msg '+c},t):'',wait=/please wait/i.test(t||'');
+ if(wait){const from=Date.now(),n=el('b',{},' 0 seconds');d.append(n);tick=setInterval(()=>{const x=Math.floor((Date.now()-from)/1000);n.textContent=' '+x+(x==1?' second':' seconds')},500)}
+ const m=$('msg');m.style.position=wait?'sticky':'';m.style.top='0';m.style.zIndex=5;m.replaceChildren(d)};   // stays in view while the tool works
+const box=t=>el('div',{className:'box'},t);
+const packed=new WeakMap();
+async function pack(f){ // a large XML file is compressed here, so it can be chosen as exported
+ if(!/\.xml$/i.test(f.name)||!window.CompressionStream)return f;
+ if(!packed.has(f))packed.set(f,await new Response(f.stream().pipeThrough(new CompressionStream('gzip'))).blob());
+ return packed.get(f)}
+const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(f)});
+async function send(path,extra){const files={};for(const[k,v]of Object.entries(shared.files)){if(!inUse(k)||!SLOTS.find(x=>x.k==k).use.includes(code[mod]))continue;const many=Array.isArray(v);for(const[i,f]of (many?v:[v]).entries())files[many?k+i:k]={name:f.name,data:await b64(await pack(f))}}
+ const r=await fetch(path,{method:'POST',headers:{'X-Token':TOKEN},body:JSON.stringify({mod,files,...extra})});const j=await r.json();if(!r.ok)throw new Error(j.error||'Request failed. Refresh this page.');return j}
+async function busy(btn,fn){btn.disabled=true;say('Working, please wait...','good');try{await fn()}catch(e){btn.disabled=false;say(e.message,'err')}}
+const TABS=['files','sales','itc','annual','ask'];
+const tab=(id,heading)=>{for(const k of TABS)$('n-'+k).className=k==id?'on':'';$('title').textContent=heading;say('')};
+async function start(m,btn){mod=m;tab(m,title[m]);
+ const miss=missing(m);if(miss.length){files();say('For the '+title[m].toLowerCase()+' also choose: '+miss.join(', '),'err');return}
+ const run=async()=>{const r=await send('/scan',{});state[m].scan=r;say('');mapping(r)};
+ if(btn)return busy(btn,run);
+ $('view').replaceChildren();say('Reading the files, please wait...','good');try{await run()}catch(e){files();say(e.message,'err')}}
+function show(m){mod=m;tab(m,title[m]);const s=state[m];if(s.result)results(s.result);else if(s.scan)mapping(s.scan);else start(m)}
+function files(){tab('files','Choose files');
+ const row=({k,t,a,use,flag,fl,many})=>{
+  const chosen=shared.files[k];
+  const name=el('span',{},chosen?(many?chosen.map(f=>f.name).join(', '):chosen.name):'',many&&chosen?el('button',{style:'margin-left:8px',onclick:()=>{delete shared.files[k];changed();files()}},'Clear'):'');
+  const input=el('input',{type:'file',accept:a,multiple:!!many,hidden:true,disabled:!!shared.flags[flag],'aria-label':t,onchange:e=>{if(e.target.files[0])shared.files[k]=many?[...e.target.files]:e.target.files[0];changed();files()}});
+  const none=flag?el('label',{className:'chk'},el('input',{type:'checkbox',checked:!!shared.flags[flag],onchange:e=>{shared.flags[flag]=e.target.checked;if(e.target.checked)delete shared.files[k];changed();files()}}),fl):'';
+  return el('tr',{},el('td',{},t),el('td',{},use=='SI'?'Both':use=='S'?'Sales':'Input credit'),el('td',{},input,el('button',{disabled:!!shared.flags[flag],onclick:()=>input.click()},chosen?'Change':'Browse'),' ',chosen?name:el('span',{style:'color:var(--text-muted)'},shared.flags[flag]?'Not required':'Not selected')),el('td',{},none))};
+ const body=GROUPS.flatMap(([g,list])=>[el('tr',{className:'sec'},el('td',{colSpan:4},g)),...list.filter(x=>inUse(x.k)).map(row)]);
+ const go=m=>{const b=el('button',{className:'go',onclick:()=>start(m,b)},'Start '+title[m].toLowerCase());return b};
+ const way=(v,t)=>el('label',{className:'chk',style:'margin-right:24px'},el('input',{type:'radio',name:'tally',checked:tally==v,onchange:()=>{tally=v;changed();files()}}),t);
+ $('view').replaceChildren(el('div',{className:'msg good'},el('b',{},'Objective: '),'To identify, in detail, the differences between the books and GST portal data, in addition to assisting in preparing GSTR-9 and 9C. The tool only gives suggestions: what to do about each difference is for the professional to judge.'),el('p',{},'Choose each file once. Both reconciliations use it from here.'),el('div',{},'Tally data from: ',way('daybook','Day Book XML (one export)'),way('registers','Excel registers')),box(el('table',{},el('thead',{},el('tr',{},...['File','Used by','Selected',''].map(h=>el('th',{},h)))),el('tbody',{},...body))),el('div',{className:'row'},go('sales'),go('itc')))}
+function mapping(r){const list=r.ledgers;
+ const body=el('tbody');
+ const draw=()=>body.replaceChildren(...list.map((l,i)=>el('tr',{},
+   el('td',{},el('input',{value:l.name,'aria-label':'Ledger name',style:'width:80%;margin-right:8px',onchange:e=>l.name=e.target.value.trim()}),l.new?'new':''),
+   el('td',{},el('select',{'aria-label':'Category',onchange:e=>l.role=e.target.value},...(l.role?[]:[el('option',{value:'',selected:true},'Select...')]),...r.choices.map(c=>el('option',{value:c,selected:c==l.role},c)))),
+   el('td',{},el('button',{onclick:()=>{list.splice(i,1);draw()}},'Remove')))));
+ draw();
+ const go=el('button',{className:'go',onclick:()=>busy(go,async()=>{const m={};for(const l of list)if(l.name)m[l.name]=l.role;state[mod].scan=r;const e=Object.keys(m).filter(k=>!m[k]);if(e.length)throw new Error('Choose a category for: '+e.join(', '));state[mod].mapping=m;await generate({})})},'Confirm and generate');
+ $('view').replaceChildren(el('h2',{},'Confirm ledger mapping (GSTIN '+r.gstin+')'),el('p',{},'Check every line. A wrong category can still give matching totals. A removed ledger goes back to the suggested category.'),
+  box(el('table',{},el('thead',{},el('tr',{},el('th',{},'Ledger'),el('th',{},'Category or role'),el('th',{},''))),body)),
+  el('div',{className:'row'},el('button',{onclick:files},'Back'),el('button',{onclick:()=>{list.push({name:'',role:r.choices[r.choices.length-1],new:true});draw()}},'+ Add ledger'),go))}
+const fmt=v=>typeof v=='number'?v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}):v;
+const amt=v=>typeof v=='number'?'amount-cell':/^\d\d-\d\d-\d{4}$/.test(v)?'nowrap':'';
+const WIDE={Result:'w-text',Supplier:'w-text','Tally voucher':'w-text','Booked in':'w-text','Bill number':'nowrap','Number in books':'nowrap','Number in 8A':'nowrap',GSTIN:'nowrap'};
+const DIFFROW=/^\s*(difference|unexplained|un-?reconciled|3B less|GSTR-1 less|net 4C less)/i;
+function isDiff(c,head,row,i,title){
+ if(typeof c=='string')return /differs$/i.test(c)||(head=='Result'&&c!=''&&c!='Matched');
+ return typeof c=='number'&&Math.abs(c)>1&&(/less (books|GSTR)/i.test(title||'')||/less books|less 3B|difference|unexplained/i.test(head||'')||row.slice(0,2).some(x=>DIFFROW.test(String(x))))}
+function table(head,rows,cls,title){const right=head.map((h,i)=>h=='Bills'||rows.some(r=>typeof r[i]=='number'));
+ return box(el('table',{className:cls},el('thead',{},el('tr',{},...head.map((h,i)=>el('th',{className:right[i]?'amount-cell':''},h)))),el('tbody',{},...rows.map(r=>{const bad=r.map((c,i)=>isDiff(c,head[i],r,i,title));if(/less (books|GSTR)/i.test(title||'')&&bad.some(x=>x))bad[0]=true;
+  return el('tr',{},...r.map((c,i)=>el('td',{className:[head[i]=='Bills'?'amount-cell':amt(c)||(head.includes('Number in 8A')&&WIDE[head[i]])||'',bad[i]?'diff':''].join(' ').trim()},fmt(c))))}))))}
+async function generate(extra){const res=await send('/run',{mapping:state[mod].mapping,flags:shared.flags,...extra});state[mod].result=res;say('');results(res)}
+function corrections(r){
+ if(!r.rate_items.length)return[];
+ const saved={};const cards=r.rate_items.map(it=>{
+  const split=it.split.length?it.split.map(x=>[...x]):[['', it.taxable]];saved[it.key]=split;
+  const tax=it.igst+it.cgst+it.sgst,body=el('div'),status=el('div',{style:'margin-top:8px;font-weight:600'});
+  const check=()=>{const t=split.reduce((a,x)=>a+(+x[1]||0),0),due=split.reduce((a,x)=>a+(+x[0]||0)*(+x[1]||0)/100,0),all=split.every(x=>x[0]!=='');
+   const ok=all&&Math.abs(t-it.taxable)<=1,match=ok&&Math.abs(due-tax)<=1;
+   status.textContent=!all?'Select a rate for each line.':!ok?'Taxable entered '+fmt(t)+' of '+fmt(it.taxable)+'. These must be equal.':match?'Taxable and tax both agree.':'Taxable agrees. Tax at these rates '+fmt(due)+', in books '+fmt(tax)+'. Your figure will replace the books tax and be listed as a discrepancy.';
+   status.style.color=match?'#14532d':'#8a1c12'};
+  const draw=()=>{body.replaceChildren(...split.map((x,i)=>el('div',{style:'display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center'},
+     el('select',{'aria-label':'Rate',onchange:e=>{x[0]=e.target.value===''?'':+e.target.value;check()}},el('option',{value:''},'Rate'),...r.rates.map(v=>el('option',{value:v,selected:x[0]!==''&&+x[0]===v},v+'%'))),
+     el('input',{type:'number',step:'0.01','aria-label':'Taxable value',value:x[1],oninput:e=>{x[1]=+e.target.value;check()}}),
+     el('button',{onclick:()=>{if(split.length>1){split.splice(i,1);draw()}}},'Remove'))));check()};
+  draw();
+  return el('div',{className:'box',style:'padding:16px;margin-bottom:12px'},el('b',{},it.doc+' '+it.no+', '+it.date+', '+it.party),
+   el('div',{},'Taxable '+fmt(it.taxable)+' | IGST '+fmt(it.igst)+' | CGST '+fmt(it.cgst)+' | SGST '+fmt(it.sgst)+' | Effective rate '+(it.taxable?(tax/it.taxable*100).toFixed(2):'-')+'%'+(it.applied?' | Corrected':'')),
+   el('div',{style:'color:var(--text-muted)'},'Ledgers: '+it.ledgers.map(l=>l[0]+' '+fmt(l[1])).join('; ')),body,status,
+   el('button',{style:'margin-top:8px',onclick:()=>{split.push(['',0]);draw()}},'+ Add another rate'))});
+ const go=el('button',{className:'go',onclick:()=>busy(go,async()=>{const c={};for(const[k,v]of Object.entries(saved))if(v.every(x=>x[0]!==''))c[k]=v;await generate({corrections:c})})},'Apply rate corrections');
+ const left=r.rate_items.filter(i=>!i.applied).length;
+ return[el('h2',{},'Invoices needing a rate ('+left+' pending, '+(r.rate_items.length-left)+' corrected)'),...cards,go]}
+function discrepancies(r){
+ if(!r.review.length)return[el('h2',{},'Discrepancies'),el('p',{},'None.')];
+ const notes={};const rows=r.review.map(x=>{const k=x[0]+'|'+x[1];const set=(i,v)=>{notes[k]=notes[k]||[x[3],x[4]];notes[k][i]=v;x[3+i]=v};
+  return el('tr',{},el('td',{},x[0]),el('td',{},x[1]),el('td',{},x[2]),
+   el('td',{},el('select',{'aria-label':'Status',onchange:e=>set(0,e.target.value)},...['Open','Resolved','Accepted'].map(v=>el('option',{value:v,selected:v==x[3]},v)))),
+   el('td',{},el('input',{'aria-label':'Remarks',value:x[4],onchange:e=>set(1,e.target.value)})))});
+ const go=el('button',{onclick:()=>busy(go,async()=>{await generate({notes})})},'Save remarks to Excel');
+ return[el('h2',{},'Discrepancies ('+r.review.length+')'),box(el('table',{},el('thead',{},el('tr',{},...['Point','Item','Details','Status','Your remarks'].map(h=>el('th',{},h)))),el('tbody',{},...rows))),el('div',{className:'row'},el('span'),go)]}
+function crossyear(r){
+ if(!r.cross)return[];
+ const{rows,types,months}=r.cross,wrap=el('div');
+ const pick=(x,key,list,label)=>el('select',{'aria-label':label,onchange:e=>x[key]=e.target.value},...list.map(v=>el('option',{value:v,selected:v==x[key]},v)));
+ const draw=()=>wrap.replaceChildren(...[['PY','ITC of an earlier year availed in this year','Booked earlier? (record only)'],['CY','ITC of this year availed (or to be availed) next year','Booked this year?']].flatMap(([part,title,bh])=>[
+  el('h3',{},title),
+  box(el('table',{},el('thead',{},el('tr',{},...['Particulars','Type','3B month',bh,'IGST','CGST','SGST',''].map(h=>el('th',{},h)))),
+   el('tbody',{},...rows.filter(x=>x.part==part).map(x=>el('tr',{},
+    el('td',{},el('input',{'aria-label':'Particulars',value:x.ref,oninput:e=>x.ref=e.target.value})),
+    el('td',{},pick(x,'type',types[part],'Type')),el('td',{},pick(x,'month',months,'Month')),el('td',{},pick(x,'booked',['Yes','No'],bh)),
+    ...['igst','cgst','sgst'].map(k=>el('td',{},el('input',{type:'number',step:'0.01','aria-label':k.toUpperCase(),style:'width:110px',value:x[k],oninput:e=>x[k]=+e.target.value}))),
+    el('td',{},el('button',{onclick:()=>{rows.splice(rows.indexOf(x),1);draw()}},'Remove'))))))),
+  el('button',{onclick:()=>{rows.push({part,ref:'',type:types[part][0],month:part=='PY'?'Apr':'Not yet availed',booked:'Yes',igst:0,cgst:0,sgst:0});draw()}},'+ Add row')]));
+ draw();
+ const save=el('button',{className:'go',onclick:()=>busy(save,async()=>{await generate({crossyear:rows})})},'Save to Excel');
+ const reset=el('button',{onclick:()=>busy(reset,async()=>{await generate({crossyear:'reset'})})},'Reset to pending ledger figures');
+ return[el('h2',{},'Earlier-year and next-year ITC (GSTR-9 and 9C)'),el('p',{},'Rows from the pending ledger are filled in for you. Check them against next year\u2019s GSTR-3B, pick the month availed and add any others. GSTR-9 8C and 13 count a row only once a month is picked.'),wrap,el('div',{className:'row'},reset,save)]}
+async function post(path,body){const r=await fetch(path,{method:'POST',headers:{'X-Token':TOKEN},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.error||'Request failed. Refresh this page.');return j}
+const xlsx=r=>el('a',{href:'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'+r.data,download:r.file},'Download Excel');
+const ask={question:'',hide:'',include:{},masked:'',codes:[],reply:'',restored:''};
+function askView(){tab('ask','Ask AI (names masked)');mod='ask';
+ const area=(key,rows,label,ph,extra={})=>el('textarea',{rows,'aria-label':label,placeholder:ph||'',style:'width:100%',value:ask[key],oninput:e=>ask[key]=e.target.value,...extra});
+ const act=(label,fn,cls)=>el('button',{className:cls||'',onclick:async()=>{try{say('');await fn()}catch(e){say(e.message,'err');scrollTo(0,0)}}},label);
+ const inc=['sales','itc'].map(m=>el('label',{className:'chk',style:'margin-right:24px'},el('input',{type:'checkbox',disabled:!state[m].result,checked:!!(ask.include[m]&&state[m].result),onchange:e=>ask.include[m]=e.target.checked}),title[m]+(state[m].result?'':' (not generated yet)')));
+ const masked=area('masked',14,'Masked text for AI','The masked text appears here. You can edit it.');
+ const make=act('1. Mask',async()=>{const r=await post('/ai_mask',{question:ask.question,hide:ask.hide,include:Object.keys(ask.include).filter(k=>ask.include[k])});ask.masked=r.text;ask.codes=r.codes;ask.restored='';askView()},'go');
+ const copy=act('2. Copy masked text',async()=>{masked.select();if(navigator.clipboard)await navigator.clipboard.writeText(masked.value);else document.execCommand('copy');say('Copied. Paste it into the AI assistant of your choice.','good')});
+ const out=area('restored',12,'Reply with real names','The reply with real names appears here.',{readOnly:true});
+ const back=act('3. Restore names in the reply',async()=>{const r=await post('/ai_restore',{reply:ask.reply});ask.restored=r.text;out.value=r.text});
+ const save=act('Save reply to Excel',async()=>{const r=await post('/ai_save',{reply:ask.reply});$('msg').replaceChildren(el('div',{className:'msg good'},'Saved to the AI_Observations sheet. ',xlsx(r)))});
+ $('view').replaceChildren(el('p',{},'This tool sends nothing. You copy the masked text to an AI assistant and paste its reply back.'),
+  el('h2',{},'Your question'),area('question',4,'Your question','Leave empty to ask for an observation note on the results.'),
+  el('div',{},'Include results of: ',...inc),
+  el('h2',{},'Other words to hide'),area('hide',2,'Other words to hide','One per line: short names, people, places'),
+  el('div',{className:'row'},el('span'),make),
+  el('h2',{},'Masked text ('+ask.codes.length+' items masked)'),el('div',{className:'msg warn'},'Read it before you copy. A name the tool does not know, in your question or remarks, stays as typed: add it above and mask again. Amounts and dates are not masked.'),masked,
+  ...(ask.codes.length?[el('details',{},el('summary',{},'What each code stands for (stays on this computer)'),table(['Code','Real value'],ask.codes))]:[]),
+  el('div',{className:'row'},el('span'),copy),
+  el('h2',{},'Reply from the AI assistant'),area('reply',8,'AI reply','Paste the reply here'),
+  el('div',{className:'row'},back,save),out)}
+function askButton(){const m=mod;return el('div',{className:'row'},el('span'),el('button',{onclick:()=>{ask.include={[m]:true};askView()}},'Ask AI about these results'))}
+function sheetView(s){const title={GSTR9:'GSTR-9 draft',GSTR9C:'GSTR-9C draft',RCM_Ratewise:'Reverse charge, rate-wise',Payable_Excess:'Payable and excess summary (proposed)',Notes:'Points to check'}[s.name]||s.name;
+ const head=s.rows.findIndex(r=>r[0]==='Table'||r[0]==='Particulars'||r[0]==='Supplier type'||r[0]==='Point to check');
+ const rows=s.rows.slice(head+1);const n=s.name=='Payable_Excess'?5:s.name=='Notes'?1:s.name=='RCM_Ratewise'?6:7;
+ return[el('h2',{},title),box(el('table',{className:'draft'},el('thead',{},el('tr',{},...s.rows[head].slice(0,n).map((h,i)=>el('th',{className:s.rows.slice(head+1).some(r=>typeof r[i]=='number')&&!(s.name=='RCM_Ratewise'&&i==1)?'amount-cell':''},h??'')))),
+  el('tbody',{},...rows.map(r=>r.slice(1,n).every(x=>x===null)&&n>1?el('tr',{className:'sec'},el('td',{colSpan:n},r[0])):el('tr',{},...r.slice(0,n).map((x,i)=>el('td',{className:(typeof x=='number'&&!(s.name=='RCM_Ratewise'&&i==1)?'amount-cell':'')+(isDiff(x,String(s.rows[head][i]||''),r,i,'')?' diff':'')},x===null?'':fmt(x))))))))]}
+async function annualView(){mod='annual';tab('annual','GSTR-9 / 9C draft');
+ let d;try{d=await post('/clients',{})}catch(e){return say(e.message,'err')}
+ if(!d.clients.length){$('view').replaceChildren(el('p',{},'Run the sales and input tax credit reconciliations first. Their results are carried here.'));return}
+ const form=el('div');let c,inp;
+ const draw=()=>{const body=el('tbody');
+  const lines=()=>body.replaceChildren(...inp.rcm.map((x,i)=>el('tr',{},
+    el('td',{},el('select',{'aria-label':'Supplier type',onchange:e=>x.type=e.target.value},...d.types.map(t=>el('option',{value:t,selected:t==x.type},t)))),
+    el('td',{},el('select',{'aria-label':'RCM rate',onchange:e=>x.rate=e.target.value===''?'':+e.target.value},el('option',{value:''},'Rate'),...d.rates.map(v=>el('option',{value:v,selected:x.rate!==''&&+x.rate===v},v+'%')))),
+    el('td',{},el('input',{type:'number',step:'0.01','aria-label':'RCM taxable',value:x.taxable,oninput:e=>x.taxable=+e.target.value})),
+    el('td',{},el('select',{'aria-label':'Inter-state',onchange:e=>x.inter=e.target.value},...['No','Yes'].map(v=>el('option',{value:v,selected:v==x.inter},v)))),
+    el('td',{},el('button',{onclick:()=>{inp.rcm.splice(i,1);lines()}},'Remove')))));lines();
+  const num=(k,label)=>el('tr',{},el('td',{},k.split('_').join(' ')),el('td',{},label),el('td',{},el('input',{type:'number',step:'0.01','aria-label':k,value:inp.nine_c[k]??'',placeholder:c.books[k]!==undefined?'From books: '+fmt(c.books[k]):'',oninput:e=>{if(e.target.value==='')delete inp.nine_c[k];else inp.nine_c[k]=+e.target.value}})));
+  const out=el('div');
+  const show9=r=>out.replaceChildren(el('p',{},xlsx(r),' or open it from: '+r.folder),...r.checks.map(t=>el('div',{className:'msg warn'},t)),...[...r.sheets].sort((a,b)=>(b.name=='Payable_Excess')-(a.name=='Payable_Excess')).flatMap(sheetView));
+  const make=async()=>{const r=await post('/annual',{gstin:c.gstin,fy:c.fy,inputs:inp});say('');c.inputs=inp;show9(r)};
+  const go=el('button',{className:'go',onclick:async()=>{go.disabled=true;say('Working, please wait...','good');try{await make()}catch(e){say(e.message,'err');scrollTo(0,0)}go.disabled=false}},'Update draft');
+  form.replaceChildren(el('p',{},'Results available: '+c.done.map(x=>x=='sales'?'sales':'input tax credit').join(' and ')+'.'),
+   el('h2',{},'Reverse charge, rate-wise'),el('p',{},'Enter the split of the GSTR-3B 3.1(d) figures by rate. The totals are checked against 3B.'),
+   box(el('table',{},el('thead',{},el('tr',{},...['Supplier type','Rate','Taxable value','Inter-state?',''].map(h=>el('th',{},h)))),body)),
+   el('button',{onclick:()=>{inp.rcm.push({type:d.types[0],rate:'',taxable:0,inter:'No'});lines()}},'+ Add reverse charge line'),
+   el('h2',{},'GSTR-9C inputs from the audited financial statements'),
+   box(el('table',{},el('tbody',{},num('5A','Turnover as per audited financial statements'),...d.adjust.map(([k,l,s])=>num(k,l+(s<0?' (enter as positive; it is subtracted)':''))),...['IGST','CGST','SGST'].map(h=>num('PAID_'+h,'Already paid against these differences by DRC-03 or a later GSTR-3B, '+h)),...['IGST','CGST','SGST'].map(h=>num('12A_'+h,'ITC as per audited financial statements, '+h+' (leave blank to take it from books)'))))),
+   el('div',{className:'row'},el('span'),go),el('h2',{},'Preview'),out);
+  make().catch(e=>say(e.message,'err'))};
+ const choose=i=>{c=d.clients[i];inp={rcm:(c.inputs.rcm||[]).map(x=>({...x})),nine_c:{...(c.inputs.nine_c||{})}};draw()};
+ $('view').replaceChildren(el('p',{},'Client and year: ',el('select',{'aria-label':'Client',onchange:e=>choose(+e.target.value)},...d.clients.map((x,i)=>el('option',{value:i},x.name+' | '+x.gstin+' | FY '+x.fy)))),form);choose(0)}
+function monthBooks(r){
+ if(!r.vouchers)return[];
+ const out=el('div'),sel=el('select',{'aria-label':'Month',onchange:()=>draw()},...[...new Set(r.vouchers.map(v=>v[0]))].map(m=>el('option',{value:m},m)));
+ const draw=()=>{const x=r.vouchers.filter(v=>v[0]==sel.value);const t=[5,6,7].map(i=>x.reduce((a,v)=>a+v[i],0));
+  out.replaceChildren(table(['Date','Voucher type','Number','Party','IGST','CGST','SGST'],[...x.map(v=>v.slice(1)),['Total','','','',...t]],'draft'))};
+ draw();return[el('h2',{},'Book entries behind each month'),el('p',{},'Month: ',sel),out]}
+function results(r){const link=el('a',{href:'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'+r.data,download:r.file},'Download Excel');
+ const v=[el('h2',{},'Results'),el('div',{className:'msg '+(r.ok?'good':'warn')},r.status),el('p',{},link,' or open it from: '+r.folder),el('p',{},el('button',{onclick:()=>{say('');mapping(state[mod].scan)}},'Change ledger mapping'),' ',el('button',{onclick:files},'Back to files')),...corrections(r),...crossyear(r),...discrepancies(r)];
+ for(const[i,t]of r.tables.entries()){v.push(el('h2',{},t.title),table(t.head,t.rows,'num',t.title));if(i==1)v.push(...monthBooks(r))}
+ v.push(askButton());const other=mod=='sales'?'itc':'sales';
+ v.push(el('div',{className:'row'},el('button',{onclick:files},'Back to files'),el('button',{onclick:()=>{say('');mapping(state[mod].scan)}},'Change ledger mapping'),el('button',{className:'go',onclick:()=>show(other)},(state[other].result?'Show ':'Next: ')+title[other].toLowerCase())));
+ $('view').replaceChildren(...v);scrollTo(0,0)}
+$('n-files').onclick=files;$('n-annual').onclick=annualView;$('n-ask').onclick=askView;$('n-sales').onclick=()=>show('sales');$('n-itc').onclick=()=>show('itc');files();
+</script></body></html>
